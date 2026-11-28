@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import AdminScriptsPageClient from "@/components/AdminScriptsPageClient";
+import AdminDashboard from "@/components/AdminDashboard";
 
 export const metadata: Metadata = {
   title: "Roteiros YouTube, Cursos & Áudio Google — Admin Artigen",
@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminScriptsPage() {
-  return <AdminScriptsPageClient />;
+  return <AdminDashboard initialSection="roteiros" />;
 }

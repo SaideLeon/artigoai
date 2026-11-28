@@ -60,6 +60,24 @@ export function getGeminiClient(): GoogleGenAI {
   });
 }
 
+export function getGeminiBetaClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      "GEMINI_API_KEY não configurada no servidor para geração de texto e áudio com Gemini."
+    );
+  }
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: "v1beta",
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
 function extractReadableGeminiMessage(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed.startsWith("{")) {

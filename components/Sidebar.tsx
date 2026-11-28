@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ArrowUpRight,
   Clapperboard,
+  LayoutDashboard,
 } from "lucide-react";
 import type { NavTab, PlanoGeracao } from "@/lib/types";
 import { FREE_PLAN, getPlanDisplayName } from "@/lib/pricing";
@@ -169,6 +170,18 @@ export default function Sidebar({
                 Administração
               </p>
 
+              <Link
+                href="/admin"
+                onClick={onCloseMobile}
+                className="group flex w-full items-center justify-between rounded-xl border border-indigo-400/25 bg-indigo-500/12 px-3.5 py-2.5 text-left text-sm font-semibold text-indigo-100 transition-all duration-150 hover:bg-indigo-500/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+              >
+                <span className="flex items-center gap-3 whitespace-nowrap">
+                  <LayoutDashboard className="h-[18px] w-[18px] shrink-0 text-amber-300" />
+                  <span>Painel Admin</span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-indigo-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </Link>
+
               <button
                 type="button"
                 onClick={() => {
@@ -189,7 +202,7 @@ export default function Sidebar({
                         : "text-indigo-300 group-hover:text-white"
                     }`}
                   />
-                  <span>Caixa de E-mail</span>
+                  <span>E-mails</span>
                 </span>
                 {unreadInboxCount > 0 && (
                   <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white tabular-nums">
@@ -205,7 +218,7 @@ export default function Sidebar({
               >
                 <span className="flex items-center gap-3 whitespace-nowrap">
                   <Radar className="h-[18px] w-[18px] shrink-0 text-emerald-300 group-hover:text-white" />
-                  <span>Prospecção IA</span>
+                  <span>Prospecção</span>
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
               </Link>
@@ -217,7 +230,7 @@ export default function Sidebar({
               >
                 <span className="flex items-center gap-3 whitespace-nowrap">
                   <Clapperboard className="h-[18px] w-[18px] shrink-0 text-sky-300 group-hover:text-white" />
-                  <span>Roteiros & Áudio</span>
+                  <span>Roteiros YouTube</span>
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
               </Link>
@@ -225,13 +238,13 @@ export default function Sidebar({
               <Link
                 href="/admin/parceiros"
                 onClick={onCloseMobile}
-                className="group flex w-full items-center justify-between rounded-xl border border-indigo-400/25 bg-indigo-500/12 px-3.5 py-2.5 text-left text-sm font-semibold text-indigo-100 transition-all duration-150 hover:bg-indigo-500/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+                className="group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-slate-200 transition-all duration-150 hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
               >
                 <span className="flex items-center gap-3 whitespace-nowrap">
-                  <ShieldCheck className="h-[18px] w-[18px] shrink-0 text-amber-300" />
-                  <span>Área Administrativa</span>
+                  <ShieldCheck className="h-[18px] w-[18px] shrink-0 text-amber-300 group-hover:text-white" />
+                  <span>Parceiros</span>
                 </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-indigo-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
               </Link>
             </div>
           )}

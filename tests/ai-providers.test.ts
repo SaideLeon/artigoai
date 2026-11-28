@@ -12,6 +12,8 @@ import {
   NVIDIA_IMAGE_URL,
   formatGeminiError,
   generateArticleText,
+  getGeminiBetaClient,
+  getGeminiClient,
   stripReasoningTags,
 } from "@/lib/ai-providers";
 
@@ -85,6 +87,27 @@ describe("Provedores de IA — Gemini Gratuito (Texto + Busca Web) e NVIDIA FLUX
       );
     } finally {
       if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+    }
+  });
+
+  test("getGeminiBetaClient usa apiVersion v1beta para TTS e Interactions API", () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "test-key-local";
+    try {
+      const defaultClient = getGeminiClient() as unknown as {
+        apiClient: { getApiVersion: () => string };
+      };
+      const betaClient = getGeminiBetaClient() as unknown as {
+        apiClient: { getApiVersion: () => string };
+      };
+      assert.equal(defaultClient.apiClient.getApiVersion(), "v1");
+      assert.equal(betaClient.apiClient.getApiVersion(), "v1beta");
+    } finally {
+      if (prevKey !== undefined) {
+        process.env.GEMINI_API_KEY = prevKey;
+      } else {
+        delete process.env.GEMINI_API_KEY;
+      }
     }
   });
 });

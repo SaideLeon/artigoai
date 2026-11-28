@@ -678,11 +678,11 @@ export default function AdminEmailInbox({
 
           {embeddedInStudio && (
             <Link
-              href="/admin/parceiros"
+              href="/admin"
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800/70 dark:bg-indigo-950/50 dark:text-indigo-300"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Área Admin</span>
+              <span className="hidden md:inline">Painel Admin</span>
             </Link>
           )}
         </div>

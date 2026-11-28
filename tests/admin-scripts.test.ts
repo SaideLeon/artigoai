@@ -104,4 +104,15 @@ describe("Roteiros YouTube, Módulos de Curso e Google TTS (Admin-only)", () => 
     assert.ok(genRoute.includes("requireSupremeAdmin"));
     assert.ok(ttsRoute.includes("requireSupremeAdmin"));
   });
+
+  test("síntese TTS usa cliente v1beta e Interactions API em vez de v1 sem speechConfig", () => {
+    const src = readFileSync(
+      path.join(process.cwd(), "lib/admin-scripts.ts"),
+      "utf8"
+    );
+    assert.ok(src.includes("getGeminiBetaClient"));
+    assert.ok(src.includes("aiBeta.interactions.create"));
+    assert.ok(src.includes('type: "speech_metadata"'));
+    assert.ok(src.includes("speech_config:"));
+  });
 });

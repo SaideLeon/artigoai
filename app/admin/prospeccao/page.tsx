@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import AdminProspectingPageClient from "@/components/AdminProspectingPageClient";
+import AdminDashboard from "@/components/AdminDashboard";
 
 export const metadata: Metadata = {
-  title: "Prospecção Inteligente Administrativa",
+  title: "Prospecção Inteligente Administrativa — Artigen",
   description:
     "Descoberta discriminada de potenciais clientes na web e convites personalizados com Gemini no Artigen.",
   robots: {
@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminProspectingPage() {
-  return <AdminProspectingPageClient />;
+  return <AdminDashboard initialSection="prospeccao" />;
 }

@@ -4,7 +4,7 @@ import { Type, type Schema } from "@google/genai";
 import {
   formatGeminiError,
   generateArticleText,
-  getGeminiClient,
+  getGeminiBetaClient,
 } from "@/lib/ai-providers";
 import {
   GEMINI_TTS_MODELS,
@@ -434,6 +434,130 @@ export type SynthesizeTtsResult = {
   durationApproxSeconds: number;
 };
 
+function isAuthOrQuotaError(error: unknown): boolean {
+  const msg = (
+    error instanceof Error ? error.message : String(error ?? "")
+  ).toLowerCase();
+  return (
+    msg.includes("permission_denied") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("403") ||
+    msg.includes("401") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("429") ||
+    msg.includes("quota") ||
+    msg.includes("billing")
+  );
+}
+
+async function synthesizeChunkViaInteractions(
+  aiBeta: ReturnType<typeof getGeminiBetaClient>,
+  params: {
+    model: GeminiTtsModelId;
+    chunkText: string;
+    voiceName: GeminiTtsVoiceName;
+    style: string;
+  }
+): Promise<string | null> {
+  const interaction = await aiBeta.interactions.create({
+    model: params.model,
+    input: [
+      {
+        type: "text",
+        text: params.chunkText,
+        ...(params.style
+          ? {
+              annotations: [
+                {
+                  type: "speech_metadata" as const,
+                  style: params.style,
+                },
+              ],
+            }
+          : {}),
+      },
+    ],
+    response_format: { type: "audio" },
+    generation_config: {
+      speech_config: [
+        {
+          language: "pt-BR",
+          voice: params.voiceName,
+        },
+      ],
+    },
+  });
+
+  if (
+    typeof interaction.output_audio?.data === "string" &&
+    interaction.output_audio.data.length > 0
+  ) {
+    return interaction.output_audio.data;
+  }
+
+  for (const step of interaction.steps ?? []) {
+    if (step.type === "model_output") {
+      for (const contentPart of step.content ?? []) {
+        if (
+          contentPart.type === "audio" &&
+          typeof contentPart.data === "string" &&
+          contentPart.data.length > 0
+        ) {
+          return contentPart.data;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+async function synthesizeChunkViaBetaGenerateContent(
+  aiBeta: ReturnType<typeof getGeminiBetaClient>,
+  params: {
+    model: GeminiTtsModelId;
+    chunkText: string;
+    voiceName: GeminiTtsVoiceName;
+    style: string;
+    includeSpeechMetadata: boolean;
+  }
+): Promise<string | null> {
+  const partPayload =
+    params.includeSpeechMetadata && params.style
+      ? {
+          text: params.chunkText,
+          speechMetadata: {
+            style: params.style,
+          },
+        }
+      : { text: params.chunkText };
+
+  const response = await aiBeta.models.generateContent({
+    model: params.model,
+    contents: [
+      {
+        role: "user",
+        parts: [partPayload],
+      },
+    ],
+    config: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: params.voiceName },
+        },
+      },
+    },
+  });
+
+  const parts = response.candidates?.[0]?.content?.parts ?? [];
+  const audioPart = parts.find(
+    (p) =>
+      typeof p?.inlineData?.data === "string" && p.inlineData.data.length > 0
+  );
+  return audioPart?.inlineData?.data ?? null;
+}
+
 export async function synthesizeScriptSpeechWithGoogle(params: {
   text: string;
   voiceName?: GeminiTtsVoiceName;
@@ -456,57 +580,72 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
     throw new Error("Informe um texto de roteiro válido para gerar o áudio.");
   }
 
-  const ai = getGeminiClient();
+  const aiBeta = getGeminiBetaClient();
   const style = params.styleInstruction?.trim() || "";
   const clipBuffers: Buffer[] = [];
 
   for (const chunkText of chunks) {
+    let base64Audio: string | null = null;
+    let lastError: unknown = null;
+
     try {
-      const partPayload = style
-        ? {
-            text: chunkText,
-            speechMetadata: {
-              style,
-            },
-          }
-        : { text: chunkText };
-
-      const response = await ai.models.generateContent({
+      base64Audio = await synthesizeChunkViaInteractions(aiBeta, {
         model,
-        contents: [
-          {
-            role: "user",
-            parts: [partPayload],
-          },
-        ],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName },
-            },
-          },
-        },
+        chunkText,
+        voiceName,
+        style,
       });
-
-      const parts = response.candidates?.[0]?.content?.parts ?? [];
-      const audioPart = parts.find(
-        (p) =>
-          typeof p?.inlineData?.data === "string" &&
-          p.inlineData.data.length > 0
-      );
-      const base64Audio = audioPart?.inlineData?.data;
-
-      if (!base64Audio) {
-        throw new Error(
-          `O modelo ${model} não retornou dados de áudio para o bloco do roteiro.`
-        );
-      }
-
-      clipBuffers.push(Buffer.from(base64Audio, "base64"));
     } catch (err) {
-      throw formatGeminiError(err);
+      if (isAuthOrQuotaError(err)) {
+        throw formatGeminiError(err);
+      }
+      lastError = err;
     }
+
+    if (!base64Audio) {
+      try {
+        base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
+          model,
+          chunkText,
+          voiceName,
+          style,
+          includeSpeechMetadata: true,
+        });
+      } catch (err) {
+        if (isAuthOrQuotaError(err)) {
+          throw formatGeminiError(err);
+        }
+        lastError = err;
+
+        const errText = (
+          err instanceof Error ? err.message : String(err ?? "")
+        ).toLowerCase();
+        if (style && errText.includes("speechmetadata")) {
+          try {
+            base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
+              model,
+              chunkText,
+              voiceName,
+              style,
+              includeSpeechMetadata: false,
+            });
+          } catch (retryErr) {
+            lastError = retryErr;
+          }
+        }
+      }
+    }
+
+    if (!base64Audio) {
+      if (lastError) {
+        throw formatGeminiError(lastError);
+      }
+      throw new Error(
+        `O modelo ${model} não retornou dados de áudio para o bloco do roteiro.`
+      );
+    }
+
+    clipBuffers.push(Buffer.from(base64Audio, "base64"));
   }
 
   const combinedWav = mergeWavBuffers(clipBuffers);

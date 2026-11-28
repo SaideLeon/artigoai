@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import AdminEmailsPageClient from "@/components/AdminEmailsPageClient";
+import AdminDashboard from "@/components/AdminDashboard";
 
 export const metadata: Metadata = {
-  title: "Caixa de E-mail Administrativa",
+  title: "Caixa de E-mail Administrativa — Artigen",
   description:
     "Gerencie e responda e-mails recebidos de clientes diretamente na plataforma Artigen.",
   robots: {
@@ -12,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminEmailsPage() {
-  return <AdminEmailsPageClient />;
+  return <AdminDashboard initialSection="emails" />;
 }
