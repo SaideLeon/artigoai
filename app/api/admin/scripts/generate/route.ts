@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
     numeroModulo?: unknown;
     tituloModulo?: unknown;
     tema?: unknown;
+    ditadoBruto?: unknown;
     objetivoConversao?: unknown;
     duracao?: unknown;
     tomLocucao?: unknown;
@@ -36,7 +37,11 @@ export async function POST(req: NextRequest) {
   }
 
   const modo: ScriptCreationMode =
-    body.modo === "curso_modulo" ? "curso_modulo" : "video_leads";
+    body.modo === "curso_modulo"
+      ? "curso_modulo"
+      : body.modo === "ditado_livre"
+      ? "ditado_livre"
+      : "video_leads";
 
   const numeroModulo =
     typeof body.numeroModulo === "number" && Number.isInteger(body.numeroModulo)
@@ -46,11 +51,22 @@ export async function POST(req: NextRequest) {
   const tituloModulo =
     typeof body.tituloModulo === "string" ? body.tituloModulo.trim() : undefined;
   const tema = typeof body.tema === "string" ? body.tema.trim() : undefined;
+  const ditadoBruto =
+    typeof body.ditadoBruto === "string" ? body.ditadoBruto.trim() : undefined;
 
   if (modo === "video_leads" && (!tema || tema.length < 4)) {
     return NextResponse.json(
       {
         erro: "Informe o tema ou ângulo do vídeo de YouTube (mínimo 4 caracteres).",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (modo === "ditado_livre" && (!ditadoBruto || ditadoBruto.length < 8)) {
+    return NextResponse.json(
+      {
+        erro: "Escreva ou dite suas ideias livremente (mínimo 8 caracteres) para o Gemini organizar o roteiro.",
       },
       { status: 400 }
     );
@@ -77,6 +93,7 @@ export async function POST(req: NextRequest) {
       numeroModulo,
       tituloModulo,
       tema,
+      ditadoBruto,
       objetivoConversao,
       duracao,
       tomLocucao:

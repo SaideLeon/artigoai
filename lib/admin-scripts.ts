@@ -22,6 +22,7 @@ import {
   type GeneratedYoutubeScript,
   type LeadGoalPreset,
   type ScriptCreationMode,
+  type ScriptEnhanceAction,
   type ScriptSceneCue,
   type VideoDurationPreset,
 } from "@/lib/admin-scripts-shared";
@@ -42,6 +43,7 @@ export {
   type GeneratedYoutubeScript,
   type LeadGoalPreset,
   type ScriptCreationMode,
+  type ScriptEnhanceAction,
   type ScriptSceneCue,
   type VideoDurationPreset,
 };
@@ -117,6 +119,7 @@ export type GenerateAdminScriptInput = {
   numeroModulo?: number;
   tituloModulo?: string;
   tema?: string;
+  ditadoBruto?: string;
   objetivoConversao?: LeadGoalPreset;
   duracao?: VideoDurationPreset;
   tomLocucao?: string;
@@ -163,100 +166,20 @@ function describeConversionGoal(goal: LeadGoalPreset, linkDestino: string): stri
   }
 }
 
-export async function generateAdminYoutubeScript(
-  input: GenerateAdminScriptInput
-): Promise<GeneratedYoutubeScript> {
-  const llmsDoc = await loadPlatformLlmsContext();
-  const modo: ScriptCreationMode =
-    input.modo === "curso_modulo" ? "curso_modulo" : "video_leads";
-  const duracao: VideoDurationPreset =
-    input.duracao === "short_60s" ||
-    input.duracao === "completo_8_12m" ||
-    input.duracao === "direto_3_5m"
-      ? input.duracao
-      : modo === "curso_modulo"
-      ? "completo_8_12m"
-      : "direto_3_5m";
-
-  const idioma = input.idioma?.trim() || "Português (Brasil)";
-  const tomLocucao =
-    input.tomLocucao?.trim() || "Didático, claro e envolvente";
-  const linkDestino =
-    input.linkDestino?.trim() || "https://criador.artificializar.site";
-  const objetivoConversao: LeadGoalPreset =
-    input.objetivoConversao === "assinatura_planos" ||
-    input.objetivoConversao === "programa_parceiros"
-      ? input.objetivoConversao
-      : "teste_gratis_studio";
-
-  const moduleBlueprint =
-    modo === "curso_modulo"
-      ? OFFICIAL_COURSE_MODULES.find((m) => m.numero === input.numeroModulo) ??
-        null
-      : null;
-
-  const tituloBase =
-    input.tituloModulo?.trim() ||
-    moduleBlueprint?.titulo ||
-    input.tema?.trim() ||
-    "Como usar o Artigen para criar artigos completos com IA";
-
-  const durSpec = describeDurationTarget(duracao);
-  const convSpec = describeConversionGoal(objetivoConversao, linkDestino);
-
-  const prompt = `Você é um roteirista sênior de YouTube, diretor de screencast e designer instrucional criando material oficial para o administrador da plataforma Artigen.
-
-DOCUMENTAÇÃO REAL E COMPLETA DO SISTEMA (use exclusivamente estes fatos, rotas, botões, preços e regras — NUNCA invente botões ou recursos que não existam):
-"""
-${llmsDoc}
-"""
-
-OBJETIVO DESTA GERAÇÃO:
-- Modo: ${
-    modo === "curso_modulo"
-      ? "MÓDULO DE CURSO BEM ROTEIRIZADO PARA YOUTUBE (explicando exatamente como o sistema funciona na prática, tela por tela)"
-      : "VÍDEO DE CAPTAÇÃO DE LEADS E TRÁFEGO NO YOUTUBE (apresentar dor real -> demonstração em gravação de tela -> convite forte para acessar o site)"
+function parseStructuredScriptResponse(
+  rawText: string,
+  fallbackMeta: {
+    id?: string;
+    modo: ScriptCreationMode;
+    numeroModulo?: number;
+    tituloFallback: string;
+    idioma: string;
+    duracao: VideoDurationPreset;
+    modeloTexto: string;
+    criadoEm?: string;
   }
-${
-  moduleBlueprint
-    ? `- Módulo Oficial Selecionado: Módulo ${moduleBlueprint.numero} — ${moduleBlueprint.titulo}\n- Foco de tela sugerido: ${moduleBlueprint.focoTela}\n- Objetivo pedagógico: ${moduleBlueprint.objetivo}`
-    : ""
-}
-- Tema / Título de trabalho: "${tituloBase}"
-- Idioma da locução e do texto: ${idioma}
-- Estilo / Tom da fala: ${tomLocucao}
-- Duração alvo: ${durSpec.label} (${durSpec.wordRange}, dividido em ${durSpec.sceneRange})
-- Meta de conversão / Captação de leads: ${convSpec}
-${input.notasAdmin?.trim() ? `- Instruções adicionais do administrador: ${input.notasAdmin.trim()}` : ""}
-
-REGRAS CRÍTICAS DE QUALIDADE DO ROTEIRO:
-1. Cada cena em "cenasGravacao" representa um trecho cronológico da gravação de tela:
-   - "ordem": número inteiro sequencial (1, 2, 3...).
-   - "tempoEstimado": faixa clara (ex.: "0:00 - 0:25").
-   - "telaRota": qual página/aba/painel exato o administrador deve abrir no navegador (ex.: "/studio -> Painel esquerdo -> Links de Referência").
-   - "acaoNaTela": o movimento exato do cursor, preenchimento ou clique a ser gravado na tela.
-   - "locucao": texto exato que será falado durante essa cena.
-2. "textoNarracaoPuro" DEVE ser a junção fluida, contínua e natural de TODA a fala do vídeo ("hookInicial" + todas as locuções das cenas em sequência contínua), escrita em parágrafos limpos para ser colada diretamente em um modelo de IA de geração de áudio (TTS):
-   - PROIBIDO incluir colchetes [...], parênteses de direção cênica, marcações Markdown (#, **, *), bullet points ou timestamps dentro de "textoNarracaoPuro".
-   - Use pontuação natural (vírgulas, pontos, pausas naturais) para que a voz sintética respire e soe humana.
-   - Ao citar o site na fala, diga de forma natural (ex.: "acesse o link na descrição para testar no site do Artigen").
-3. O vídeo precisa funcionar como canal de aquisição de leads no YouTube:
-   - Hook inicial forte prendendo a atenção nos primeiros segundos.
-   - Demonstração visual honesta e precisa de como o Artigen resolve o problema.
-   - CTA claro no meio/final levando o espectador a clicar no link da descrição (${linkDestino}) e conhecer o site.
-4. No "pacoteYoutube":
-   - "titulosYoutube": 3 variações fortes de título para YouTube (atraentes e otimizadas para busca).
-   - "descricaoYoutube": descrição pronta para YouTube contendo resumo, capítulos baseados nas cenas e chamada clara com o link ${linkDestino}.
-   - "comentarioFixado": comentário pronto para fixar no topo do vídeo convidando a acessar o site.
-   - "tagsYoutube": 8 a 12 tags relevantes para YouTube SEO.
-
-Responda APENAS com JSON válido seguindo o schema.`;
-
-  const result = await generateArticleText(prompt, {
-    responseSchema: SCRIPT_SCHEMA,
-  });
-
-  const jsonMatch = result.text.match(/\{[\s\S]*\}/)?.[0];
+): GeneratedYoutubeScript {
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/)?.[0];
   if (!jsonMatch) {
     throw new Error(
       "O modelo não retornou um roteiro estruturado válido. Tente novamente."
@@ -302,16 +225,18 @@ Responda APENAS com JSON válido seguindo o schema.`;
   const textoNarracaoPuro = sanitizeForTtsNarration(rawNarracao);
 
   return {
-    id: `scr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    modo,
+    id:
+      fallbackMeta.id ??
+      `scr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    modo: fallbackMeta.modo,
     numeroModulo:
-      modo === "curso_modulo"
-        ? input.numeroModulo ?? moduleBlueprint?.numero
+      fallbackMeta.modo === "curso_modulo"
+        ? fallbackMeta.numeroModulo
         : undefined,
     tituloModulo:
       typeof parsed.tituloModulo === "string" && parsed.tituloModulo.trim()
         ? parsed.tituloModulo.trim()
-        : tituloBase,
+        : fallbackMeta.tituloFallback,
     resumoAula:
       typeof parsed.resumoAula === "string" ? parsed.resumoAula.trim() : "",
     hookInicial:
@@ -324,7 +249,7 @@ Responda APENAS com JSON válido seguindo o schema.`;
       ? parsed.titulosYoutube
           .filter((t): t is string => typeof t === "string" && Boolean(t.trim()))
           .slice(0, 5)
-      : [tituloBase],
+      : [fallbackMeta.tituloFallback],
     descricaoYoutube:
       typeof parsed.descricaoYoutube === "string"
         ? parsed.descricaoYoutube.trim()
@@ -338,11 +263,219 @@ Responda APENAS com JSON válido seguindo o schema.`;
           .filter((t): t is string => typeof t === "string" && Boolean(t.trim()))
           .slice(0, 15)
       : ["artigen", "gerador de artigos", "blog com ia"],
+    idioma: fallbackMeta.idioma,
+    duracao: fallbackMeta.duracao,
+    criadoEm: fallbackMeta.criadoEm ?? new Date().toISOString(),
+    modeloTexto: fallbackMeta.modeloTexto,
+  };
+}
+
+export async function generateAdminYoutubeScript(
+  input: GenerateAdminScriptInput
+): Promise<GeneratedYoutubeScript> {
+  const llmsDoc = await loadPlatformLlmsContext();
+  const modo: ScriptCreationMode =
+    input.modo === "curso_modulo"
+      ? "curso_modulo"
+      : input.modo === "ditado_livre"
+      ? "ditado_livre"
+      : "video_leads";
+  const duracao: VideoDurationPreset =
+    input.duracao === "short_60s" ||
+    input.duracao === "completo_8_12m" ||
+    input.duracao === "direto_3_5m"
+      ? input.duracao
+      : modo === "curso_modulo"
+      ? "completo_8_12m"
+      : "direto_3_5m";
+
+  const idioma = input.idioma?.trim() || "Português (Brasil)";
+  const tomLocucao =
+    input.tomLocucao?.trim() || "Didático, claro e envolvente";
+  const linkDestino =
+    input.linkDestino?.trim() || "https://criador.artificializar.site";
+  const objetivoConversao: LeadGoalPreset =
+    input.objetivoConversao === "assinatura_planos" ||
+    input.objetivoConversao === "programa_parceiros"
+      ? input.objetivoConversao
+      : "teste_gratis_studio";
+
+  const moduleBlueprint =
+    modo === "curso_modulo"
+      ? OFFICIAL_COURSE_MODULES.find((m) => m.numero === input.numeroModulo) ??
+        null
+      : null;
+
+  const tituloBase =
+    input.tituloModulo?.trim() ||
+    moduleBlueprint?.titulo ||
+    input.tema?.trim() ||
+    (modo === "ditado_livre"
+      ? "Roteiro Organizado a partir do Ditado do Administrador"
+      : "Como usar o Artigen para criar artigos completos com IA");
+
+  const durSpec = describeDurationTarget(duracao);
+  const convSpec = describeConversionGoal(objetivoConversao, linkDestino);
+  const ditadoBruto = input.ditadoBruto?.trim() || "";
+
+  if (modo === "ditado_livre" && ditadoBruto.length < 8) {
+    throw new Error(
+      "Escreva ou dite suas ideias livremente (mínimo 8 caracteres) para o Gemini organizar o roteiro."
+    );
+  }
+
+  const modeObjectiveBlock =
+    modo === "ditado_livre"
+      ? `MODO: ORGANIZAÇÃO DE DITADO LIVRE E DESORGANIZADO DO ADMINISTRADOR
+O administrador ditou/escreveu ideias livremente sem organização abaixo:
+"""
+${ditadoBruto}
+"""
+SUA TAREFA NO MODO DITADO LIVRE:
+- Leia todo o ditado bruto com atenção, preservando as ideias centrais, o ângulo e a intenção original do administrador.
+- REMOVA inconsistências, contradições, frases soltas inacabadas, vícios de fala ("tipo", "né", "então", "aí", "quer dizer") e ideias repetidas.
+- Se o ditado mencionar recursos ou planos do Artigen de forma imprecisa, alinhe com os fatos reais da documentação sem inventar funções.
+- Reordene os pontos em sequência lógica, clara e envolvente para gravação de áudio e vídeo.`
+      : modo === "curso_modulo"
+      ? "MODO: MÓDULO DE CURSO BEM ROTEIRIZADO PARA YOUTUBE (explicando exatamente como o sistema funciona na prática, tela por tela)"
+      : "MODO: VÍDEO DE CAPTAÇÃO DE LEADS E TRÁFEGO NO YOUTUBE (apresentar dor real -> demonstração em gravação de tela -> convite forte para acessar o site)";
+
+  const prompt = `Você é um roteirista sênior de YouTube, diretor de screencast e designer de locução para áudio criando material oficial para o administrador da plataforma Artigen.
+
+DOCUMENTAÇÃO REAL E COMPLETA DO SISTEMA (use exclusivamente estes fatos, rotas, botões, preços e regras quando citar o Artigen — NUNCA invente botões ou recursos que não existam):
+"""
+${llmsDoc}
+"""
+
+OBJETIVO DESTA GERAÇÃO:
+${modeObjectiveBlock}
+${
+  moduleBlueprint
+    ? `- Módulo Oficial Selecionado: Módulo ${moduleBlueprint.numero} — ${moduleBlueprint.titulo}\n- Foco de tela sugerido: ${moduleBlueprint.focoTela}\n- Objetivo pedagógico: ${moduleBlueprint.objetivo}`
+    : ""
+}
+- Tema / Título de trabalho: "${tituloBase}"
+- Idioma da locução e do texto: ${idioma}
+- Estilo / Tom da fala: ${tomLocucao}
+- Duração alvo: ${durSpec.label} (${durSpec.wordRange}, dividido em ${durSpec.sceneRange})
+- Meta de conversão / Captação de leads: ${convSpec}
+${input.notasAdmin?.trim() ? `- Instruções adicionais do administrador: ${input.notasAdmin.trim()}` : ""}
+
+REGRAS CRÍTICAS DE QUALIDADE DO ROTEIRO PARA CRIAÇÃO DE ÁUDIO:
+1. ENQUADRAMENTO EXPLÍCITO "NESTE VÍDEO":
+   - O roteiro será narrado para gerar áudio de um vídeo. Por isso, situe o espectador de forma direta e cristalina usando a expressão "neste vídeo" (ex.: "Neste vídeo você vai aprender...", "Aqui neste vídeo eu te mostro na prática...", "Neste vídeo vamos ver passo a passo..."), no idioma solicitado (${idioma}).
+   - EVITE expressões vagas ou de texto escrito (como "neste tutorial escrito", "nesta página abaixo", "neste módulo de texto"). Deixe sempre óbvio para quem apenas ouve o áudio que ele está acompanhando o que acontece neste vídeo.
+2. CLAREZA E LIMPEZA PARA SÍNTESE DE VOZ (TTS):
+   - Zero repetições desnecessárias, zero contradições e zero frases confusas.
+   - Use frases diretas, naturais para falar em voz alta, com vírgulas e pontos finais bem posicionados para a IA de áudio respirar com naturalidade.
+3. Cada cena em "cenasGravacao" representa um trecho cronológico da gravação:
+   - "ordem": número inteiro sequencial (1, 2, 3...).
+   - "tempoEstimado": faixa clara (ex.: "0:00 - 0:25").
+   - "telaRota": qual página/aba/painel exato mostrar na tela (ex.: "/studio -> Painel esquerdo -> Links de Referência").
+   - "acaoNaTela": o movimento exato do cursor, preenchimento ou clique a ser gravado.
+   - "locucao": texto exato que será falado durante essa cena.
+4. "textoNarracaoPuro" DEVE ser a junção fluida, contínua e limpa de TODA a fala do vídeo ("hookInicial" + todas as locuções das cenas em sequência contínua, sem repetir ideias do hook na cena 1), escrita em parágrafos limpos para ser colada diretamente em um modelo de IA de geração de áudio (TTS):
+   - PROIBIDO incluir colchetes [...], parênteses de direção cênica, marcações Markdown (#, **, *), bullet points ou timestamps dentro de "textoNarracaoPuro".
+   - Ao citar o site na fala, diga de forma natural (ex.: "acesse o link na descrição para testar no site do Artigen").
+5. O vídeo precisa funcionar como canal de aquisição de leads no YouTube:
+   - Hook inicial forte prendendo a atenção nos primeiros segundos já deixando claro o que será mostrado neste vídeo.
+   - Demonstração visual honesta e precisa.
+   - CTA claro no final levando o espectador a clicar no link da descrição (${linkDestino}) e conhecer o site.
+6. No pacote YouTube SEO:
+   - "titulosYoutube": 3 variações fortes de título para YouTube (atraentes e otimizadas para busca).
+   - "descricaoYoutube": descrição pronta para YouTube contendo resumo, capítulos baseados nas cenas e chamada clara com o link ${linkDestino}.
+   - "comentarioFixado": comentário pronto para fixar no topo do vídeo convidando a acessar o site.
+   - "tagsYoutube": 8 a 12 tags relevantes para YouTube SEO.
+
+Responda APENAS com JSON válido seguindo o schema.`;
+
+  const result = await generateArticleText(prompt, {
+    responseSchema: SCRIPT_SCHEMA,
+  });
+
+  return parseStructuredScriptResponse(result.text, {
+    modo,
+    numeroModulo:
+      modo === "curso_modulo"
+        ? input.numeroModulo ?? moduleBlueprint?.numero
+        : undefined,
+    tituloFallback: tituloBase,
     idioma,
     duracao,
-    criadoEm: new Date().toISOString(),
     modeloTexto: result.modelo,
-  };
+  });
+}
+
+export async function enhanceAdminScript(input: {
+  script: GeneratedYoutubeScript;
+  acao: ScriptEnhanceAction;
+  acrescimoTexto?: string;
+}): Promise<GeneratedYoutubeScript> {
+  const llmsDoc = await loadPlatformLlmsContext();
+  const acao: ScriptEnhanceAction =
+    input.acao === "acrescentar" ? "acrescentar" : "melhorar";
+  const acrescimo = input.acrescimoTexto?.trim() || "";
+
+  if (acao === "acrescentar" && acrescimo.length < 3) {
+    throw new Error(
+      "Informe ou dite o que deseja acrescentar ao roteiro."
+    );
+  }
+
+  const cenasAtuaisTexto = input.script.cenasGravacao
+    .map(
+      (c) =>
+        `Cena ${c.ordem} (${c.tempoEstimado}) [${c.telaRota}] | Tela: ${c.acaoNaTela} | Locução: ${c.locucao}`
+    )
+    .join("\n");
+
+  const prompt = `Você é um editor-chefe de roteiros para criação de áudio e vídeos do administrador do Artigen.
+
+DOCUMENTAÇÃO REAL DO SISTEMA (para manter precisão técnica caso o Artigen seja citado):
+"""
+${llmsDoc}
+"""
+
+ROTEIRO ATUAL A SER REVISADO:
+- Título: ${input.script.tituloModulo}
+- Idioma: ${input.script.idioma}
+- Hook atual: ${input.script.hookInicial}
+- Texto completo atual para áudio:
+"""
+${input.script.textoNarracaoPuro}
+"""
+- Cenas atuais:
+"""
+${cenasAtuaisTexto}
+"""
+
+AÇÃO SOLICITADA: ${
+    acao === "acrescentar"
+      ? `ACRESCENTAR E INTEGRAR NOVO CONTEÚDO AO ROTEIRO\nO administrador pediu para acrescentar/ditar este novo trecho ou instrução (pode estar desorganizado):\n"""\n${acrescimo}\n"""\nIntegre essas novas ideias no lugar mais lógico do roteiro, harmonizando com o texto existente sem repetir informações e sem criar contradições.`
+      : `MELHORAR, LIMPAR E APERFEIÇOAR O ROTEIRO ATUAL\nElimine qualquer repetição, redundância ou inconsistência entre parágrafos/cenas, deixe as frases ainda mais naturais e fluidas para geração de áudio (TTS), fortaleça o hook e o CTA final.`
+  }
+
+REGRAS OBRIGATÓRIAS:
+1. O roteiro DEVE usar o enquadramento claro "neste vídeo" (ex.: "Neste vídeo...", "Aqui neste vídeo...") no idioma ${input.script.idioma}, deixando perfeitamente claro para quem ouve o áudio o que está sendo apresentado.
+2. "textoNarracaoPuro" deve continuar 100% limpo para colar em IA de áudio (sem colchetes, sem markdown, sem timestamps, sem bullets e sem repetir o hook na cena 1).
+3. Atualize também "cenasGravacao", "hookInicial", "resumoAula" e os campos de YouTube ("titulosYoutube", "descricaoYoutube", "comentarioFixado", "tagsYoutube") para refletir perfeitamente a nova versão do roteiro.
+
+Responda APENAS com JSON válido seguindo o schema.`;
+
+  const result = await generateArticleText(prompt, {
+    responseSchema: SCRIPT_SCHEMA,
+  });
+
+  return parseStructuredScriptResponse(result.text, {
+    id: input.script.id,
+    modo: input.script.modo,
+    numeroModulo: input.script.numeroModulo,
+    tituloFallback: input.script.tituloModulo,
+    idioma: input.script.idioma,
+    duracao: input.script.duracao,
+    modeloTexto: result.modelo,
+    criadoEm: input.script.criadoEm,
+  });
 }
 
 function extractWavPcmPayload(wavBuffer: Buffer): {

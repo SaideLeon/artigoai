@@ -103,6 +103,13 @@ describe("Roteiros YouTube, Módulos de Curso e Google TTS (Admin-only)", () => 
 
     assert.ok(genRoute.includes("requireSupremeAdmin"));
     assert.ok(ttsRoute.includes("requireSupremeAdmin"));
+
+    const enhanceRoute = readFileSync(
+      path.join(process.cwd(), "app/api/admin/scripts/enhance/route.ts"),
+      "utf8"
+    );
+    assert.ok(enhanceRoute.includes("requireSupremeAdmin"));
+    assert.ok(enhanceRoute.includes("enhanceAdminScript"));
   });
 
   test("síntese TTS usa cliente v1beta e Interactions API em vez de v1 sem speechConfig", () => {
@@ -114,5 +121,29 @@ describe("Roteiros YouTube, Módulos de Curso e Google TTS (Admin-only)", () => 
     assert.ok(src.includes("aiBeta.interactions.create"));
     assert.ok(src.includes('type: "speech_metadata"'));
     assert.ok(src.includes("speech_config:"));
+  });
+
+  test("roteiros reforçam enquadramento 'neste vídeo', suportam ditado livre e melhoria/acréscimo", () => {
+    const libSrc = readFileSync(
+      path.join(process.cwd(), "lib/admin-scripts.ts"),
+      "utf8"
+    );
+    const sharedSrc = readFileSync(
+      path.join(process.cwd(), "lib/admin-scripts-shared.ts"),
+      "utf8"
+    );
+    const uiSrc = readFileSync(
+      path.join(process.cwd(), "components/AdminScriptsWorkspace.tsx"),
+      "utf8"
+    );
+
+    assert.ok(sharedSrc.includes('"ditado_livre"'));
+    assert.ok(libSrc.includes("neste vídeo"));
+    assert.ok(libSrc.includes("ditado_livre"));
+    assert.ok(libSrc.includes("enhanceAdminScript"));
+    assert.ok(uiSrc.includes("Ditado Livre"));
+    assert.ok(uiSrc.includes("Ditar com Microfone"));
+    assert.ok(uiSrc.includes("Melhorar Roteiro"));
+    assert.ok(uiSrc.includes("Acrescentar ao Roteiro"));
   });
 });

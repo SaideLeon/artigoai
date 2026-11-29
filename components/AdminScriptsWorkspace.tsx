@@ -13,14 +13,18 @@ import {
   Layers,
   Loader2,
   Mic,
+  MicOff,
   MonitorPlay,
   Play,
+  Plus,
   RefreshCw,
   Sparkles,
   Square,
   Trash2,
+  Undo2,
   Video,
   Volume2,
+  Wand2,
 } from "lucide-react";
 import {
   estimateSpeechSeconds,
@@ -91,6 +95,33 @@ export default function AdminScriptsWorkspace() {
     "https://criador.artificializar.site"
   );
   const [notasAdmin, setNotasAdmin] = useState("");
+  const [ditadoBruto, setDitadoBruto] = useState("");
+  const [tituloDitado, setTituloDitado] = useState("");
+
+  // Dictation Recording State (shared between Ditado Livre & Acrescentar)
+  const [dictateTarget, setDictateTarget] = useState<
+    "ditado" | "acrescentar" | null
+  >(null);
+  const [transcribingTarget, setTranscribingTarget] = useState<
+    "ditado" | "acrescentar" | null
+  >(null);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [dictateError, setDictateError] = useState("");
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaChunksRef = useRef<BlobPart[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Script Enhance / Append State
+  const [appendPanelOpen, setAppendPanelOpen] = useState(false);
+  const [appendText, setAppendText] = useState("");
+  const [enhancingAction, setEnhancingAction] = useState<
+    "melhorar" | "acrescentar" | null
+  >(null);
+  const [enhanceErro, setEnhanceErro] = useState("");
+  const [undoSnapshots, setUndoSnapshots] = useState<
+    Record<string, GeneratedYoutubeScript>
+  >({});
 
   // Generation State
   const [scripts, setScripts] = useState<GeneratedYoutubeScript[]>([]);
@@ -153,6 +184,16 @@ export default function AdminScriptsWorkspace() {
     }
   }, [hydrated, scripts]);
 
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (mediaRecorderRef.current?.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
   const activeScript =
     scripts.find((s) => s.id === selectedId) ?? scripts[0] ?? null;
 
@@ -207,9 +248,115 @@ export default function AdminScriptsWorkspace() {
     return data.script;
   }
 
+  async function handleStartDictation(target: "ditado" | "acrescentar") {
+    setDictateError("");
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setDictateError(
+        "Seu navegador não suporta gravação de microfone aqui. Você pode digitar ou colar livremente no campo de texto."
+      );
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      mediaChunksRef.current = [];
+
+      const mimeCandidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+      ];
+      const mimeType = mimeCandidates.find((m) =>
+        MediaRecorder.isTypeSupported(m)
+      );
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          mediaChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (recordTimerRef.current) {
+          clearInterval(recordTimerRef.current);
+          recordTimerRef.current = null;
+        }
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        setDictateTarget(null);
+
+        const blob = new Blob(mediaChunksRef.current, {
+          type: mimeType || "audio/webm",
+        });
+        mediaChunksRef.current = [];
+
+        if (blob.size < 400) return;
+
+        setTranscribingTarget(target);
+        try {
+          const formData = new FormData();
+          formData.append("file", blob, "ditado.webm");
+          formData.append("idioma", idioma);
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+          const data = (await res.json()) as { text?: string; erro?: string };
+          if (!res.ok || !data.text) {
+            throw new Error(
+              data.erro || "Não foi possível transcrever o ditado."
+            );
+          }
+          const spoken = data.text.trim();
+          if (target === "ditado") {
+            setDitadoBruto((prev) => (prev.trim() ? `${prev.trim()}\n\n${spoken}` : spoken));
+          } else {
+            setAppendText((prev) => (prev.trim() ? `${prev.trim()}\n${spoken}` : spoken));
+          }
+        } catch (err) {
+          setDictateError(
+            err instanceof Error
+              ? err.message
+              : "Erro ao transcrever o áudio do ditado."
+          );
+        } finally {
+          setTranscribingTarget(null);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(250);
+      setDictateTarget(target);
+      setRecordingSeconds(0);
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      recordTimerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
+    } catch {
+      setDictateError(
+        "Permissão de microfone negada ou indisponível. Verifique o navegador ou escreva livremente."
+      );
+    }
+  }
+
+  function handleStopDictation() {
+    if (mediaRecorderRef.current?.state === "recording") {
+      mediaRecorderRef.current.stop();
+    }
+  }
+
   async function handleGenerateSingle() {
     setErro("");
     setTtsErro("");
+    setEnhanceErro("");
     setGerando(true);
     try {
       const selectedModule = OFFICIAL_COURSE_MODULES.find(
@@ -222,6 +369,18 @@ export default function AdminScriptsWorkspace() {
               numeroModulo,
               tituloModulo:
                 tituloPersonalizado.trim() || selectedModule?.titulo,
+              objetivoConversao,
+              duracao,
+              tomLocucao,
+              idioma,
+              linkDestino,
+              notasAdmin,
+            }
+          : modo === "ditado_livre"
+          ? {
+              modo: "ditado_livre",
+              tituloModulo: tituloDitado.trim() || undefined,
+              ditadoBruto,
               objetivoConversao,
               duracao,
               tomLocucao,
@@ -250,6 +409,77 @@ export default function AdminScriptsWorkspace() {
     } finally {
       setGerando(false);
     }
+  }
+
+  async function handleEnhanceActiveScript(acao: "melhorar" | "acrescentar") {
+    if (!activeScript) return;
+    if (acao === "acrescentar" && appendText.trim().length < 3) {
+      setEnhanceErro("Escreva ou dite o que deseja acrescentar ao roteiro.");
+      return;
+    }
+
+    setEnhanceErro("");
+    setTtsErro("");
+    setEnhancingAction(acao);
+
+    try {
+      const res = await fetch("/api/admin/scripts/enhance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          script: activeScript,
+          acao,
+          acrescimoTexto: acao === "acrescentar" ? appendText.trim() : "",
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        script?: GeneratedYoutubeScript;
+        erro?: string;
+      };
+      if (!res.ok || !data.script) {
+        throw new Error(
+          data.erro || "Não foi possível melhorar ou acrescentar ao roteiro."
+        );
+      }
+
+      const updatedScript = data.script;
+      setUndoSnapshots((prev) => ({
+        ...prev,
+        [activeScript.id]: activeScript,
+      }));
+      setScripts((prev) =>
+        prev.map((item) =>
+          item.id === activeScript.id ? updatedScript : item
+        )
+      );
+      if (acao === "acrescentar") {
+        setAppendText("");
+        setAppendPanelOpen(false);
+      }
+    } catch (err) {
+      setEnhanceErro(
+        err instanceof Error
+          ? err.message
+          : "Erro ao melhorar/acrescentar o roteiro com Gemini."
+      );
+    } finally {
+      setEnhancingAction(null);
+    }
+  }
+
+  function handleUndoEnhancement() {
+    if (!activeScript) return;
+    const prevSnapshot = undoSnapshots[activeScript.id];
+    if (!prevSnapshot) return;
+    setScripts((prev) =>
+      prev.map((item) => (item.id === activeScript.id ? prevSnapshot : item))
+    );
+    setUndoSnapshots((prev) => {
+      const copy = { ...prev };
+      delete copy[activeScript.id];
+      return copy;
+    });
   }
 
   async function handleGenerateAllCourseModules() {
@@ -452,21 +682,21 @@ export default function AdminScriptsWorkspace() {
         {/* LEFT PANEL: Generator Controls */}
         <section className="space-y-5 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0F172A] xl:col-span-5">
           {/* Mode Switcher */}
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
             <button
               type="button"
               onClick={() => {
                 setModo("curso_modulo");
                 setDuracao("completo_8_12m");
               }}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-all ${
                 modo === "curso_modulo"
                   ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
               }`}
             >
-              <GraduationCap className="h-4 w-4 shrink-0" />
-              <span>Módulos de Curso</span>
+              <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+              <span>Curso (8 Mód.)</span>
             </button>
             <button
               type="button"
@@ -474,14 +704,29 @@ export default function AdminScriptsWorkspace() {
                 setModo("video_leads");
                 setDuracao("direto_3_5m");
               }}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-all ${
                 modo === "video_leads"
                   ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
               }`}
             >
-              <Video className="h-4 w-4 shrink-0" />
-              <span>Vídeo Captação Leads</span>
+              <Video className="h-3.5 w-3.5 shrink-0" />
+              <span>Vídeo Leads</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setModo("ditado_livre");
+                setDuracao("direto_3_5m");
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-all ${
+                modo === "ditado_livre"
+                  ? "bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5 shrink-0" />
+              <span>Ditado Livre</span>
             </button>
           </div>
 
@@ -537,6 +782,103 @@ export default function AdminScriptsWorkspace() {
                   onChange={(e) => setTituloPersonalizado(e.target.value)}
                   placeholder="Deixe vazio para usar o título oficial do módulo selecionado"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+            </div>
+          ) : modo === "ditado_livre" ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/25">
+                <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                  Ditado Livre & Desorganizado → Roteiro Limpo pelo Gemini
+                </p>
+                <p className="mt-1 text-[11px] leading-relaxed text-indigo-800/85 dark:text-indigo-300/85">
+                  Fale no microfone ou escreva suas ideias soltas fora de ordem. O
+                  Gemini remove inconsistências e repetições, organiza em
+                  &ldquo;neste vídeo&rdquo; e deixa pronto para gerar o áudio.
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  {dictateTarget === "ditado" ? (
+                    <button
+                      type="button"
+                      onClick={handleStopDictation}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                    >
+                      <MicOff className="h-3.5 w-3.5" />
+                      <span>
+                        Parar Ditado ({formatDurationMmSs(recordingSeconds)})
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={
+                        Boolean(dictateTarget) || Boolean(transcribingTarget)
+                      }
+                      onClick={() => void handleStartDictation("ditado")}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      {transcribingTarget === "ditado" ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>A transcrever áudio…</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="h-3.5 w-3.5" />
+                          <span>Ditar com Microfone</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {ditadoBruto.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDitadoBruto("")}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      Limpar rascunho
+                    </button>
+                  )}
+                </div>
+                {dictateError && dictateTarget !== "acrescentar" && (
+                  <p className="mt-2 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    {dictateError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="script-ditado-titulo"
+                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Título provisório do vídeo (opcional)
+                </label>
+                <input
+                  id="script-ditado-titulo"
+                  type="text"
+                  value={tituloDitado}
+                  onChange={(e) => setTituloDitado(e.target.value)}
+                  placeholder="Deixe vazio para o Gemini sugerir o melhor título"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="script-ditado-bruto"
+                  className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Seu ditado ou ideias soltas *
+                </label>
+                <textarea
+                  id="script-ditado-bruto"
+                  rows={6}
+                  value={ditadoBruto}
+                  onChange={(e) => setDitadoBruto(e.target.value)}
+                  placeholder="Ex.: Então, eu queria começar falando que muita gente demora horas para escrever um artigo... ah, e também mostrar que dá pra colar até 5 links, não esquece de falar dos estilos de imagem realista e que no final tem plano grátis sem cartão..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -726,7 +1068,11 @@ export default function AdminScriptsWorkspace() {
               {gerando && !batchProgress ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>A gerar roteiro sincronizado…</span>
+                  <span>
+                    {modo === "ditado_livre"
+                      ? "A organizar e limpar ditado com Gemini…"
+                      : "A gerar roteiro em 'neste vídeo'…"}
+                  </span>
                 </>
               ) : (
                 <>
@@ -734,6 +1080,8 @@ export default function AdminScriptsWorkspace() {
                   <span>
                     {modo === "curso_modulo"
                       ? `Gerar Roteiro do Módulo ${numeroModulo}`
+                      : modo === "ditado_livre"
+                      ? "Organizar e Limpar Roteiro com Gemini"
                       : "Gerar Roteiro para YouTube"}
                   </span>
                 </>
@@ -820,6 +1168,8 @@ export default function AdminScriptsWorkspace() {
                         <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
                           {item.modo === "curso_modulo"
                             ? "Módulo de Curso"
+                            : item.modo === "ditado_livre"
+                            ? "Ditado Organizado"
                             : "Vídeo Leads"}{" "}
                           · {item.cenasGravacao.length} cenas ·{" "}
                           {formatDurationMmSs(
@@ -869,6 +1219,8 @@ export default function AdminScriptsWorkspace() {
                     <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                       {activeScript.modo === "curso_modulo"
                         ? "Curso YouTube"
+                        : activeScript.modo === "ditado_livre"
+                        ? "Ditado Organizado"
                         : "Captação de Leads"}
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -966,19 +1318,59 @@ export default function AdminScriptsWorkspace() {
               <div className="space-y-5 p-5">
                 {subTab === "tts" && (
                   <>
-                    {/* Clean Copy-Paste TTS Box */}
-                    <div className="space-y-2.5">
+                    {/* Clean Copy-Paste TTS Box + Enhance / Append Toolbar */}
+                    <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                            Texto Limpo de Narração (Pronto para Copiar e Colar em IA de Áudio)
+                            Texto Limpo de Narração (&ldquo;Neste vídeo...&rdquo; · Pronto p/ Áudio)
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
                             Sem marcações de cena, colchetes ou markdown — você
-                            pode editar diretamente antes de copiar ou sintetizar.
+                            pode editar, melhorar com Gemini ou acrescentar novas ideias antes de gerar o áudio.
                           </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={Boolean(enhancingAction)}
+                            onClick={() =>
+                              void handleEnhanceActiveScript("melhorar")
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
+                          >
+                            {enhancingAction === "melhorar" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Wand2 className="h-3.5 w-3.5" />
+                            )}
+                            <span>Melhorar Roteiro</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppendPanelOpen((open) => !open);
+                              setEnhanceErro("");
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              appendPanelOpen
+                                ? "border-indigo-500 bg-indigo-600 text-white"
+                                : "border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300"
+                            }`}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Acrescentar ao Roteiro</span>
+                          </button>
+                          {undoSnapshots[activeScript.id] && (
+                            <button
+                              type="button"
+                              onClick={handleUndoEnhancement}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            >
+                              <Undo2 className="h-3.5 w-3.5" />
+                              <span>Desfazer</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -1013,6 +1405,106 @@ export default function AdminScriptsWorkspace() {
                           </button>
                         </div>
                       </div>
+
+                      {appendPanelOpen && (
+                        <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 dark:border-indigo-800/70 dark:bg-indigo-950/25">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white">
+                              Acrescentar conteúdo ou pedir ajuste específico ao Gemini
+                            </p>
+                            {dictateTarget === "acrescentar" ? (
+                              <button
+                                type="button"
+                                onClick={handleStopDictation}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+                              >
+                                <MicOff className="h-3 w-3" />
+                                <span>
+                                  Parar ({formatDurationMmSs(recordingSeconds)})
+                                </span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={
+                                  Boolean(dictateTarget) ||
+                                  Boolean(transcribingTarget)
+                                }
+                                onClick={() =>
+                                  void handleStartDictation("acrescentar")
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300"
+                              >
+                                {transcribingTarget === "acrescentar" ? (
+                                  <>
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    <span>Transcrevendo…</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Mic className="h-3 w-3" />
+                                    <span>Ditar acréscimo</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+
+                          <textarea
+                            rows={3}
+                            value={appendText}
+                            onChange={(e) => setAppendText(e.target.value)}
+                            placeholder="Dite ou escreva o que quer incluir ou melhorar (ex.: 'Acrescenta que dá para baixar HTML limpo com 1 clique e fortalece o final convidando para testar grátis')..."
+                            className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+
+                          {dictateError && dictateTarget === "acrescentar" && (
+                            <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                              {dictateError}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setAppendPanelOpen(false)}
+                              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(enhancingAction)}
+                              onClick={() =>
+                                void handleEnhanceActiveScript("acrescentar")
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {enhancingAction === "acrescentar" ? (
+                                <>
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  <span>A integrar e melhorar…</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5" />
+                                  <span>Aplicar Acréscimo e Melhorar</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {enhanceErro && (
+                        <div
+                          role="alert"
+                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                        >
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>{enhanceErro}</span>
+                        </div>
+                      )}
 
                       <textarea
                         rows={11}

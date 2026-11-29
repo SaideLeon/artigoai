@@ -1,4 +1,9 @@
-export type ScriptCreationMode = "curso_modulo" | "video_leads";
+export type ScriptCreationMode =
+  | "curso_modulo"
+  | "video_leads"
+  | "ditado_livre";
+
+export type ScriptEnhanceAction = "melhorar" | "acrescentar";
 
 export type VideoDurationPreset = "short_60s" | "direto_3_5m" | "completo_8_12m";
 
