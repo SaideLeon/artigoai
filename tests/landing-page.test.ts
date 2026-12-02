@@ -26,6 +26,12 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Artigen", () =
     assert.ok(landingSource.includes("Auditoria SEO"));
     assert.ok(landingSource.includes("Pré-visualização e Regeneração de Imagens"));
     assert.ok(landingSource.includes("Programa de Parceiros"));
+    assert.ok(
+      landingSource.includes(
+        "Explique sua pauta falando no microfone para transformar em post"
+      )
+    );
+    assert.ok(landingSource.includes("ganhe dinheiro com AdSense"));
     assert.ok(landingSource.includes('href="/studio"'));
     assert.ok(landingSource.includes('href="/mascote"'));
     assert.ok(landingSource.includes('href="/parceiro"'));

@@ -476,10 +476,11 @@ export default function LandingPage() {
               transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               className="lg:col-span-6 space-y-6"
             >
-              <h1 className="text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-slate-950 dark:text-white text-balance">
-                Artigen: Gerador de Artigos para Blogs com{" "}
+              <h1 className="text-[clamp(1.85rem,3.1vw,2.75rem)] font-bold leading-[1.12] tracking-tight text-slate-950 dark:text-white text-balance">
+                Explique sua pauta falando no microfone para transformar em post
+                para seu blog e{" "}
                 <span className="bg-gradient-to-r from-[#5B4AF4] to-[#2563EB] bg-clip-text text-transparent">
-                  Inteligência Artificial
+                  ganhe dinheiro com AdSense
                 </span>
               </h1>
 
