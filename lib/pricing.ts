@@ -73,17 +73,36 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
 ];
 
+export const UNLIMITED_PLAN_ID = "unlimited" as const;
+export const UNLIMITED_SENTINEL_LIMIT = 999999;
+
 export type PlanQuotaConfig = {
   id: string;
   nome: string;
   isPaid: boolean;
+  isUnlimited?: boolean;
   artigosMes: number;
   imagensPorArtigo: number;
   imagensMes: number;
 };
 
+export function isUnlimitedPlanId(planId: string | null | undefined): boolean {
+  return (planId ?? "").trim().toLowerCase() === UNLIMITED_PLAN_ID;
+}
+
 export function getPlanQuotaConfig(planId: string | null | undefined): PlanQuotaConfig {
   const normalized = (planId ?? "").trim().toLowerCase();
+  if (normalized === UNLIMITED_PLAN_ID) {
+    return {
+      id: UNLIMITED_PLAN_ID,
+      nome: "Ilimitado",
+      isPaid: true,
+      isUnlimited: true,
+      artigosMes: UNLIMITED_SENTINEL_LIMIT,
+      imagensPorArtigo: UNLIMITED_SENTINEL_LIMIT,
+      imagensMes: UNLIMITED_SENTINEL_LIMIT,
+    };
+  }
   const matched = SUBSCRIPTION_PLANS.find((p) => p.id === normalized);
   if (matched) {
     return {
@@ -146,6 +165,7 @@ export function formatBrl(value: number): string {
 
 export function getPlanDisplayName(planId: string): string {
   if (planId === "free") return FREE_PLAN.nome;
+  if (planId === UNLIMITED_PLAN_ID || planId === "custom") return "Ilimitado";
   const found = SUBSCRIPTION_PLANS.find((p) => p.id === planId);
   return found?.nome ?? "Plano Pago";
 }

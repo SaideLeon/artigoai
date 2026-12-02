@@ -815,6 +815,8 @@ export function subscribeUserPlan(
     monthlyImagesLimit: number;
     monthlyImagesUsed: number;
     hasSubscriptionPortal: boolean;
+    isUnlimited: boolean;
+    unlimitedSource: "admin" | "granted" | null;
   }) => void
 ): () => void {
   const supabase = getSupabaseClient();
@@ -826,10 +828,31 @@ export function subscribeUserPlan(
     const { data: subData, error: subErr } = await supabase
       .from("subscriptions")
       .select(
-        "plan, status, billing_cycle, stripe_customer_id, stripe_subscription_id"
+        "plan, active_package, status, billing_cycle, stripe_customer_id, stripe_subscription_id"
       )
       .eq("user_id", userId)
       .maybeSingle();
+
+    let profileData: Record<string, unknown> | null = null;
+    const primaryProfile = await supabase
+      .from("profiles")
+      .select("role, unlimited_access")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (
+      primaryProfile.error &&
+      primaryProfile.error.message.includes("unlimited_access")
+    ) {
+      const legacyProfile = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+      profileData = (legacyProfile.data as Record<string, unknown> | null) ?? null;
+    } else {
+      profileData = (primaryProfile.data as Record<string, unknown> | null) ?? null;
+    }
 
     let usageData: Record<string, unknown> | null = null;
     const primaryUsage = await supabase
@@ -856,21 +879,40 @@ export function subscribeUserPlan(
     }
 
     if (!active || subErr) return;
-    const planName =
+
+    const isRoleAdmin = profileData?.role === "superadmin";
+    const hasProfileUnlimited = Boolean(profileData?.unlimited_access);
+
+    const rawPlanName =
       subData && typeof subData.plan === "string" ? subData.plan : "free";
+    const activePackage =
+      subData && typeof (subData as Record<string, unknown>).active_package === "string"
+        ? String((subData as Record<string, unknown>).active_package)
+        : "free";
     const status =
       subData && typeof subData.status === "string" ? subData.status : "active";
     const billingCycle: BillingCycle =
       subData?.billing_cycle === "yearly" ? "yearly" : "monthly";
-    const isActivePaid = planName !== "free" && status === "active";
 
-    const matchedPlan = SUBSCRIPTION_PLANS.find((p) => p.id === planName);
-    const defaultLimit = isActivePaid && matchedPlan
-      ? matchedPlan.artigosMes
-      : FREE_PLAN.artigosMes;
-    const defaultImagesLimit = isActivePaid && matchedPlan
-      ? matchedPlan.imagensMes
-      : FREE_PLAN.imagensMes;
+    const hasSubUnlimited =
+      status === "active" &&
+      (rawPlanName === "unlimited" || activePackage === "unlimited");
+    const isUnlimited = isRoleAdmin || hasProfileUnlimited || hasSubUnlimited;
+    const unlimitedSource: "admin" | "granted" | null = isRoleAdmin
+      ? "admin"
+      : isUnlimited
+      ? "granted"
+      : null;
+
+    const planName = isUnlimited ? "unlimited" : rawPlanName;
+    const isActivePaid =
+      isUnlimited || (rawPlanName !== "free" && status === "active");
+
+    const matchedPlan = SUBSCRIPTION_PLANS.find((p) => p.id === rawPlanName);
+    const defaultLimit =
+      isActivePaid && matchedPlan ? matchedPlan.artigosMes : FREE_PLAN.artigosMes;
+    const defaultImagesLimit =
+      isActivePaid && matchedPlan ? matchedPlan.imagensMes : FREE_PLAN.imagensMes;
 
     const monthlyLimit = Number(
       usageData?.monthly_articles_limit ?? defaultLimit
@@ -884,16 +926,21 @@ export function subscribeUserPlan(
     onPlan({
       plan: planName,
       billingCycle,
-      status,
+      status: isUnlimited ? "active" : status,
       planoGeracao: isActivePaid ? "paid" : "free",
       monthlyLimit: Math.max(1, monthlyLimit),
       monthlyUsed: Math.max(0, monthlyUsed),
       monthlyImagesLimit: Math.max(1, monthlyImagesLimit),
       monthlyImagesUsed: Math.max(0, monthlyImagesUsed),
       hasSubscriptionPortal:
-        isActivePaid ||
+        (rawPlanName !== "free" &&
+          rawPlanName !== "custom" &&
+          rawPlanName !== "unlimited" &&
+          status === "active") ||
         Boolean(subData?.stripe_subscription_id) ||
         Boolean(subData?.stripe_customer_id),
+      isUnlimited,
+      unlimitedSource,
     });
   };
 
@@ -920,6 +967,18 @@ export function subscribeUserPlan(
         schema: "public",
         table: "usage_limits",
         filter: `user_id=eq.${userId}`,
+      },
+      () => {
+        void loadPlan();
+      }
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "profiles",
+        filter: `id=eq.${userId}`,
       },
       () => {
         void loadPlan();

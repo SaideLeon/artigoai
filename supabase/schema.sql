@@ -22,4 +22,5 @@
 --   15. 15_admin_email_inbox.sql           -> Caixa de e-mail administrativa (threads e respostas)
 --   16. 16_admin_prospecting.sql           -> Prospecção inteligente, leads e convites personalizados
 --   17. 17_user_image_style.sql            -> Preferência padrão de estilo/design das imagens dos artigos
+--   18. 18_unlimited_access.sql            -> Uso ilimitado para administradores e utilizadores selecionados
 -- =============================================================================

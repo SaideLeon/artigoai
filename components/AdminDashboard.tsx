@@ -12,12 +12,14 @@ import {
   Radar,
   ShieldAlert,
   ShieldCheck,
+  UserCheck,
   Users,
 } from "lucide-react";
 import AdminEmailInbox from "@/components/AdminEmailInbox";
 import AdminPartnersClient from "@/components/AdminPartnersClient";
 import AdminProspectingWorkspace from "@/components/AdminProspectingWorkspace";
 import AdminScriptsWorkspace from "@/components/AdminScriptsWorkspace";
+import AdminUsersAccessWorkspace from "@/components/AdminUsersAccessWorkspace";
 import BrandLogo from "@/components/BrandLogo";
 import ThemeToggleButton from "@/components/ThemeToggleButton";
 import { useAuth } from "@/components/AuthProvider";
@@ -26,7 +28,8 @@ export type AdminHubSection =
   | "prospeccao"
   | "roteiros"
   | "emails"
-  | "parceiros";
+  | "parceiros"
+  | "usuarios";
 
 type AdminDashboardProps = {
   initialSection?: AdminHubSection;
@@ -83,6 +86,16 @@ const HUB_SECTIONS: HubNavItem[] = [
     activeBgClass:
       "border-amber-500/60 bg-amber-50/70 dark:border-amber-500/50 dark:bg-amber-950/35",
   },
+  {
+    id: "usuarios",
+    label: "Usuários & Acesso",
+    subtitle: "Uso ilimitado para admins e selecionados",
+    href: "/admin/usuarios",
+    icon: UserCheck,
+    accentClass: "text-violet-600 dark:text-violet-400",
+    activeBgClass:
+      "border-violet-500/60 bg-violet-50/70 dark:border-violet-500/50 dark:bg-violet-950/35",
+  },
 ];
 
 function parseSectionParam(raw: string | null): AdminHubSection | null {
@@ -90,7 +103,8 @@ function parseSectionParam(raw: string | null): AdminHubSection | null {
     raw === "prospeccao" ||
     raw === "roteiros" ||
     raw === "emails" ||
-    raw === "parceiros"
+    raw === "parceiros" ||
+    raw === "usuarios"
   ) {
     return raw;
   }
@@ -112,6 +126,7 @@ export default function AdminDashboard({
   const [prospectsReady, setProspectsReady] = useState<number>(0);
   const [savedScriptsCount, setSavedScriptsCount] = useState<number>(0);
   const [openWithdrawals, setOpenWithdrawals] = useState<number>(0);
+  const [unlimitedUsersCount, setUnlimitedUsersCount] = useState<number>(0);
 
   // Sync optional ?tab= query parameter when visiting /admin
   useEffect(() => {
@@ -202,6 +217,16 @@ export default function AdminDashboard({
       })
       .catch(() => {});
 
+    fetch("/api/admin/users", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { summary?: { totalUnlimitedCount?: number } } | null) => {
+        if (!active || !data?.summary) return;
+        if (typeof data.summary.totalUnlimitedCount === "number") {
+          setUnlimitedUsersCount(data.summary.totalUnlimitedCount);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
@@ -230,6 +255,8 @@ export default function AdminDashboard({
         return unreadEmails;
       case "parceiros":
         return openWithdrawals;
+      case "usuarios":
+        return unlimitedUsersCount;
     }
   }
 
@@ -386,7 +413,7 @@ export default function AdminDashboard({
             {/* Unified Cohesive Hub Switcher across the 4 pillars */}
             <nav
               aria-label="Módulos do Painel Administrativo"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
             >
               {HUB_SECTIONS.map((section) => {
                 const Icon = section.icon;
@@ -455,6 +482,11 @@ export default function AdminDashboard({
               )}
               {activeSection === "parceiros" && (
                 <AdminPartnersClient embeddedInHub />
+              )}
+              {activeSection === "usuarios" && (
+                <AdminUsersAccessWorkspace
+                  onUnlimitedCountChange={setUnlimitedUsersCount}
+                />
               )}
             </section>
           </div>

@@ -40,6 +40,8 @@ type InfoModalProps = {
   monthlyImagesLimit?: number;
   monthlyImagesUsed?: number;
   hasSubscriptionPortal?: boolean;
+  isUnlimited?: boolean;
+  unlimitedSource?: "admin" | "granted" | null;
   highlightPlanId?: string | null;
   initialBillingCycle?: BillingCycle;
   onPaymentConfirmed?: (payload: {
@@ -59,6 +61,8 @@ export default function InfoModal({
   monthlyImagesLimit = FREE_PLAN.imagensMes,
   monthlyImagesUsed = 0,
   hasSubscriptionPortal = false,
+  isUnlimited = false,
+  unlimitedSource = null,
   highlightPlanId = null,
   initialBillingCycle = "monthly",
   onPaymentConfirmed,
@@ -233,9 +237,9 @@ export default function InfoModal({
               </h2>
               {tipo === "upgrade" && (
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                  Plano atual: {getPlanDisplayName(activePlanId)} · {monthlyUsed}/
-                  {monthlyLimit} artigos · {monthlyImagesUsed}/
-                  {monthlyImagesLimit} imagens
+                  {isUnlimited
+                    ? `Acesso atual: Uso Ilimitado (${unlimitedSource === "admin" ? "Administrador" : "Liberado"}) · ${monthlyUsed} artigos · ${monthlyImagesUsed} imagens este mês`
+                    : `Plano atual: ${getPlanDisplayName(activePlanId)} · ${monthlyUsed}/${monthlyLimit} artigos · ${monthlyImagesUsed}/${monthlyImagesLimit} imagens`}
                 </p>
               )}
             </div>
@@ -253,6 +257,22 @@ export default function InfoModal({
         <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-6 py-4 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {tipo === "upgrade" && (
             <div className="space-y-4">
+              {isUnlimited && (
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/90 px-4 py-3 text-xs text-emerald-950 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-100">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <p className="font-bold">
+                      {unlimitedSource === "admin"
+                        ? "Uso Ilimitado de Administrador Supremo ativo"
+                        : "Uso Ilimitado de todos os planos liberado para sua conta"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-emerald-800 dark:text-emerald-200">
+                      Você pode gerar artigos e imagens sem limites mensais nem bloqueio por artigo, com acesso total ao motor pago Google Gemini e pesquisa avançada.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-slate-600 dark:text-slate-300">
                   Escolha o plano ideal para o seu ritmo de publicação. Cancele

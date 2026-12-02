@@ -1,23 +1,32 @@
 import crypto from "crypto";
 import type { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { getSupabaseAdminClient } from "@/lib/cakto-fulfillment";
-import { getAuthenticatedServerUser } from "@/lib/partners-server";
+import {
+  getAuthenticatedServerUser,
+  isUserSuperAdmin,
+} from "@/lib/partners-server";
 import {
   FREE_PLAN,
   getPlanQuotaConfig,
   MAX_IMAGES_PER_ARTICLE,
+  UNLIMITED_PLAN_ID,
+  UNLIMITED_SENTINEL_LIMIT,
   type PlanQuotaConfig,
 } from "@/lib/pricing";
 import type { PlanoGeracao } from "@/lib/types";
 
 export const GUEST_QUOTA_COOKIE = "artigen_guest_quota";
 
+export type UnlimitedSource = "admin" | "granted" | null;
+
 export type UsageStatusSnapshot = {
   authenticated: boolean;
   planId: string;
   planName: string;
   isPaid: boolean;
+  isUnlimited: boolean;
+  unlimitedSource: UnlimitedSource;
   status: string;
   monthlyArticlesUsed: number;
   monthlyArticlesLimit: number;
@@ -270,6 +279,33 @@ export function evaluateImageConsumption(params: {
   };
 }
 
+export function resolveUnlimitedAccess(params: {
+  isSuperAdmin: boolean;
+  profileUnlimitedAccess?: boolean | null;
+  subscriptionPlan?: string | null;
+  subscriptionActivePackage?: string | null;
+  subscriptionStatus?: string | null;
+}): { isUnlimited: boolean; unlimitedSource: UnlimitedSource } {
+  if (params.isSuperAdmin) {
+    return { isUnlimited: true, unlimitedSource: "admin" };
+  }
+
+  const subStatus = (params.subscriptionStatus ?? "active").trim().toLowerCase();
+  const subPlan = (params.subscriptionPlan ?? "").trim().toLowerCase();
+  const subPkg = (params.subscriptionActivePackage ?? "").trim().toLowerCase();
+
+  const grantedViaProfile = Boolean(params.profileUnlimitedAccess);
+  const grantedViaSub =
+    subStatus === "active" &&
+    (subPlan === UNLIMITED_PLAN_ID || subPkg === UNLIMITED_PLAN_ID);
+
+  if (grantedViaProfile || grantedViaSub) {
+    return { isUnlimited: true, unlimitedSource: "granted" };
+  }
+
+  return { isUnlimited: false, unlimitedSource: null };
+}
+
 function buildSnapshotFromState(
   state: QuotaStateLike,
   authenticated: boolean
@@ -280,6 +316,8 @@ function buildSnapshotFromState(
     planId: cfg.id,
     planName: cfg.nome,
     isPaid: state.isPaid,
+    isUnlimited: false,
+    unlimitedSource: null,
     status: state.status,
     monthlyArticlesUsed: state.monthlyArticlesUsed,
     monthlyArticlesLimit: state.monthlyArticlesLimit,
@@ -416,11 +454,13 @@ export function attachGuestQuotaCookie(
 // =============================================================================
 async function loadAuthenticatedUserPlanAndState(
   admin: SupabaseClient,
-  userId: string
+  user: User
 ): Promise<{
   planCfg: PlanQuotaConfig;
   status: string;
   isPaidActive: boolean;
+  isUnlimited: boolean;
+  unlimitedSource: UnlimitedSource;
   resetAtIso: string;
   monthlyArticlesUsed: number;
   monthlyArticlesLimit: number;
@@ -428,10 +468,12 @@ async function loadAuthenticatedUserPlanAndState(
   monthlyImagesLimit: number;
   articleCreditsBonus: number;
 }> {
-  const [{ data: sub }, { data: usage }] = await Promise.all([
+  const userId = user.id;
+
+  const [{ data: sub }, { data: usage }, isSuperAdmin] = await Promise.all([
     admin
       .from("subscriptions")
-      .select("plan, status, current_period_end")
+      .select("plan, active_package, status, current_period_end")
       .eq("user_id", userId)
       .maybeSingle(),
     admin
@@ -439,12 +481,45 @@ async function loadAuthenticatedUserPlanAndState(
       .select("*")
       .eq("user_id", userId)
       .maybeSingle(),
+    isUserSuperAdmin(admin, user),
   ]);
 
+  let profileUnlimitedAccess = false;
+  const primaryProfile = await admin
+    .from("profiles")
+    .select("role, unlimited_access")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!primaryProfile.error && primaryProfile.data) {
+    profileUnlimitedAccess = Boolean(
+      (primaryProfile.data as Record<string, unknown>).unlimited_access
+    );
+  }
+
   const rawPlan = typeof sub?.plan === "string" ? sub.plan : "free";
+  const rawActivePkg =
+    typeof (sub as Record<string, unknown> | null)?.active_package === "string"
+      ? String((sub as Record<string, unknown>).active_package)
+      : "";
   const subStatus = typeof sub?.status === "string" ? sub.status : "active";
-  const isPaidActive = rawPlan !== "free" && subStatus === "active";
-  const effectivePlanId = isPaidActive ? rawPlan : "free";
+
+  const unlimitedResolution = resolveUnlimitedAccess({
+    isSuperAdmin,
+    profileUnlimitedAccess,
+    subscriptionPlan: rawPlan,
+    subscriptionActivePackage: rawActivePkg,
+    subscriptionStatus: subStatus,
+  });
+
+  const isPaidActive =
+    unlimitedResolution.isUnlimited ||
+    (rawPlan !== "free" && subStatus === "active");
+  const effectivePlanId = unlimitedResolution.isUnlimited
+    ? UNLIMITED_PLAN_ID
+    : isPaidActive
+    ? rawPlan
+    : "free";
   const planCfg = getPlanQuotaConfig(effectivePlanId);
 
   const now = new Date();
@@ -482,6 +557,7 @@ async function loadAuthenticatedUserPlanAndState(
       { onConflict: "user_id" }
     );
   } else if (
+    !unlimitedResolution.isUnlimited &&
     usage &&
     Number(usage.monthly_articles_limit) !== planCfg.artigosMes
   ) {
@@ -494,14 +570,41 @@ async function loadAuthenticatedUserPlanAndState(
 
   return {
     planCfg,
-    status: subStatus,
+    status: unlimitedResolution.isUnlimited ? "active" : subStatus,
     isPaidActive,
+    isUnlimited: unlimitedResolution.isUnlimited,
+    unlimitedSource: unlimitedResolution.unlimitedSource,
     resetAtIso,
     monthlyArticlesUsed: Math.max(0, monthlyArticlesUsed),
     monthlyArticlesLimit: planCfg.artigosMes,
     monthlyImagesUsed: Math.max(0, monthlyImagesUsed),
     monthlyImagesLimit: planCfg.imagensMes,
     articleCreditsBonus: Math.max(0, articleCreditsBonus),
+  };
+}
+
+function buildAuthenticatedSnapshot(
+  loaded: Awaited<ReturnType<typeof loadAuthenticatedUserPlanAndState>>,
+  overrides?: Partial<UsageStatusSnapshot>
+): UsageStatusSnapshot {
+  return {
+    authenticated: true,
+    planId: loaded.planCfg.id,
+    planName: loaded.planCfg.nome,
+    isPaid: loaded.isPaidActive,
+    isUnlimited: loaded.isUnlimited,
+    unlimitedSource: loaded.unlimitedSource,
+    status: loaded.status,
+    monthlyArticlesUsed: loaded.monthlyArticlesUsed,
+    monthlyArticlesLimit: loaded.monthlyArticlesLimit,
+    monthlyImagesUsed: loaded.monthlyImagesUsed,
+    monthlyImagesLimit: loaded.monthlyImagesLimit,
+    maxImagesPerArticle: loaded.isUnlimited
+      ? UNLIMITED_SENTINEL_LIMIT
+      : MAX_IMAGES_PER_ARTICLE,
+    articleCreditsBonus: loaded.articleCreditsBonus,
+    resetAt: loaded.resetAtIso,
+    ...overrides,
   };
 }
 
@@ -516,21 +619,8 @@ export async function getUserUsageSnapshotForRequest(): Promise<UsageStatusSnaps
     return buildSnapshotFromState(createInitialGuestState(), true);
   }
 
-  const loaded = await loadAuthenticatedUserPlanAndState(admin, user.id);
-  return {
-    authenticated: true,
-    planId: loaded.planCfg.id,
-    planName: loaded.planCfg.nome,
-    isPaid: loaded.isPaidActive,
-    status: loaded.status,
-    monthlyArticlesUsed: loaded.monthlyArticlesUsed,
-    monthlyArticlesLimit: loaded.monthlyArticlesLimit,
-    monthlyImagesUsed: loaded.monthlyImagesUsed,
-    monthlyImagesLimit: loaded.monthlyImagesLimit,
-    maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-    articleCreditsBonus: loaded.articleCreditsBonus,
-    resetAt: loaded.resetAtIso,
-  };
+  const loaded = await loadAuthenticatedUserPlanAndState(admin, user);
+  return buildAuthenticatedSnapshot(loaded);
 }
 
 /**
@@ -647,7 +737,7 @@ export async function enforceGenerationQuota(params: {
     };
   }
 
-  const loaded = await loadAuthenticatedUserPlanAndState(admin, user.id);
+  const loaded = await loadAuthenticatedUserPlanAndState(admin, user);
 
   if (requestedPlano === "paid" && !loaded.isPaidActive) {
     return {
@@ -656,25 +746,130 @@ export async function enforceGenerationQuota(params: {
       code: "paid_plan_required",
       error:
         "O motor pago Google Gemini requer uma assinatura ativa (Starter, Pro ou Agência). Assine um plano para desbloquear.",
-      snapshot: {
-        authenticated: true,
-        planId: loaded.planCfg.id,
-        planName: loaded.planCfg.nome,
-        isPaid: loaded.isPaidActive,
-        status: loaded.status,
-        monthlyArticlesUsed: loaded.monthlyArticlesUsed,
-        monthlyArticlesLimit: loaded.monthlyArticlesLimit,
-        monthlyImagesUsed: loaded.monthlyImagesUsed,
-        monthlyImagesLimit: loaded.monthlyImagesLimit,
-        maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-        articleCreditsBonus: loaded.articleCreditsBonus,
-        resetAt: loaded.resetAtIso,
-      },
+      snapshot: buildAuthenticatedSnapshot(loaded),
     };
   }
 
   const effectivePlano: PlanoGeracao =
     requestedPlano === "paid" && loaded.isPaidActive ? "paid" : "free";
+
+  // Caso especial: Administrador ou Utilizador com Uso Ilimitado concedido pelo Admin
+  if (loaded.isUnlimited) {
+    if (action === "verify_plan") {
+      return {
+        allowed: true,
+        effectivePlano,
+        planId: UNLIMITED_PLAN_ID,
+        snapshot: buildAuthenticatedSnapshot(loaded),
+      };
+    }
+
+    if (action === "article") {
+      const { data: rpcData, error: rpcErr } = await admin.rpc(
+        "consume_article_quota",
+        {
+          p_user_id: user.id,
+          p_session_key: sessionKey,
+          p_articles_limit: UNLIMITED_SENTINEL_LIMIT,
+          p_images_limit: UNLIMITED_SENTINEL_LIMIT,
+          p_max_images_per_article: UNLIMITED_SENTINEL_LIMIT,
+          p_reset_at: loaded.resetAtIso,
+        }
+      );
+
+      if (!rpcErr && rpcData && typeof rpcData === "object") {
+        const res = rpcData as {
+          monthly_articles_used?: number;
+          monthly_images_used?: number;
+        };
+        return {
+          allowed: true,
+          effectivePlano,
+          planId: UNLIMITED_PLAN_ID,
+          snapshot: buildAuthenticatedSnapshot(loaded, {
+            monthlyArticlesUsed: Number(
+              res.monthly_articles_used ?? loaded.monthlyArticlesUsed + 1
+            ),
+            monthlyImagesUsed: Number(
+              res.monthly_images_used ?? loaded.monthlyImagesUsed
+            ),
+          }),
+        };
+      }
+
+      const nextArticles = loaded.monthlyArticlesUsed + 1;
+      await admin
+        .from("usage_limits")
+        .upsert(
+          {
+            user_id: user.id,
+            monthly_articles_limit: UNLIMITED_SENTINEL_LIMIT,
+            monthly_articles_used: nextArticles,
+            reset_at: loaded.resetAtIso,
+          },
+          { onConflict: "user_id" }
+        )
+        .then(() => null, () => null);
+
+      return {
+        allowed: true,
+        effectivePlano,
+        planId: UNLIMITED_PLAN_ID,
+        snapshot: buildAuthenticatedSnapshot(loaded, {
+          monthlyArticlesUsed: nextArticles,
+        }),
+      };
+    }
+
+    // action === "image" para utilizador ilimitado (sem limite mensal nem de 7 por artigo)
+    const { data: imgRpc, error: imgRpcErr } = await admin.rpc(
+      "consume_image_quota",
+      {
+        p_user_id: user.id,
+        p_session_key: sessionKey,
+        p_articles_limit: UNLIMITED_SENTINEL_LIMIT,
+        p_images_limit: UNLIMITED_SENTINEL_LIMIT,
+        p_max_images_per_article: UNLIMITED_SENTINEL_LIMIT,
+        p_reset_at: loaded.resetAtIso,
+      }
+    );
+
+    if (!imgRpcErr && imgRpc && typeof imgRpc === "object") {
+      const res = imgRpc as {
+        article_images_used?: number;
+        monthly_articles_used?: number;
+        monthly_images_used?: number;
+      };
+      return {
+        allowed: true,
+        effectivePlano,
+        planId: UNLIMITED_PLAN_ID,
+        deductedArticleCreditForImage: false,
+        articleImagesUsed: Number(res.article_images_used ?? 1),
+        articleImagesAllowance: UNLIMITED_SENTINEL_LIMIT,
+        snapshot: buildAuthenticatedSnapshot(loaded, {
+          monthlyArticlesUsed: Number(
+            res.monthly_articles_used ?? loaded.monthlyArticlesUsed
+          ),
+          monthlyImagesUsed: Number(
+            res.monthly_images_used ?? loaded.monthlyImagesUsed + 1
+          ),
+        }),
+      };
+    }
+
+    return {
+      allowed: true,
+      effectivePlano,
+      planId: UNLIMITED_PLAN_ID,
+      deductedArticleCreditForImage: false,
+      articleImagesUsed: 1,
+      articleImagesAllowance: UNLIMITED_SENTINEL_LIMIT,
+      snapshot: buildAuthenticatedSnapshot(loaded, {
+        monthlyImagesUsed: loaded.monthlyImagesUsed + 1,
+      }),
+    };
+  }
 
   if (action === "verify_plan") {
     const existingSessionAllowed =
@@ -704,20 +899,7 @@ export async function enforceGenerationQuota(params: {
       allowed: true,
       effectivePlano,
       planId: loaded.planCfg.id,
-      snapshot: {
-        authenticated: true,
-        planId: loaded.planCfg.id,
-        planName: loaded.planCfg.nome,
-        isPaid: loaded.isPaidActive,
-        status: loaded.status,
-        monthlyArticlesUsed: loaded.monthlyArticlesUsed,
-        monthlyArticlesLimit: loaded.monthlyArticlesLimit,
-        monthlyImagesUsed: loaded.monthlyImagesUsed,
-        monthlyImagesLimit: loaded.monthlyImagesLimit,
-        maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-        articleCreditsBonus: loaded.articleCreditsBonus,
-        resetAt: loaded.resetAtIso,
-      },
+      snapshot: buildAuthenticatedSnapshot(loaded),
     };
   }
 
@@ -755,12 +937,7 @@ export async function enforceGenerationQuota(params: {
         allowed: true,
         effectivePlano,
         planId: loaded.planCfg.id,
-        snapshot: {
-          authenticated: true,
-          planId: loaded.planCfg.id,
-          planName: loaded.planCfg.nome,
-          isPaid: loaded.isPaidActive,
-          status: loaded.status,
+        snapshot: buildAuthenticatedSnapshot(loaded, {
           monthlyArticlesUsed: Number(
             res.monthly_articles_used ?? loaded.monthlyArticlesUsed + 1
           ),
@@ -773,10 +950,7 @@ export async function enforceGenerationQuota(params: {
           monthlyImagesLimit: Number(
             res.monthly_images_limit ?? loaded.monthlyImagesLimit
           ),
-          maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-          articleCreditsBonus: loaded.articleCreditsBonus,
-          resetAt: loaded.resetAtIso,
-        },
+        }),
       };
     }
 
@@ -813,24 +987,14 @@ export async function enforceGenerationQuota(params: {
       allowed: true,
       effectivePlano,
       planId: loaded.planCfg.id,
-      snapshot: {
-        authenticated: true,
-        planId: loaded.planCfg.id,
-        planName: loaded.planCfg.nome,
-        isPaid: loaded.isPaidActive,
-        status: loaded.status,
+      snapshot: buildAuthenticatedSnapshot(loaded, {
         monthlyArticlesUsed: useMonthly
           ? loaded.monthlyArticlesUsed + 1
           : loaded.monthlyArticlesUsed,
-        monthlyArticlesLimit: loaded.monthlyArticlesLimit,
-        monthlyImagesUsed: loaded.monthlyImagesUsed,
-        monthlyImagesLimit: loaded.monthlyImagesLimit,
-        maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
         articleCreditsBonus: useMonthly
           ? loaded.articleCreditsBonus
           : Math.max(0, loaded.articleCreditsBonus - 1),
-        resetAt: loaded.resetAtIso,
-      },
+      }),
     };
   }
 
@@ -883,12 +1047,7 @@ export async function enforceGenerationQuota(params: {
       articleImagesAllowance: Number(
         res.article_images_allowance ?? MAX_IMAGES_PER_ARTICLE
       ),
-      snapshot: {
-        authenticated: true,
-        planId: loaded.planCfg.id,
-        planName: loaded.planCfg.nome,
-        isPaid: loaded.isPaidActive,
-        status: loaded.status,
+      snapshot: buildAuthenticatedSnapshot(loaded, {
         monthlyArticlesUsed: Number(
           res.monthly_articles_used ?? loaded.monthlyArticlesUsed
         ),
@@ -901,10 +1060,7 @@ export async function enforceGenerationQuota(params: {
         monthlyImagesLimit: Number(
           res.monthly_images_limit ?? loaded.monthlyImagesLimit
         ),
-        maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-        articleCreditsBonus: loaded.articleCreditsBonus,
-        resetAt: loaded.resetAtIso,
-      },
+      }),
     };
   }
 
@@ -925,19 +1081,8 @@ export async function enforceGenerationQuota(params: {
     deductedArticleCreditForImage: false,
     articleImagesUsed: 1,
     articleImagesAllowance: MAX_IMAGES_PER_ARTICLE,
-    snapshot: {
-      authenticated: true,
-      planId: loaded.planCfg.id,
-      planName: loaded.planCfg.nome,
-      isPaid: loaded.isPaidActive,
-      status: loaded.status,
-      monthlyArticlesUsed: loaded.monthlyArticlesUsed,
-      monthlyArticlesLimit: loaded.monthlyArticlesLimit,
+    snapshot: buildAuthenticatedSnapshot(loaded, {
       monthlyImagesUsed: loaded.monthlyImagesUsed + 1,
-      monthlyImagesLimit: loaded.monthlyImagesLimit,
-      maxImagesPerArticle: MAX_IMAGES_PER_ARTICLE,
-      articleCreditsBonus: loaded.articleCreditsBonus,
-      resetAt: loaded.resetAtIso,
-    },
+    }),
   };
 }

@@ -296,6 +296,10 @@ export default function ArticleStudioApp() {
     useState<ConfiguracoesPadrao>(DEFAULT_CONFIG);
   const [notificacoes, setNotificacoes] = useState<NotificacaoItem[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isUnlimited, setIsUnlimited] = useState(false);
+  const [unlimitedSource, setUnlimitedSource] = useState<
+    "admin" | "granted" | null
+  >(null);
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -313,11 +317,27 @@ export default function ArticleStudioApp() {
   const syncQuotaFromApi = useCallback((snapshot: unknown) => {
     if (!snapshot || typeof snapshot !== "object") return;
     const s = snapshot as {
+      planId?: string;
+      isUnlimited?: boolean;
+      unlimitedSource?: "admin" | "granted" | null;
       monthlyArticlesUsed?: number;
       monthlyArticlesLimit?: number;
       monthlyImagesUsed?: number;
       monthlyImagesLimit?: number;
     };
+    if (typeof s.isUnlimited === "boolean") {
+      setIsUnlimited(s.isUnlimited);
+      setUnlimitedSource(
+        s.isUnlimited ? s.unlimitedSource ?? "granted" : null
+      );
+      if (s.isUnlimited) {
+        setActivePlanId("unlimited");
+      } else if (typeof s.planId === "string") {
+        setActivePlanId(s.planId);
+      }
+    } else if (typeof s.planId === "string") {
+      setActivePlanId(s.planId);
+    }
     if (typeof s.monthlyArticlesUsed === "number") {
       setMonthlyUsed(s.monthlyArticlesUsed);
     }
@@ -594,6 +614,8 @@ export default function ArticleStudioApp() {
       setMonthlyImagesLimit(info.monthlyImagesLimit);
       setMonthlyImagesUsed(info.monthlyImagesUsed);
       setHasSubscriptionPortal(info.hasSubscriptionPortal);
+      setIsUnlimited(info.isUnlimited);
+      setUnlimitedSource(info.unlimitedSource);
       setPlanoGeracao(info.planoGeracao);
       try {
         localStorage.setItem(STORAGE_PLAN, info.planoGeracao);
@@ -654,6 +676,12 @@ export default function ArticleStudioApp() {
         if (!active) return;
         const adminOk = Boolean(payload.isAdmin);
         setIsAdmin(adminOk);
+        if (adminOk) {
+          setIsUnlimited(true);
+          setUnlimitedSource("admin");
+          setActivePlanId("unlimited");
+          setPlanoGeracao("paid");
+        }
         if (!adminOk) {
           setUnreadInboxCount(0);
           return;
@@ -1420,6 +1448,8 @@ export default function ArticleStudioApp() {
         monthlyImagesLimit={monthlyImagesLimit}
         monthlyImagesUsed={monthlyImagesUsed}
         isAdmin={isAdmin}
+        isUnlimited={isUnlimited || isAdmin}
+        unlimitedSource={isAdmin ? "admin" : unlimitedSource}
         unreadInboxCount={unreadInboxCount}
       />
 
@@ -1471,7 +1501,10 @@ export default function ArticleStudioApp() {
                   onChangePesquisaWeb={setPesquisaWeb}
                   planoGeracao={planoGeracao}
                   onChangePlanoGeracao={handleChangePlanoGeracao}
-                  hasPaidSubscription={activePlanId !== "free"}
+                  hasPaidSubscription={
+                    activePlanId !== "free" || isUnlimited || isAdmin
+                  }
+                  isUnlimited={isUnlimited || isAdmin}
                   onOpenUpgrade={() => setModalTipo("upgrade")}
                   sugerindo={sugerindo}
                   erroSugestao={erroSugestao}
@@ -1603,6 +1636,8 @@ export default function ArticleStudioApp() {
         monthlyImagesLimit={monthlyImagesLimit}
         monthlyImagesUsed={monthlyImagesUsed}
         hasSubscriptionPortal={hasSubscriptionPortal}
+        isUnlimited={isUnlimited || isAdmin}
+        unlimitedSource={isAdmin ? "admin" : unlimitedSource}
         highlightPlanId={highlightPlanId}
         initialBillingCycle={initialBillingCycle}
         onPaymentConfirmed={({ planId, articlesPerMonth }) => {

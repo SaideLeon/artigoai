@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   Clapperboard,
   LayoutDashboard,
+  UserCheck,
 } from "lucide-react";
 import type { NavTab, PlanoGeracao } from "@/lib/types";
 import { FREE_PLAN, getPlanDisplayName } from "@/lib/pricing";
@@ -40,6 +41,8 @@ type SidebarProps = {
   monthlyImagesLimit?: number;
   monthlyImagesUsed?: number;
   isAdmin?: boolean;
+  isUnlimited?: boolean;
+  unlimitedSource?: "admin" | "granted" | null;
   unreadInboxCount?: number;
 };
 
@@ -67,6 +70,8 @@ export default function Sidebar({
   monthlyImagesLimit = FREE_PLAN.imagensMes,
   monthlyImagesUsed = 0,
   isAdmin = false,
+  isUnlimited = false,
+  unlimitedSource = null,
   unreadInboxCount = 0,
 }: SidebarProps) {
   const content = (
@@ -246,6 +251,18 @@ export default function Sidebar({
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
               </Link>
+
+              <Link
+                href="/admin/usuarios"
+                onClick={onCloseMobile}
+                className="group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-slate-200 transition-all duration-150 hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+              >
+                <span className="flex items-center gap-3 whitespace-nowrap">
+                  <UserCheck className="h-[18px] w-[18px] shrink-0 text-violet-300 group-hover:text-white" />
+                  <span>Usuários & Acesso</span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+              </Link>
             </div>
           )}
         </nav>
@@ -257,30 +274,51 @@ export default function Sidebar({
               <Crown className="h-5 w-5" />
             </div>
             <p className="text-sm font-semibold text-white">
-              {planoGeracao === "paid"
+              {isUnlimited
+                ? unlimitedSource === "admin"
+                  ? "Admin · Uso Ilimitado"
+                  : "Uso Ilimitado"
+                : planoGeracao === "paid"
                 ? `Plano ${getPlanDisplayName(activePlanId)}`
                 : "Plano Grátis"}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              {planoGeracao === "paid"
+              {isUnlimited
+                ? "Todos os planos liberados · Gemini"
+                : planoGeracao === "paid"
                 ? "Google Gemini · Cancele quando quiser"
                 : "Qualidade padrão"}
             </p>
-            <div className="mt-2 space-y-1 text-[11px] font-semibold text-amber-300 tabular-nums">
-              <p>
-                {monthlyUsed}/{monthlyLimit} artigos · {monthlyImagesUsed}/
-                {monthlyImagesLimit} imagens
-              </p>
-              <p className="text-[10px] font-normal text-slate-300">
-                Até 7 imagens por artigo · não acumula
-              </p>
-            </div>
+            {isUnlimited ? (
+              <div className="mt-2 space-y-1 text-[11px] font-semibold text-emerald-300 tabular-nums">
+                <p>
+                  {monthlyUsed} artigos · {monthlyImagesUsed} imagens
+                </p>
+                <p className="text-[10px] font-normal text-slate-300">
+                  ∞ Artigos e imagens ilimitados
+                </p>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-1 text-[11px] font-semibold text-amber-300 tabular-nums">
+                <p>
+                  {monthlyUsed}/{monthlyLimit} artigos · {monthlyImagesUsed}/
+                  {monthlyImagesLimit} imagens
+                </p>
+                <p className="text-[10px] font-normal text-slate-300">
+                  Até 7 imagens por artigo · não acumula
+                </p>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => onOpenModal("upgrade")}
               className="mt-3 w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-semibold text-slate-950 transition-transform duration-150 hover:brightness-105 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 whitespace-nowrap"
             >
-              {planoGeracao === "paid" ? "Gerenciar Plano" : "Ver Planos"}
+              {isUnlimited
+                ? "Acesso Ilimitado"
+                : planoGeracao === "paid"
+                ? "Gerenciar Plano"
+                : "Ver Planos"}
             </button>
           </div>
 
