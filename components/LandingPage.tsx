@@ -5,27 +5,31 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import {
   ArrowRight,
+  BarChart3,
   Check,
   CheckCircle2,
   ChevronDown,
   Download,
   FileText,
-  Globe,
   Image as ImageIcon,
+  Laptop,
+  Link2,
   Loader2,
+  LogIn,
   Mail,
   Menu,
+  Mic,
   Moon,
+  Palette,
   Play,
   Search,
   Sliders,
   Sparkles,
   Sun,
+  Target,
   UserCheck,
+  Users,
   X,
-  TrendingUp,
-  Laptop,
-  LogIn,
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
@@ -39,14 +43,22 @@ import type {
   RobotExpression,
 } from "@/components/mascot/RobotAnimations";
 import {
+  ESTILOS_IMAGEM,
+  FAIXAS_PALAVRAS,
+  IDIOMAS,
+  TONS_TEXTO,
+  type EstiloImagemId,
+} from "@/lib/types";
+import {
   FREE_PLAN,
   SUBSCRIPTION_PLANS,
   SUBSCRIPTION_FAQS,
   formatBrl,
   type BillingCycle,
 } from "@/lib/pricing";
+import { LANDING_FAQS } from "@/lib/seo";
 
-type PreviewPresetId = "produtividade" | "noticia" | "seo";
+type PreviewPresetId = "produtividade" | "voz" | "links" | "noticia";
 
 const PREVIEW_PRESETS: Record<
   PreviewPresetId,
@@ -71,11 +83,39 @@ const PREVIEW_PRESETS: Record<
     pesquisaWeb: "Automática",
     tituloArtigo:
       "Como adotei fluxos de inteligência artificial sem perder minha voz editorial",
-    meta: "2.300 palavras · ~10 min · Primeira pessoa · 6 fontes",
+    meta: "2.300 palavras · 7 secções · Primeira pessoa · 6 fontes",
     secaoTitulo: "1. O ponto de partida na minha rotina",
     secaoParagrafo:
       "Quando comecei a testar assistentes de escrita em relatórios semanais, percebi rapidamente que o ganho real não está em delegar o pensamento, mas em estruturar melhor a pesquisa inicial e ganhar clareza antes de redigir.",
     fonte: "Harvard Business Review · McKinsey Productivity Report",
+  },
+  voz: {
+    label: "Narração por Voz",
+    tema: "Explicação gravada no microfone: bastidores do meu blog",
+    tom: "Conversacional e Acessível",
+    primeiraPessoa: true,
+    pesquisaWeb: "Automática",
+    tituloArtigo:
+      "Do áudio espontâneo ao artigo publicado: como organizo pautas falando",
+    meta: "1.550 palavras · 5 secções · Narração organizada · Estilo 3D",
+    secaoTitulo: "1. Por que falar destrava ideias complexas",
+    secaoParagrafo:
+      "Ao gravar dois minutos explicando um caso real para o Mulébi, a transcrição remove repetições e mantém exatamente os exemplos práticos que vivi em campo antes de redigir cada secção.",
+    fonte: "Narração do autor organizada no Estúdio Artigen",
+  },
+  links: {
+    label: "Links Primários",
+    tema: "Análise comparativa baseada em 3 documentações oficiais",
+    tom: "Jornalístico e Analítico",
+    primeiraPessoa: false,
+    pesquisaWeb: "Fonte Primária + Apoio",
+    tituloArtigo:
+      "O que muda na prática segundo os documentos oficiais analisados",
+    meta: "2.300 palavras · 7 secções · 3 fontes primárias · SEO 5/5",
+    secaoTitulo: "1. Síntese direta das páginas de referência",
+    secaoParagrafo:
+      "Partindo das URLs enviadas como fonte primária, cada capítulo preserva os números e critérios publicados originalmente, recorrendo à web apenas para contextualizar datas e termos complementares.",
+    fonte: "Fonte primária: documentação oficial enviada · Apoio secundário web",
   },
   noticia: {
     label: "Notícia Tech",
@@ -84,53 +124,60 @@ const PREVIEW_PRESETS: Record<
     primeiraPessoa: false,
     pesquisaWeb: "Sempre pesquisar",
     tituloArtigo:
-      "O que muda para empresas e desenvolvedores com as novas regras de transparência em IA",
-    meta: "1.550 palavras · ~7 min · Terceira pessoa · 8 fontes",
+      "O que muda para empresas e desenvolvedores com as novas regras de transparência",
+    meta: "1.550 palavras · 5 secções · Terceira pessoa · 8 fontes",
     secaoTitulo: "1. Principais exigências do novo marco regulatório",
     secaoParagrafo:
-      "Publicadas nesta semana, as diretrizes estabelecem critérios objetivos de documentação técnica, rastreabilidade de dados de treino e avaliação contínua de riscos para provedores que operam no mercado europeu.",
+      "Publicadas nesta semana, as diretrizes estabelecem critérios objetivos de documentação técnica, rastreabilidade de dados de treino e avaliação contínua de riscos para provedores no mercado europeu.",
     fonte: "Comissão Europeia · Reuters Technology",
   },
-  seo: {
-    label: "Guia SEO",
-    tema: "Arquitetura de conteúdo para blogs B2B em 2026",
-    tom: "Profissional e Corporativo",
-    primeiraPessoa: true,
-    pesquisaWeb: "Automática",
-    tituloArtigo:
-      "Como reorganizei nossa arquitetura editorial para dobrar o tráfego orgânico qualificado",
-    meta: "2.850 palavras · ~12 min · Primeira pessoa · 5 fontes",
-    secaoTitulo: "1. Clusters temáticos orientados à intenção real",
-    secaoParagrafo:
-      "Em vez de publicar dezenas de textos superficiais, concentrei o calendário em guias profundos divididos por secções objetivas, conectando cada subtema a dúvidas concretas de decisão.",
-    fonte: "Search Engine Journal · Ahrefs Editorial Study",
-  },
 };
+
+const ENTRY_MODES = [
+  {
+    num: "01",
+    icon: Sparkles,
+    titulo: "Comece pelo Título",
+    desc: "Digite apenas o tema principal (até 100 caracteres) e clique em Sugerir opções com IA para preencher descrição, palavras-chave, tom e extensão ideais.",
+  },
+  {
+    num: "02",
+    icon: Link2,
+    titulo: "Cole até 5 Links Primários",
+    desc: "Adicione URLs de referência para o estúdio ler o conteúdo real primeiro como Fonte Primária, usando a busca na web apenas como apoio secundário.",
+  },
+  {
+    num: "03",
+    icon: Mic,
+    titulo: "Explique Falando (Voz)",
+    desc: "Grave no microfone com o Mulébi ou envie áudio de até 24 MB. O estúdio transcreve e organiza sua fala em título SEO, tags e roteiro fiel às suas ideias.",
+  },
+] as const;
 
 const WORKFLOW_STEPS = [
   {
     num: "01",
     short: "Configure",
-    titulo: "Configure o artigo do blog",
-    desc: "Insira apenas o título principal ou personalize palavras-chave, tom, idioma, escrita em primeira pessoa e pesquisa web.",
+    titulo: "Entre por título, links ou voz",
+    desc: "Escolha o tema, adicione até 5 links primários ou grave sua explicação no microfone. Defina idioma, tom, extensão (4 a 8 secções) e um dos 6 estilos visuais.",
     detalhe:
-      "Se preferir começar rápido, basta digitar o título: a IA sugere descrição, palavras-chave e estilo para você revisar ou editar antes de gerar.",
+      "Você pode ajustar palavras-chave, alternar entre primeira ou terceira pessoa e escolher se a pesquisa web atua no modo automático, sempre ativo ou desativado.",
   },
   {
     num: "02",
     short: "Gere",
-    titulo: "Geração com IA e pesquisa",
-    desc: "O estúdio consulta fontes atualizadas quando necessário, cria o esboço e redige cada secção mantendo continuidade.",
+    titulo: "Pesquisa, esboço e imagens 1K",
+    desc: "O estúdio consulta fontes reais, cria o esboço completo e redige cada secção mantendo continuidade narrativa e gerando uma ilustração exclusiva.",
     detalhe:
-      "Cada capítulo do post é escrito com contexto progressivo do que já foi produzido e recebe uma ilustração exclusiva sob medida.",
+      "Acompanhe o Mulébi trabalhando secção a secção, com contexto progressivo anti-repetição e geração de imagens 1024×1024 px no design selecionado.",
   },
   {
     num: "03",
     short: "Publique",
-    titulo: "Edite e publique no blog",
-    desc: "Ajuste qualquer parágrafo diretamente na prévia, salve nos favoritos ou exporte um arquivo HTML limpo e pronto para blogs.",
+    titulo: "Edite, audite SEO e exporte HTML",
+    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de baixar o HTML limpo.",
     detalhe:
-      "Acompanhe a contagem exata de palavras, revise as fontes consultadas e leve o artigo pronto para o seu blog, WordPress ou outro CMS.",
+      "Ajuste textos e prompts visuais ao vivo, confira a cobertura das palavras-chave e exporte um arquivo HTML autônomo com imagens e fontes citadas no rodapé.",
   },
 ] as const;
 
@@ -140,40 +187,21 @@ const TESTIMONIALS = [
     cargo: "Editora de Blog de Tecnologia",
     iniciais: "AP",
     citacao:
-      "Antes eu levava quase um dia inteiro para pesquisar fontes e estruturar guias longos. Agora gero o esboço e as secções com referências em menos de cinco minutos.",
+      "Antes eu levava quase um dia inteiro para cruzar referências e estruturar guias longos. Agora colo três links oficiais como fonte primária e gero o esboço completo em minutos.",
   },
   {
     nome: "Carlos Mendes",
     cargo: "Estrategista de Conteúdo e SEO",
     iniciais: "CM",
     citacao:
-      "Poder alternar entre primeira pessoa para artigos autorais e pesquisa automática para notícias reduziu drasticamente o tempo de revisão editorial da equipa.",
+      "A aba de SEO com verificação de título, H2 e densidade, somada à regeneração de imagens direto no Editor, cortou pela metade nosso tempo de revisão antes de publicar.",
   },
   {
     nome: "Mariana Silva",
     cargo: "Criadora de Conteúdo Digital",
     iniciais: "MS",
     citacao:
-      "Digito apenas o título principal, ajusto a descrição sugerida pela IA e exporto o HTML limpo diretamente para a minha plataforma de publicação.",
-  },
-] as const;
-
-const FAQS = [
-  {
-    q: "Preciso preencher todos os campos antes de gerar um artigo?",
-    a: "Não. Basta digitar o título principal e clicar em gerar — o estúdio sugere automaticamente descrição, palavras-chave, tom e extensão, que você pode editar quando quiser.",
-  },
-  {
-    q: "Como funciona a pesquisa web para notícias e artigos informativos?",
-    a: "No modo automático ou sempre ativo, o estúdio analisa o tema e busca fontes atualizadas na web antes de criar o esboço e redigir as secções, exibindo as referências consultadas ao final.",
-  },
-  {
-    q: "Posso escolher escrever em primeira ou terceira pessoa?",
-    a: "Sim. O interruptor de perspectiva narrativa vem habilitado por padrão para textos em primeira pessoa e pode ser alternado para escrita impessoal a qualquer momento.",
-  },
-  {
-    q: "Em quais formatos posso exportar os artigos criados?",
-    a: "Além de editar secções ao vivo e copiar o texto completo, você pode descarregar o artigo inteiro em HTML limpo, com imagens integradas e lista de fontes.",
+      "Quando tenho uma ideia na rua, gravo um áudio de dois minutos no estúdio. Ele organiza minha fala em primeira pessoa sem inventar fatos e já entrega o HTML pronto.",
   },
 ] as const;
 
@@ -194,6 +222,8 @@ export default function LandingPage() {
   const [laptopPinnedOpen, setLaptopPinnedOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [presetId, setPresetId] = useState<PreviewPresetId>("produtividade");
+  const [activeImageStyleId, setActiveImageStyleId] =
+    useState<EstiloImagemId>("editorial-flat");
   const [activeStep, setActiveStep] = useState<number>(0);
   const [mascotInteractClicks, setMascotInteractClicks] = useState(0);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
@@ -210,6 +240,9 @@ export default function LandingPage() {
 
   const preset = PREVIEW_PRESETS[presetId];
   const isLaptopOpen = headerHovered || laptopHovered || laptopPinnedOpen;
+  const activeImageStyle =
+    ESTILOS_IMAGEM.find((s) => s.id === activeImageStyleId) ??
+    ESTILOS_IMAGEM[0];
 
   async function handleLandingLogin() {
     setSigningIn(true);
@@ -280,14 +313,14 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F6FB] text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-150">
-      {/* Top Bar — Strict 3-Zone Contract (hover opens 3D Laptop) */}
+      {/* Top Bar — 3-Zone Contract */}
       <header
         onMouseEnter={() => setHeaderHovered(true)}
         onMouseLeave={() => setHeaderHovered(false)}
         className="sticky top-0 z-40 border-b border-slate-200/80 bg-[#F4F6FB]/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90"
       >
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
-          {/* Zone 1: Brand wordmark (single line, no subtitles or chips) */}
+          {/* Zone 1: Brand wordmark (single line) */}
           <a
             href="#inicio"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
@@ -316,7 +349,7 @@ export default function LandingPage() {
             ))}
           </nav>
 
-          {/* Zone 3: Account Sign-In + Primary CTA (+ mobile menu button on small screens) */}
+          {/* Zone 3: Account Sign-In + Primary CTA */}
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton variant="compact" />
             {user ? (
@@ -430,22 +463,17 @@ export default function LandingPage() {
       )}
 
       <main>
-        {/* HERO SECTION */}
+        {/* SECTION 1: HERO */}
         <section
           id="inicio"
-          className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-indigo-50/70 via-[#F4F6FB] to-[#F4F6FB] py-12 sm:py-16 lg:py-20 dark:border-slate-800/70 dark:from-[#0E162E] dark:via-slate-950 dark:to-slate-950"
+          className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-indigo-50/60 via-[#F4F6FB] to-[#F4F6FB] py-12 sm:py-16 lg:py-20 dark:border-slate-800/70 dark:from-[#0E162E] dark:via-slate-950 dark:to-slate-950"
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 right-0 h-[420px] w-[420px] rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-500/15"
-          />
-
           <div className="relative mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
             {/* Hero Left Copy */}
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               className="lg:col-span-6 space-y-6"
             >
               <h1 className="text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.08] tracking-tight text-slate-950 dark:text-white text-balance">
@@ -456,27 +484,36 @@ export default function LandingPage() {
               </h1>
 
               <p className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-600 dark:text-slate-300">
-                Crie artigos completos para o seu blog, estruturados secção a
-                secção, com pesquisa web atualizada e ilustrações automáticas.
-                Economize tempo e publique conteúdo original em minutos.
+                Crie artigos completos a partir de um título, cole até 5 links
+                como fonte primária ou explique sua pauta falando no microfone.
+                O estúdio pesquisa na web, ilustra cada secção em 6 estilos e
+                exporta em HTML limpo.
               </p>
 
               <ul className="space-y-2.5 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200">
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>Conteúdo original em primeira ou terceira pessoa</span>
+                  <span>
+                    3 formas de começar: título, até 5 URLs primárias ou voz
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>Pesquisa web automática para notícias e guias</span>
+                  <span>
+                    Pesquisa web em tempo real com distinção de Fonte Primária
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>Sugestão de pauta e descrição a partir do título</span>
+                  <span>
+                    Até 7 imagens 1K por artigo em 6 estilos com prévia no Editor
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                  <span>Edição ao vivo e exportação em HTML limpo para o seu blog</span>
+                  <span>
+                    Auditoria SEO em 5 critérios, biblioteca e exportação HTML
+                  </span>
                 </li>
               </ul>
 
@@ -497,20 +534,26 @@ export default function LandingPage() {
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span>Seguro</span>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>{FREE_PLAN.artigosMes} artigos grátis/mês</span>
                 <span aria-hidden="true">·</span>
-                <span>Pesquisa em tempo real</span>
+                <span>Sem cartão de crédito</span>
                 <span aria-hidden="true">·</span>
-                <span>100% Online</span>
+                <span>{IDIOMAS.length} idiomas</span>
+                <span aria-hidden="true">·</span>
+                <span>{ESTILOS_IMAGEM.length} estilos visuais</span>
               </div>
             </motion.div>
 
-            {/* Hero Right: 3D Interactive Laptop (opens when hovering header or laptop) */}
+            {/* Hero Right: Clean 3D Interactive Laptop */}
             <motion.div
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              transition={{
+                duration: 0.35,
+                delay: 0.06,
+                ease: [0.16, 1, 0.3, 1],
+              }}
               className="lg:col-span-6 flex flex-col items-center"
             >
               <div
@@ -518,21 +561,6 @@ export default function LandingPage() {
                 onMouseLeave={() => setLaptopHovered(false)}
                 className="relative w-full"
               >
-                {/* Floating accent icon badges flanking the 3D stage (left margin, non-occluding) */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none hidden sm:flex absolute left-2 top-12 z-10 h-12 w-12 items-center justify-center rounded-2xl border border-indigo-200/80 bg-white/95 text-[#5B4AF4] shadow-lg shadow-indigo-900/10 dark:border-indigo-500/30 dark:bg-slate-900/95"
-                >
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none hidden sm:flex absolute left-6 top-28 z-10 h-11 w-11 items-center justify-center rounded-2xl border border-blue-200/80 bg-white/95 text-[#2563EB] shadow-lg shadow-blue-900/10 dark:border-blue-500/30 dark:bg-slate-900/95"
-                >
-                  <TrendingUp className="h-5 w-5" />
-                </div>
-
-                {/* Isolated 3D WebGL Viewport */}
                 <div className="relative h-[340px] sm:h-[410px] lg:h-[440px] w-full">
                   <HeroLaptop3D
                     isOpen={isLaptopOpen}
@@ -542,7 +570,7 @@ export default function LandingPage() {
                 </div>
               </div>
 
-              {/* Unified Compact Control Bar below 3D Laptop (zero viewport occlusion) */}
+              {/* Compact Control Bar below 3D Laptop */}
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <button
                   type="button"
@@ -594,28 +622,63 @@ export default function LandingPage() {
                 </div>
               </div>
               <p className="mt-2 text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Passe o cursor no cabeçalho superior ou clique no computador 3D para abrir o estúdio
+                Passe o cursor no cabeçalho superior ou clique no computador 3D
+                para alternar os modos do estúdio
               </p>
             </motion.div>
           </div>
         </section>
 
-        {/* SECTION 2: RECURSOS PODEROSOS (Asymmetric Bento Grid) */}
+        {/* SECTION 2: RECURSOS PODEROSOS & 3 ENTRADAS */}
         <section
           id="recursos"
           className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 lg:px-8 lg:py-20"
         >
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-[clamp(1.75rem,2.8vw,2.35rem)] font-bold tracking-tight text-slate-950 dark:text-white text-balance">
-              Recursos Poderosos
+              Três jeitos de começar. Um estúdio completo até a publicação.
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
-              Tudo o que você precisa para pesquisar, criar artigos para blogs e
-              publicar conteúdos de alto impacto.
+              Produza artigos de {FAIXAS_PALAVRAS[0].id.replace("-", " a ")} até{" "}
+              {FAIXAS_PALAVRAS[FAIXAS_PALAVRAS.length - 1].id.replace(
+                "-",
+                " a "
+              )}{" "}
+              palavras em {TONS_TEXTO.length} tons editoriais com controle total
+              de fontes, imagens e SEO.
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {/* 3 Creation Modes Strip */}
+          <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
+            {ENTRY_MODES.map((mode) => {
+              const Icon = mode.icon;
+              return (
+                <div
+                  key={mode.num}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                        Entrada {mode.num}
+                      </span>
+                      <Icon className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                    </div>
+                    <h3 className="mt-3 text-lg font-bold text-slate-900 dark:text-white">
+                      {mode.titulo}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      {mode.desc}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Asymmetric Bento Grid of Core Capabilities */}
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {/* 01 — Featured span-2 */}
             <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 lg:col-span-2">
               <div className="space-y-3">
@@ -626,25 +689,27 @@ export default function LandingPage() {
                   <Search className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Geração Secção a Secção com Pesquisa Web
+                  Pesquisa Web em Tempo Real + Prioridade para Links Primários
                 </h3>
                 <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Crie artigos completos para blogs de 800 a 3.200 palavras sem
-                  perder coerência entre capítulos. Quando o tema envolve
-                  atualidades, notícias ou dados técnicos, o estúdio consulta
-                  fontes reais na web antes de redigir e cita as referências ao
-                  final.
+                  Cada artigo é redigido secção a secção com resumo cumulativo
+                  para não repetir argumentos. Quando você informa URLs de
+                  referência, o servidor raspa essas páginas com segurança e as
+                  marca como Fonte Primária — evitando alucinações e listando
+                  todas as fontes clicáveis no fim do texto.
                 </p>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <span className="font-medium text-slate-700 dark:text-slate-300">
-                  Modos disponíveis:
+                  Modos de pesquisa:
                 </span>
                 <span>Automático</span>
                 <span aria-hidden="true">·</span>
                 <span>Sempre pesquisar</span>
                 <span aria-hidden="true">·</span>
                 <span>Desativada</span>
+                <span aria-hidden="true">·</span>
+                <span>Até 5 URLs primárias</span>
               </div>
             </div>
 
@@ -658,12 +723,13 @@ export default function LandingPage() {
                   <UserCheck className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Primeira ou Terceira Pessoa
+                  1ª ou 3ª Pessoa, {IDIOMAS.length} Idiomas e {TONS_TEXTO.length}{" "}
+                  Tons
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Escrita em primeira pessoa ativada por padrão para relatos e
-                  guias autorais, ou alterne para terceira pessoa impessoal com
-                  um clique.
+                  Escreva relatos autorais em primeira pessoa ou textos
+                  jornalísticos em terceira pessoa em Português (BR/PT), Inglês,
+                  Espanhol ou Francês, com 4 faixas de extensão (4 a 8 secções).
                 </p>
               </div>
             </div>
@@ -675,15 +741,15 @@ export default function LandingPage() {
                   <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                     03
                   </span>
-                  <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                  <ImageIcon className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Sugestão Completa pelo Título
+                  Pré-visualização e Regeneração de Imagens
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Informe apenas o título principal e receba descrição,
-                  palavras-chave, tom e extensão recomendados para editar antes
-                  de gerar.
+                  Na aba Editor, cada secção exibe a pré-visualização da imagem
+                  atual, campo editável de prompt visual e botão para regenerar
+                  instantaneamente sem refazer o texto.
                 </p>
               </div>
             </div>
@@ -695,15 +761,15 @@ export default function LandingPage() {
                   <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                     04
                   </span>
-                  <ImageIcon className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                  <Target className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Ilustrações por Secção
+                  Auditoria SEO em 5 Critérios
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Cada secção recebe uma imagem contextual gerada
-                  automaticamente com fallback integrado e opção de regenerar
-                  individualmente.
+                  Acompanhe tempo de leitura, comprimento ideal de título e meta
+                  descrição, presença de imagens com alt e tabela exata de
+                  ocorrências das suas palavras-chave no título, H2 e corpo.
                 </p>
               </div>
             </div>
@@ -715,14 +781,15 @@ export default function LandingPage() {
                   <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                     05
                   </span>
-                  <Globe className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                  <BarChart3 className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Multi-idioma e Tons Sob Medida
+                  Biblioteca, Favoritos e Estatísticas
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  Crie em Português (Brasil ou Portugal), Inglês, Espanhol ou
-                  Francês escolhendo entre 6 tons editoriais distintos.
+                  Pesquise seus artigos salvos, marque favoritos, visualize
+                  gráficos de volume de palavras e imagens por período e defina
+                  seu estilo e idioma padrão em Configurações.
                 </p>
               </div>
             </div>
@@ -733,16 +800,16 @@ export default function LandingPage() {
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                   <span>06</span>
                   <span aria-hidden="true">·</span>
-                  <span>Editor e Exportação Flexível</span>
+                  <span>Prévia, Editor e Exportação em HTML Limpo</span>
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Edite parágrafos ao vivo, organize favoritos e descarregue HTML
-                  pronto
+                  Copie em Markdown ou baixe o arquivo HTML autônomo pronto
+                  para publicar
                 </h3>
                 <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-400">
-                  Adicione ou remova secções, acompanhe a densidade de palavras
-                  em tempo real e exporte o artigo formatado para publicar no
-                  seu blog com um clique.
+                  Adicione novas secções no Editor, acompanhe palavras ao vivo e
+                  exporte um arquivo HTML com capa, subtítulos H2, imagens
+                  embutidas e secção final de Fontes Consultadas.
                 </p>
               </div>
               <Link
@@ -752,6 +819,102 @@ export default function LandingPage() {
                 <Download className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                 <span>Experimentar no Estúdio</span>
               </Link>
+            </div>
+          </div>
+
+          {/* Interactive 6 Image Styles Showcase */}
+          <div className="mt-10 rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                  <Palette className="h-4 w-4" />
+                  <span>6 Estilos Visuais de Ilustração</span>
+                </div>
+                <h3 className="mt-1.5 text-xl font-bold text-slate-950 dark:text-white">
+                  Escolha a identidade visual das imagens do seu artigo
+                </h3>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  Todos os 6 estilos ficam disponíveis desde o plano Grátis e
+                  geram imagens 1024×1024 px livres de textos ou marcas
+                  d&apos;água.
+                </p>
+              </div>
+              <Link
+                href="/studio"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
+              >
+                <span>Testar estilos no Estúdio</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div
+                role="tablist"
+                aria-label="Estilos de design das imagens"
+                className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:col-span-7"
+              >
+                {ESTILOS_IMAGEM.map((style) => {
+                  const isActive = style.id === activeImageStyle.id;
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveImageStyleId(style.id)}
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+                        isActive
+                          ? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/35"
+                          : "border-slate-200/80 bg-slate-50/60 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-950/50 dark:hover:bg-slate-800/60"
+                      }`}
+                    >
+                      <span className="min-w-0 truncate text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                        {style.label}
+                      </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        {style.swatches.map((hex) => (
+                          <span
+                            key={hex}
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rounded-full border border-black/10 dark:border-white/15"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/80 p-5 dark:border-slate-800 dark:bg-slate-950/60 lg:col-span-5">
+                <div>
+                  <div
+                    aria-hidden="true"
+                    className="h-24 w-full rounded-lg border border-black/5 dark:border-white/10"
+                    style={{
+                      background: `linear-gradient(135deg, ${activeImageStyle.swatches[0]} 0%, ${activeImageStyle.swatches[1]} 55%, ${activeImageStyle.swatches[2]} 100%)`,
+                    }}
+                  />
+                  <div className="mt-4 flex items-center justify-between gap-2">
+                    <h4 className="text-base font-bold text-slate-950 dark:text-white">
+                      {activeImageStyle.label}
+                    </h4>
+                    <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                      1024×1024 px
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    {activeImageStyle.descricao}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <span>Até 7 imagens incluídas por artigo</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Prompt editável no Editor</span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -766,11 +929,11 @@ export default function LandingPage() {
               <div className="lg:col-span-5 space-y-6">
                 <div>
                   <h2 className="text-[clamp(1.75rem,2.8vw,2.35rem)] font-bold tracking-tight text-slate-950 dark:text-white text-balance">
-                    Como Funciona?
+                    Como Funciona na Prática?
                   </h2>
                   <p className="mt-2 text-base text-slate-600 dark:text-slate-400">
-                    Em apenas 3 passos, leve sua ideia do título ao artigo pronto
-                    para publicar no seu blog.
+                    Em apenas 3 passos, leve sua ideia — por texto, links ou
+                    áudio — até o artigo pronto para publicar.
                   </p>
                 </div>
 
@@ -825,9 +988,9 @@ export default function LandingPage() {
                           key={step.num}
                           type="button"
                           onClick={() => {
-                          setActiveStep(idx);
-                          setMascotInteractClicks(0);
-                        }}
+                            setActiveStep(idx);
+                            setMascotInteractClicks(0);
+                          }}
                           className={`flex flex-col items-center rounded-2xl border p-4 text-center transition-all duration-150 ${
                             isCurrent
                               ? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40"
@@ -869,7 +1032,7 @@ export default function LandingPage() {
                         </span>
                         <Link
                           href="/studio"
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 whitespace-nowrap shrink-0"
                         >
                           <span>Abrir no estúdio</span>
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -940,8 +1103,8 @@ export default function LandingPage() {
               O que nossos usuários dizem
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
-              Quem publica com frequência ganha velocidade sem abrir mão de
-              profundidade e fontes reais.
+              Quem publica com frequência ganha velocidade mantendo fontes
+              verificáveis, voz própria e controle editorial.
             </p>
           </div>
 
@@ -972,7 +1135,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* SECTION 5: PLANOS E PREÇOS */}
+        {/* SECTION 5: PLANOS E PREÇOS + PARCEIROS */}
         <section
           id="planos"
           className="border-t border-slate-200/70 bg-white/60 py-16 lg:py-20 dark:border-slate-800/80 dark:bg-slate-900/30"
@@ -980,11 +1143,12 @@ export default function LandingPage() {
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="mx-auto max-w-2xl text-center">
               <h2 className="text-[clamp(1.75rem,2.8vw,2.35rem)] font-bold tracking-tight text-slate-950 dark:text-white text-balance">
-                Planos e preços
+                Planos e preços transparentes em Real
               </h2>
               <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
-                Escolha o plano ideal para o ritmo de publicação do seu blog.
-                Cancele quando quiser.
+                Comece grátis sem cartão ou escolha o volume ideal para o seu
+                blog. Todos os planos incluem os 6 estilos de imagem e narração
+                por voz.
               </p>
 
               {/* Alternador Mensal | Anual */}
@@ -1049,7 +1213,7 @@ export default function LandingPage() {
                   </div>
 
                   <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                    Qualidade padrão
+                    Sem cartão · Todos os 6 estilos de imagem
                   </p>
 
                   <ul className="mt-6 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
@@ -1059,6 +1223,10 @@ export default function LandingPage() {
                         <span>{recurso}</span>
                       </li>
                     ))}
+                    <li className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>Narração por voz e até 5 links primários</span>
+                    </li>
                   </ul>
                 </div>
 
@@ -1140,14 +1308,13 @@ export default function LandingPage() {
                             <strong className="font-semibold text-slate-900 dark:text-white">
                               {plan.artigosMes} artigos por mês
                             </strong>{" "}
-                            (~2.500 palavras cada)
+                            (até 3.200 palavras)
                           </span>
                         </li>
                         <li className="flex items-start gap-2.5">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                           <span>
-                            Até {plan.imagensPorArtigo} imagens em qualidade 1K
-                            por artigo (
+                            Até {plan.imagensPorArtigo} imagens 1K por artigo (
                             <strong className="font-semibold text-slate-900 dark:text-white">
                               {plan.imagensMes} imagens/mês
                             </strong>
@@ -1156,11 +1323,15 @@ export default function LandingPage() {
                         </li>
                         <li className="flex items-start gap-2.5">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          <span>Pesquisa na web, SEO e exportação em HTML</span>
+                          <span>
+                            6 estilos visuais, narração por voz e links primários
+                          </span>
                         </li>
                         <li className="flex items-start gap-2.5">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          <span>Geração com modelos Google Gemini</span>
+                          <span>
+                            Auditoria SEO, pesquisa web e exportação HTML
+                          </span>
                         </li>
                       </ul>
                     </div>
@@ -1173,7 +1344,7 @@ export default function LandingPage() {
                           : "border border-indigo-600/30 bg-indigo-50/60 text-indigo-700 hover:bg-indigo-100/70 dark:border-indigo-500/40 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-950/70"
                       }`}
                     >
-                      Assinar
+                      Assinar {plan.nome}
                     </Link>
                   </div>
                 );
@@ -1186,23 +1357,48 @@ export default function LandingPage() {
               pela Cakto.
             </p>
 
-            <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white px-6 py-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Precisa de mais volume ou de um plano personalizado?
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Montamos um plano sob medida para a sua agência ou redação, com
-                  suporte dedicado.
-                </p>
+            {/* Plano Personalizado + Programa de Parceiros */}
+            <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white px-6 py-5 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Precisa de mais volume ou plano sob medida?
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Atendemos agências e redações com cotas personalizadas.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSelectEnterprise}
+                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
+                >
+                  Falar com vendas
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={handleSelectEnterprise}
-                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 whitespace-nowrap"
-              >
-                Falar com vendas
-              </button>
+
+              <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 px-6 py-5 sm:flex-row sm:items-center dark:border-indigo-900/50 dark:bg-indigo-950/25">
+                <div className="flex items-start gap-3">
+                  <Users className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Programa de Parceiros: 20% a 35% recorrente
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+                      20% no Starter e 35% no Pro e Agência em todas as
+                      renovações, com link próprio, QR Code e saque via Pix a
+                      partir de R$ 50,00.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/parceiro"
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 whitespace-nowrap"
+                >
+                  <span>Painel Parceiro</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
             </div>
 
             {/* Perguntas sobre as assinaturas */}
@@ -1236,12 +1432,13 @@ export default function LandingPage() {
               Perguntas Frequentes
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
-              Respostas rápidas sobre o funcionamento do estúdio.
+              Tudo o que você precisa saber sobre geração por voz, links
+              primários, imagens e SEO no Artigen.
             </p>
           </div>
 
           <div className="mt-10 divide-y divide-slate-200/80 rounded-2xl border border-slate-200/80 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
-            {FAQS.map((item, idx) => {
+            {LANDING_FAQS.map((item, idx) => {
               const isOpen = openFaq === idx;
               return (
                 <div key={item.q}>
@@ -1280,8 +1477,8 @@ export default function LandingPage() {
                 Fale com nossa equipa
               </h2>
               <p className="text-sm sm:text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                Tem dúvidas sobre planos empresariais, integrações ou fluxo
-                editorial? Envie uma mensagem e retornaremos rapidamente.
+                Tem dúvidas sobre planos empresariais, programa de parceiros ou
+                fluxo editorial? Envie uma mensagem e retornaremos rapidamente.
               </p>
               <div className="pt-2 text-xs font-medium text-slate-500 dark:text-slate-400 space-y-1.5">
                 <div className="flex items-center gap-2">
@@ -1378,7 +1575,12 @@ export default function LandingPage() {
                     >
                       <option value="Dúvida geral">Dúvida geral</option>
                       <option value="Assinaturas">Assinaturas</option>
-                      <option value="Plano Personalizado">Plano Personalizado</option>
+                      <option value="Plano Personalizado">
+                        Plano Personalizado
+                      </option>
+                      <option value="Programa de Parceiros">
+                        Programa de Parceiros
+                      </option>
                       <option value="Suporte técnico">Suporte técnico</option>
                     </select>
                   </div>
@@ -1395,7 +1597,7 @@ export default function LandingPage() {
                       rows={3}
                       value={mensagem}
                       onChange={(e) => setMensagem(e.target.value)}
-                      placeholder="Conte como pretende usar o Gerador de Artigos…"
+                      placeholder="Conte como pretende usar o Artigen no seu blog…"
                       className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
@@ -1442,11 +1644,11 @@ export default function LandingPage() {
                 </span>
                 <div>
                   <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-balance">
-                    Pronto para criar artigos para o seu blog?
+                    Pronto para publicar seu próximo artigo em minutos?
                   </h2>
                   <p className="mt-1 text-sm text-slate-300">
-                    Comece agora mesmo no estúdio e publique o seu próximo
-                    artigo de blog completo em minutos.
+                    Teste gratuitamente no estúdio com 2 artigos e 14 imagens
+                    por mês — por título, links primários ou voz.
                   </p>
                 </div>
               </div>
@@ -1493,7 +1695,10 @@ export default function LandingPage() {
                   {item.label}
                 </a>
               ))}
-              <a href="#faq" className="hover:text-white transition-colors whitespace-nowrap">
+              <a
+                href="#faq"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Perguntas Frequentes
               </a>
               <Link
@@ -1542,31 +1747,59 @@ export default function LandingPage() {
               aria-label="Documentos legais e transparência"
               className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400"
             >
-              <Link href="/sobre" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/sobre"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Sobre nós
               </Link>
-              <Link href="/termos-de-uso" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/termos-de-uso"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Termos de Uso
               </Link>
-              <Link href="/privacidade" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/privacidade"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Política de Privacidade (LGPD)
               </Link>
-              <Link href="/politica-de-cookies" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/politica-de-cookies"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Política de Cookies
               </Link>
-              <Link href="/reembolso-e-cancelamento" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/reembolso-e-cancelamento"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Reembolso e Cancelamento
               </Link>
-              <Link href="/termos-parceiros" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/termos-parceiros"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Termos de Parceiros
               </Link>
-              <Link href="/parceiro" className="hover:text-white transition-colors whitespace-nowrap">
+              <Link
+                href="/parceiro"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
                 Painel Parceiro
+              </Link>
+              <Link
+                href="/llms.txt"
+                className="hover:text-white transition-colors whitespace-nowrap"
+              >
+                llms.txt
               </Link>
               <CookieSettingsButton />
             </nav>
             <span className="text-[11px] text-slate-500">
-              Transparência editorial · Pagamentos processados via Cakto (Pix, Cartão e Boleto)
+              Transparência editorial · Pagamentos processados via Cakto (Pix,
+              Cartão e Boleto)
             </span>
           </div>
         </div>
