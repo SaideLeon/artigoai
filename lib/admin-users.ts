@@ -116,9 +116,7 @@ export async function listAdminManagedUsers(
       listAllAuthUsers(admin),
       admin
         .from("subscriptions")
-        .select(
-          "user_id, plan, active_package, status, current_period_end, cakto_subscription_id"
-        )
+        .select("*")
         .limit(1000),
       admin
         .from("usage_limits")
@@ -393,7 +391,8 @@ export async function updateUserUnlimitedAccess(params: {
   const nowIso = new Date().toISOString();
 
   // Tenta atualizar coluna dedicada unlimited_access em public.profiles (caso migração 18 já esteja aplicada)
-  await admin
+  let profileUpdated = false;
+  const profileRes = await admin
     .from("profiles")
     .update({
       unlimited_access: unlimited,
@@ -401,8 +400,41 @@ export async function updateUserUnlimitedAccess(params: {
       unlimited_granted_by: unlimited ? grantedByEmail : null,
       updated_at: nowIso,
     })
-    .eq("id", targetUserId)
-    .then(() => null, () => null);
+    .eq("id", targetUserId);
+
+  if (!profileRes.error) {
+    profileUpdated = true;
+  }
+
+  async function upsertSubscriptionResilient(
+    initialPayload: Record<string, unknown>
+  ): Promise<{ ok: boolean; errorMessage?: string }> {
+    const payload: Record<string, unknown> = { ...initialPayload };
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const { error } = await admin
+        .from("subscriptions")
+        .upsert(payload, { onConflict: "user_id" });
+
+      if (!error) {
+        return { ok: true };
+      }
+
+      const missingColMatch = error.message.match(
+        /Could not find the '([^']+)' column/i
+      );
+      const missingCol = missingColMatch?.[1];
+      if (missingCol && missingCol !== "user_id" && missingCol !== "plan" && missingCol in payload) {
+        delete payload[missingCol];
+        continue;
+      }
+
+      return { ok: false, errorMessage: error.message };
+    }
+    return {
+      ok: false,
+      errorMessage: "Não foi possível atualizar a tabela subscriptions.",
+    };
+  }
 
   if (unlimited) {
     const existingPlan =
@@ -414,28 +446,20 @@ export async function updateUserUnlimitedAccess(params: {
         ? existingPlan
         : "custom";
 
-    const { error: subErr } = await admin.from("subscriptions").upsert(
-      {
-        user_id: targetUserId,
-        plan: planToStore,
-        active_package: "unlimited",
-        status: "active",
-        billing_cycle: existingSub?.billing_cycle ?? "monthly",
-        cakto_customer_email: existingSub?.cakto_customer_email ?? null,
-        cakto_subscription_id: existingSub?.cakto_subscription_id ?? null,
-        stripe_customer_id: existingSub?.stripe_customer_id ?? null,
-        stripe_subscription_id: existingSub?.stripe_subscription_id ?? null,
-        current_period_end: existingSub?.current_period_end ?? null,
-        updated_at: nowIso,
-      },
-      { onConflict: "user_id" }
-    );
+    const subRes = await upsertSubscriptionResilient({
+      user_id: targetUserId,
+      plan: planToStore,
+      active_package: "unlimited",
+      status: "active",
+      current_period_end: existingSub?.current_period_end ?? null,
+      updated_at: nowIso,
+    });
 
-    if (subErr) {
+    if (!subRes.ok && !profileUpdated) {
       return {
         ok: false,
         status: 500,
-        error: `Falha ao gravar acesso ilimitado: ${subErr.message}`,
+        error: `Falha ao gravar acesso ilimitado: ${subRes.errorMessage}`,
       };
     }
 
@@ -472,30 +496,22 @@ export async function updateUserUnlimitedAccess(params: {
   const restoredPlan = hasRealPaidPlan ? existingPlan : "free";
   const restoredCfg = getPlanQuotaConfig(restoredPlan);
 
-  const { error: revokeErr } = await admin.from("subscriptions").upsert(
-    {
-      user_id: targetUserId,
-      plan: restoredPlan,
-      active_package: restoredPlan,
-      status: "active",
-      billing_cycle: existingSub?.billing_cycle ?? "monthly",
-      cakto_customer_email: existingSub?.cakto_customer_email ?? null,
-      cakto_subscription_id: existingSub?.cakto_subscription_id ?? null,
-      stripe_customer_id: existingSub?.stripe_customer_id ?? null,
-      stripe_subscription_id: existingSub?.stripe_subscription_id ?? null,
-      current_period_end: hasRealPaidPlan
-        ? existingSub?.current_period_end ?? null
-        : null,
-      updated_at: nowIso,
-    },
-    { onConflict: "user_id" }
-  );
+  const revokeRes = await upsertSubscriptionResilient({
+    user_id: targetUserId,
+    plan: restoredPlan,
+    active_package: restoredPlan,
+    status: "active",
+    current_period_end: hasRealPaidPlan
+      ? existingSub?.current_period_end ?? null
+      : null,
+    updated_at: nowIso,
+  });
 
-  if (revokeErr) {
+  if (!revokeRes.ok && !profileUpdated) {
     return {
       ok: false,
       status: 500,
-      error: `Falha ao revogar uso ilimitado: ${revokeErr.message}`,
+      error: `Falha ao revogar uso ilimitado: ${revokeRes.errorMessage}`,
     };
   }
 

@@ -107,5 +107,12 @@ describe("Uso Ilimitado — Administradores e Utilizadores Selecionados", () => 
     assert.ok(sqlSrc.includes("unlimited_access"));
     assert.ok(sqlSrc.includes("trg_protect_profile_role_field"));
     assert.ok(sqlSrc.includes("'unlimited'"));
+
+    const adminUsersSrc = readFileSync(
+      path.join(process.cwd(), "lib/admin-users.ts"),
+      "utf8"
+    );
+    assert.ok(!adminUsersSrc.includes("cakto_customer_email:"));
+    assert.ok(adminUsersSrc.includes("upsertSubscriptionResilient"));
   });
 });

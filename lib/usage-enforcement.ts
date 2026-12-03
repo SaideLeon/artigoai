@@ -473,7 +473,7 @@ async function loadAuthenticatedUserPlanAndState(
   const [{ data: sub }, { data: usage }, isSuperAdmin] = await Promise.all([
     admin
       .from("subscriptions")
-      .select("plan, active_package, status, current_period_end")
+      .select("*")
       .eq("user_id", userId)
       .maybeSingle(),
     admin

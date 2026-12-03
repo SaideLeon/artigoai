@@ -827,9 +827,7 @@ export function subscribeUserPlan(
   const loadPlan = async () => {
     const { data: subData, error: subErr } = await supabase
       .from("subscriptions")
-      .select(
-        "plan, active_package, status, billing_cycle, stripe_customer_id, stripe_subscription_id"
-      )
+      .select("*")
       .eq("user_id", userId)
       .maybeSingle();
 
