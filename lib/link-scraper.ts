@@ -90,7 +90,7 @@ function isBlockedIp(ip: string): boolean {
   return true;
 }
 
-async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
+export async function assertSafeExternalUrl(rawUrl: string): Promise<URL> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
@@ -367,24 +367,35 @@ async function readResponseWithLimit(
   return new TextDecoder("utf-8", { fatal: false }).decode(merged);
 }
 
-export async function fetchWithSafeRedirects(startUrl: string): Promise<{
+export async function fetchWithSafeRedirects(
+  startUrl: string,
+  options?: {
+    maxBytes?: number;
+    timeoutMs?: number;
+    accept?: string;
+  }
+): Promise<{
   finalUrl: string;
   contentType: string;
   body: string;
 }> {
   let currentUrl = startUrl;
+  const maxBytes = options?.maxBytes ?? MAX_RESPONSE_BYTES;
+  const timeoutMs = options?.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const acceptHeader =
+    options?.accept ??
+    "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.8";
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const safeUrl = await assertSafeExternalUrl(currentUrl);
     const res = await fetch(safeUrl.toString(), {
       method: "GET",
       redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         "User-Agent":
           "Mozilla/5.0 (compatible; ArtigenBot/1.0; +https://criador.artificializar.site)",
-        Accept:
-          "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.8",
+        Accept: acceptHeader,
         "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
       },
     });
@@ -416,7 +427,7 @@ export async function fetchWithSafeRedirects(startUrl: string): Promise<{
       );
     }
 
-    const body = await readResponseWithLimit(res, MAX_RESPONSE_BYTES);
+    const body = await readResponseWithLimit(res, maxBytes);
     return { finalUrl: safeUrl.toString(), contentType, body };
   }
 

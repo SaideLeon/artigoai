@@ -16,6 +16,9 @@ import InfoModal from "@/components/InfoModal";
 import VoiceNarrationModal, {
   type VoiceNarrationApplyPayload,
 } from "@/components/VoiceNarrationModal";
+import SitemapIdeasModal, {
+  type SitemapTopicApplyPayload,
+} from "@/components/SitemapIdeasModal";
 import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
 import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
@@ -288,6 +291,7 @@ export default function ArticleStudioApp() {
   const [narracaoContexto, setNarracaoContexto] = useState("");
   const [linksReferencia, setLinksReferencia] = useState<string[]>([]);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
   // Library & settings state
@@ -1516,6 +1520,7 @@ export default function ArticleStudioApp() {
                   narracaoContexto={narracaoContexto}
                   onAbrirNarracao={() => setVoiceModalOpen(true)}
                   onClearNarracao={() => setNarracaoContexto("")}
+                  onAbrirSitemapIdeas={() => setSitemapModalOpen(true)}
                   linksReferencia={linksReferencia}
                   onChangeLinksReferencia={setLinksReferencia}
                 />
@@ -1674,6 +1679,24 @@ export default function ArticleStudioApp() {
           setIsRecordingVoice(false);
         }}
         onApply={handleAplicarNarracao}
+      />
+
+      <SitemapIdeasModal
+        open={sitemapModalOpen}
+        idioma={idioma}
+        planoGeracao={planoGeracao}
+        authenticated={Boolean(user)}
+        onClose={() => setSitemapModalOpen(false)}
+        onApplyTopic={(payload: SitemapTopicApplyPayload) => {
+          setTema(payload.tema);
+          setDescricao(payload.descricao);
+          setPalavrasChave(payload.palavrasChave);
+          setDescricaoSugerida(true);
+          setErroSugestao("");
+          setEstado(
+            `Tema aplicado a partir do sitemap de ${payload.siteOrigin.replace(/^https?:\/\//i, "")}.`
+          );
+        }}
       />
     </div>
   );

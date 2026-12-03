@@ -70,6 +70,7 @@ type ArticleConfigFormProps = {
   narracaoContexto: string;
   onAbrirNarracao: () => void;
   onClearNarracao: () => void;
+  onAbrirSitemapIdeas: () => void;
   linksReferencia: string[];
   onChangeLinksReferencia: (links: string[]) => void;
 };
@@ -110,6 +111,7 @@ export default function ArticleConfigForm({
   narracaoContexto,
   onAbrirNarracao,
   onClearNarracao,
+  onAbrirSitemapIdeas,
   linksReferencia,
   onChangeLinksReferencia,
 }: ArticleConfigFormProps) {
@@ -308,6 +310,29 @@ export default function ArticleConfigForm({
               </button>
             </div>
           )}
+        </div>
+
+        {/* Descoberta de Novos Temas por Sitemap */}
+        <div className="rounded-xl border border-sky-200/80 bg-gradient-to-r from-[#F0F9FF] via-[#EFF6FF] to-[#EEF2FF] p-3 dark:border-sky-500/30 dark:from-[#0C223D] dark:via-[#111E3E] dark:to-[#171A40]">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white">
+                Ideias de pauta pelo Sitemap
+              </p>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                Analise <code className="font-semibold text-sky-700 dark:text-sky-300">/sitemap.xml</code> do blog (inclusive Blogger múltiplo) e receba novos temas sem repetir o histórico.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={ocupado || sugerindo}
+              onClick={onAbrirSitemapIdeas}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-sky-300/80 bg-white px-3 py-2 text-xs font-semibold text-sky-800 shadow-2xs transition-colors hover:bg-sky-50 disabled:opacity-50 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-200 dark:hover:bg-slate-800"
+            >
+              <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Analisar Blog</span>
+            </button>
+          </div>
         </div>
 
         {/* Tema ou Título Principal */}
