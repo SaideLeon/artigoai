@@ -33,6 +33,17 @@ create policy "blog_topic_suggestions_owner_all"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
 drop trigger if exists trg_blog_topic_suggestions_updated_at on public.blog_topic_suggestions;
 create trigger trg_blog_topic_suggestions_updated_at
   before update on public.blog_topic_suggestions

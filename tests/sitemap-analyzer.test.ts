@@ -189,6 +189,7 @@ describe("Sitemap Topic History SQL & API Security", () => {
     assert.ok(sql.includes("blog_topic_suggestions_user_site_norm_uidx"));
     assert.ok(sql.includes("enable row level security"));
     assert.ok(sql.includes("auth.uid() = user_id"));
+    assert.ok(sql.includes("create or replace function public.set_updated_at()"));
   });
 
   test("API route enforces quota, SSRF guard via discoverBlogSitemapData, and schema output", () => {
