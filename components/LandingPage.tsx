@@ -188,10 +188,10 @@ const WORKFLOW_STEPS = [
   {
     num: "03",
     short: "Publique",
-    titulo: "Edite, audite SEO, copie o HTML ou publique no Blogger",
-    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de copiar o HTML ou publicar no Google Blogger.",
+    titulo: "Edite, audite SEO e publique direto no Blogger",
+    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de publicar no Google Blogger ou copiar o HTML.",
     detalhe:
-      "Conte com links contextuais discretos no texto, bloco Leia também com artigos do seu site, publicação em 1 clique ou automática no Google Blogger e 4 opções de saída: baixar ou copiar o HTML completo ou apenas as secções <section>.",
+      "Publique direto no Blogger em 1 clique (como rascunho ou na hora) ou ative a publicação automática ao terminar cada geração, com links contextuais discretos, bloco Leia também e 4 opções de saída: baixar ou copiar o HTML completo ou apenas as secções <section>.",
   },
 ] as const;
 
@@ -552,7 +552,8 @@ export default function LandingPage() {
                 Crie artigos completos a partir de um título, cole até 5 links
                 como fonte primária, descubra temas inéditos pelo link do seu
                 blog ou explique falando no microfone. O estúdio pesquisa na web,
-                ilustra cada secção em 6 estilos e entrega em HTML limpo.
+                ilustra cada secção em 6 estilos e publica direto — ou
+                automaticamente — no Google Blogger e em HTML limpo.
               </p>
 
               <ul className="space-y-2.5 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200">
@@ -571,13 +572,13 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
-                    Até 7 imagens 1K por artigo em 6 estilos com prévia no Editor
+                    Até 7 imagens retangulares (16:9) por artigo em 6 estilos com prévia no Editor
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
-                    Auditoria SEO em 5 critérios, HTML completo ou apenas secções &lt;section&gt;
+                    Publicação automática no Google Blogger, auditoria SEO (5 critérios) e HTML em 4 modos
                   </span>
                 </li>
               </ul>
@@ -936,17 +937,23 @@ export default function LandingPage() {
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                   <span>06</span>
                   <span aria-hidden="true">·</span>
-                  <span>Prévia, Editor e Exportação HTML Flexível</span>
+                  <span>
+                    Publicação Automática no Blogger &amp; Exportação HTML Flexível
+                  </span>
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  2 modos para baixar e 2 para copiar: HTML completo ou apenas secções &lt;section&gt;
+                  Publique direto no Google Blogger (na hora, em rascunho ou automático) ou exporte HTML em 4 modos
                 </h3>
                 <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-400">
-                  Exporte texto com negrito semântico em &lt;strong&gt; livre de
-                  asteriscos soltos. Baixe ou copie o arquivo HTML completo
-                  autônomo, ou leve apenas o bloco &lt;section&gt; com capa,
-                  subtítulos H2, imagens e bloco &ldquo;Leia também&rdquo; pronto
-                  para colar no Blogger, WordPress ou qualquer CMS.
+                  Conecte sua conta Google para selecionar o blog, editar título
+                  e marcadores e publicar com 1 clique — ou ative a{" "}
+                  <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                    Publicação automática no Blogger
+                  </strong>{" "}
+                  para enviar cada novo artigo ao concluir. Prefere exportar?
+                  Baixe ou copie o HTML completo autônomo ou apenas as secções
+                  &lt;section&gt; com imagens, negrito &lt;strong&gt; e bloco
+                  &ldquo;Leia também&rdquo;.
                 </p>
               </div>
               <Link

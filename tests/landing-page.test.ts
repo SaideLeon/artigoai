@@ -31,6 +31,8 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.doesNotMatch(landingSource, /sitemap/i);
     assert.ok(landingSource.includes("Auditoria SEO"));
     assert.ok(landingSource.includes("Pré-visualização e Regeneração de Imagens"));
+    assert.ok(landingSource.includes("Publique direto no Google Blogger"));
+    assert.ok(landingSource.includes("Publicação automática no Blogger"));
     assert.ok(landingSource.includes("Programa de Parceiros"));
     assert.ok(
       landingSource.includes(

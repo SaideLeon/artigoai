@@ -63,8 +63,8 @@ export const LANDING_FAQS = [
     a: "Sim. Todos os planos — incluindo o Grátis — oferecem 6 estilos visuais em qualidade 1K (Ilustração Editorial, Fotografia Realista, Realismo Cinematográfico, 3D Minimalista, Aquarela e Minimalista Geométrico). No Editor, você visualiza cada imagem, ajusta o prompt visual e regenera individualmente.",
   },
   {
-    q: "Posso alternar entre primeira e terceira pessoa e exportar ou publicar no meu blog?",
-    a: "Sim. Você escolhe escrita em primeira ou terceira pessoa, acompanha a auditoria SEO de 5 critérios com cobertura de palavras-chave, obtém destaques semânticos em <strong> limpos, conta com 2 opções para baixar e 2 para copiar (HTML completo ou apenas o bloco <section>) e pode conectar sua conta do Google Blogger para publicar em 1 clique ou automaticamente após gerar.",
+    q: "Como funciona a publicação direta e automática no Blogger e a exportação em HTML?",
+    a: "Você pode conectar sua conta Google no estúdio, escolher o blog de destino, ajustar título e marcadores e publicar imediatamente ou como rascunho em 1 clique — ou ativar a Publicação automática no Blogger para enviar cada artigo assim que terminar de gerar. Também oferecemos 2 opções para baixar e 2 para copiar (HTML completo ou apenas as seções <section>) com destaques <strong> limpos.",
   },
   {
     q: "Preciso criar conta ou cadastrar cartão para testar?",
