@@ -284,6 +284,44 @@ function downloadArtigoHtml(
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below when iframe clipboard permission blocks navigator.clipboard
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.className = "fixed -left-[9999px] top-0 opacity-0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function copyArtigoHtml(
+  titulo: string,
+  descricao: string,
+  secoes: Secao[],
+  fontes: FontePesquisa[] = [],
+  mode: HtmlExportMode = "full"
+): Promise<boolean> {
+  const html =
+    mode === "sections"
+      ? buildArtigoHtmlSections(secoes, fontes)
+      : buildArtigoHtmlDocument(titulo, descricao, secoes, fontes);
+  return copyTextToClipboard(html);
+}
+
 export default function ArticleStudioApp() {
   const { user, profileReady } = useAuth();
   const { theme, setTheme } = useTheme();
@@ -1964,6 +2002,24 @@ export default function ArticleStudioApp() {
                   onAddSecao={handleAddSecao}
                   onRemoveSecao={handleRemoveSecao}
                   onRegenerarImagem={(i, prompt) => gerarImagemSecao(i, prompt)}
+                  onCopiarHtml={async (mode = "full") => {
+                    const ok = await copyArtigoHtml(
+                      titulo,
+                      descricao,
+                      secoes,
+                      fontes,
+                      mode
+                    );
+                    if (ok) {
+                      registrarNotificacao(
+                        mode === "sections"
+                          ? "Secções HTML copiadas"
+                          : "HTML completo copiado",
+                        titulo
+                      );
+                    }
+                    return ok;
+                  }}
                   onExportarHtml={(mode = "full") => {
                     downloadArtigoHtml(titulo, descricao, secoes, fontes, mode);
                     registrarNotificacao(
@@ -1997,6 +2053,15 @@ export default function ArticleStudioApp() {
                     void deleteArticleCloud(user.uid, id);
                   }
                 }}
+                onCopiarHtml={(a, mode = "full") =>
+                  copyArtigoHtml(
+                    a.titulo,
+                    a.descricao,
+                    a.secoes,
+                    a.fontes ?? [],
+                    mode
+                  )
+                }
                 onBaixarHtml={(a, mode = "full") =>
                   downloadArtigoHtml(
                     a.titulo,

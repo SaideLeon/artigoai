@@ -8,6 +8,7 @@ import {
   Trash2,
   ExternalLink,
   Download,
+  Copy,
   FileCode,
   Code2,
   BarChart3,
@@ -56,6 +57,10 @@ type ArticlesListViewProps = {
   onAbrirArtigo: (artigo: ArtigoSalvo) => void;
   onToggleFavorito: (id: string) => void;
   onExcluirArtigo: (id: string) => void;
+  onCopiarHtml: (
+    artigo: ArtigoSalvo,
+    mode?: HtmlExportMode
+  ) => Promise<boolean> | boolean | void;
   onBaixarHtml: (artigo: ArtigoSalvo, mode?: HtmlExportMode) => void;
   onIrParaInicio: () => void;
 };
@@ -66,22 +71,27 @@ export function ArticlesListView({
   onAbrirArtigo,
   onToggleFavorito,
   onExcluirArtigo,
+  onCopiarHtml,
   onBaixarHtml,
   onIrParaInicio,
 }: ArticlesListViewProps) {
   const [busca, setBusca] = useState("");
-  const [openDownloadId, setOpenDownloadId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{
+    id: string;
+    kind: "copy" | "download";
+  } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!openDownloadId) return;
+    if (!openMenu) return;
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest("[data-article-download-menu]")) {
-        setOpenDownloadId(null);
+      if (!target?.closest("[data-article-html-menu]")) {
+        setOpenMenu(null);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenDownloadId(null);
+      if (e.key === "Escape") setOpenMenu(null);
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -89,7 +99,7 @@ export function ArticlesListView({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [openDownloadId]);
+  }, [openMenu]);
 
   const filtrados = artigos
     .filter((a) => (apenasFavoritos ? a.favorito : true))
@@ -213,57 +223,140 @@ export function ArticlesListView({
                       }`}
                     />
                   </button>
-                  <div
-                    className="relative"
-                    data-article-download-menu
-                  >
+                  <div className="relative" data-article-html-menu>
                     <button
                       type="button"
                       onClick={() =>
-                        setOpenDownloadId((prev) =>
-                          prev === artigo.id ? null : artigo.id
+                        setOpenMenu((prev) =>
+                          prev?.id === artigo.id && prev.kind === "copy"
+                            ? null
+                            : { id: artigo.id, kind: "copy" }
+                        )
+                      }
+                      aria-label="Copiar HTML"
+                      title="Copiar HTML"
+                      aria-haspopup="menu"
+                      aria-expanded={
+                        openMenu?.id === artigo.id && openMenu.kind === "copy"
+                      }
+                      className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      {copiedId === artigo.id ? (
+                        <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                    </button>
+
+                    {openMenu?.id === artigo.id &&
+                      openMenu.kind === "copy" && (
+                        <div
+                          role="menu"
+                          aria-label="Opções para copiar o HTML"
+                          className="absolute right-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={async () => {
+                              setOpenMenu(null);
+                              const ok = await onCopiarHtml(artigo, "full");
+                              if (ok !== false) {
+                                setCopiedId(artigo.id);
+                                setTimeout(() => {
+                                  setCopiedId((cur) =>
+                                    cur === artigo.id ? null : cur
+                                  );
+                                }, 2000);
+                              }
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <FileCode className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                            <span>Copiar HTML completo</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={async () => {
+                              setOpenMenu(null);
+                              const ok = await onCopiarHtml(
+                                artigo,
+                                "sections"
+                              );
+                              if (ok !== false) {
+                                setCopiedId(artigo.id);
+                                setTimeout(() => {
+                                  setCopiedId((cur) =>
+                                    cur === artigo.id ? null : cur
+                                  );
+                                }, 2000);
+                              }
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                            <span>Copiar apenas secções (&lt;section&gt;)</span>
+                          </button>
+                        </div>
+                      )}
+                  </div>
+
+                  <div className="relative" data-article-html-menu>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenMenu((prev) =>
+                          prev?.id === artigo.id && prev.kind === "download"
+                            ? null
+                            : { id: artigo.id, kind: "download" }
                         )
                       }
                       aria-label="Baixar HTML"
+                      title="Baixar HTML"
                       aria-haspopup="menu"
-                      aria-expanded={openDownloadId === artigo.id}
+                      aria-expanded={
+                        openMenu?.id === artigo.id &&
+                        openMenu.kind === "download"
+                      }
                       className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       <Download className="h-4 w-4" />
                     </button>
 
-                    {openDownloadId === artigo.id && (
-                      <div
-                        role="menu"
-                        aria-label="Opções de download do HTML"
-                        className="absolute right-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setOpenDownloadId(null);
-                            onBaixarHtml(artigo, "full");
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                    {openMenu?.id === artigo.id &&
+                      openMenu.kind === "download" && (
+                        <div
+                          role="menu"
+                          aria-label="Opções de download do HTML"
+                          className="absolute right-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
                         >
-                          <FileCode className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                          <span>HTML completo</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setOpenDownloadId(null);
-                            onBaixarHtml(artigo, "sections");
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                          <span>Apenas secções (&lt;section&gt;)</span>
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenu(null);
+                              onBaixarHtml(artigo, "full");
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <FileCode className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                            <span>HTML completo</span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenu(null);
+                              onBaixarHtml(artigo, "sections");
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                            <span>Apenas secções (&lt;section&gt;)</span>
+                          </button>
+                        </div>
+                      )}
                   </div>
                   <button
                     type="button"

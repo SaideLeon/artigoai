@@ -66,6 +66,7 @@ type ArticleWorkspaceProps = {
   onAddSecao: () => void;
   onRemoveSecao: (index: number) => void;
   onRegenerarImagem: (index: number, prompt: string) => void;
+  onCopiarHtml: (mode?: HtmlExportMode) => Promise<boolean> | boolean | void;
   onExportarHtml: (mode?: HtmlExportMode) => void;
   onAplicarSugestao: (tema: string, tags: string[], desc: string) => void;
 };
@@ -189,26 +190,42 @@ export default function ArticleWorkspace({
   onAddSecao,
   onRemoveSecao,
   onRegenerarImagem,
+  onCopiarHtml,
   onExportarHtml,
   onAplicarSugestao,
 }: ArticleWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("previa");
   const [copiado, setCopiado] = useState(false);
+  const [copiadoHtml, setCopiadoHtml] = useState(false);
+  const [copyHtmlMenuOpen, setCopyHtmlMenuOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const copyHtmlMenuRef = useRef<HTMLDivElement | null>(null);
   const downloadMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!downloadMenuOpen) return;
+    if (!downloadMenuOpen && !copyHtmlMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
       if (
+        downloadMenuOpen &&
         downloadMenuRef.current &&
-        !downloadMenuRef.current.contains(e.target as Node)
+        !downloadMenuRef.current.contains(target)
       ) {
         setDownloadMenuOpen(false);
       }
+      if (
+        copyHtmlMenuOpen &&
+        copyHtmlMenuRef.current &&
+        !copyHtmlMenuRef.current.contains(target)
+      ) {
+        setCopyHtmlMenuOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDownloadMenuOpen(false);
+      if (e.key === "Escape") {
+        setDownloadMenuOpen(false);
+        setCopyHtmlMenuOpen(false);
+      }
     };
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -216,7 +233,7 @@ export default function ArticleWorkspace({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [downloadMenuOpen]);
+  }, [downloadMenuOpen, copyHtmlMenuOpen]);
 
   const totalPalavras = secoes.reduce(
     (acc, s) => acc + contarPalavrasTexto(s.texto),
@@ -362,7 +379,7 @@ export default function ArticleWorkspace({
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {temArtigoSalvo && (
             <button
               type="button"
@@ -389,7 +406,7 @@ export default function ArticleWorkspace({
             type="button"
             onClick={copiarTexto}
             disabled={!temConteudo}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
           >
             {copiado ? (
               <>
@@ -406,14 +423,106 @@ export default function ArticleWorkspace({
             )}
           </button>
 
+          <div ref={copyHtmlMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setDownloadMenuOpen(false);
+                setCopyHtmlMenuOpen((prev) => !prev);
+              }}
+              disabled={!temConteudo || ocupado}
+              aria-haspopup="menu"
+              aria-expanded={copyHtmlMenuOpen}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+            >
+              {copiadoHtml ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    HTML copiado!
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Code2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Copiar HTML</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
+                      copyHtmlMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {copyHtmlMenuOpen && temConteudo && !ocupado && (
+              <div
+                role="menu"
+                aria-label="Opções para copiar o HTML"
+                className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setCopyHtmlMenuOpen(false);
+                    const ok = await onCopiarHtml("full");
+                    if (ok !== false) {
+                      setCopiadoHtml(true);
+                      setTimeout(() => setCopiadoHtml(false), 2000);
+                    }
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <FileCode className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Copiar HTML completo
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Código completo com título, descrição e todas as secções.
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setCopyHtmlMenuOpen(false);
+                    const ok = await onCopiarHtml("sections");
+                    if (ok !== false) {
+                      setCopiadoHtml(true);
+                      setTimeout(() => setCopiadoHtml(false), 2000);
+                    }
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Code2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Copiar apenas secções (&lt;section&gt;)
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Somente as tags &lt;section&gt;, descartando cabeçalho e título.
+                    </span>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <div ref={downloadMenuRef} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setDownloadMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setCopyHtmlMenuOpen(false);
+                setDownloadMenuOpen((prev) => !prev);
+              }}
               disabled={!temConteudo || ocupado}
               aria-haspopup="menu"
               aria-expanded={downloadMenuOpen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" />
               <span>Baixar HTML</span>

@@ -513,7 +513,7 @@ describe("HTML Bold Conversion & Legacy Post Auto-Migration", () => {
     assert.equal(/asteriscos/i.test(sectionRouteSource), false);
   });
 
-  test("supports exporting either full HTML document or sections-only (<section>) HTML", async () => {
+  test("supports downloading and copying either full HTML document or sections-only (<section>) HTML", async () => {
     const { buildArtigoHtmlDocument, buildArtigoHtmlSections } = await import(
       "@/components/ArticleStudioApp"
     );
@@ -557,6 +557,10 @@ describe("HTML Bold Conversion & Legacy Post Auto-Migration", () => {
     assert.equal(sectionsHtml.includes("<h1>"), false);
     assert.equal(sectionsHtml.includes("Descrição inicial"), false);
 
+    const studioSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
+      "utf8"
+    );
     const workspaceSource = fs.readFileSync(
       path.join(process.cwd(), "components", "ArticleWorkspace.tsx"),
       "utf8"
@@ -565,8 +569,22 @@ describe("HTML Bold Conversion & Legacy Post Auto-Migration", () => {
       path.join(process.cwd(), "components", "LibraryViews.tsx"),
       "utf8"
     );
+
+    assert.ok(studioSource.includes("async function copyArtigoHtml("));
+    assert.ok(studioSource.includes("onCopiarHtml="));
+    assert.ok(studioSource.includes("onBaixarHtml="));
+
+    assert.ok(workspaceSource.includes("Copiar HTML"));
+    assert.ok(workspaceSource.includes("Copiar HTML completo"));
+    assert.ok(workspaceSource.includes("Copiar apenas secções"));
+    assert.ok(workspaceSource.includes("Baixar HTML"));
     assert.ok(workspaceSource.includes("HTML completo"));
     assert.ok(workspaceSource.includes("Apenas secções"));
+
+    assert.ok(librarySource.includes("Copiar HTML"));
+    assert.ok(librarySource.includes("Copiar HTML completo"));
+    assert.ok(librarySource.includes("Copiar apenas secções"));
+    assert.ok(librarySource.includes("Baixar HTML"));
     assert.ok(librarySource.includes("HTML completo"));
     assert.ok(librarySource.includes("Apenas secções"));
   });
