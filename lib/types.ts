@@ -212,6 +212,8 @@ export type NavTab =
 
 export type WorkspaceTab = "previa" | "editor" | "seo";
 
+export type HtmlExportMode = "full" | "sections";
+
 export type NotificacaoItem = {
   id: string;
   titulo: string;

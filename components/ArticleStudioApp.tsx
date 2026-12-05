@@ -62,6 +62,7 @@ import {
   type EstiloImagemId,
   type FaixaPalavrasId,
   type FontePesquisa,
+  type HtmlExportMode,
   type ModoPesquisa,
   type NavTab,
   type NotificacaoItem,
@@ -183,15 +184,10 @@ function contarPalavras(secoes: Secao[]) {
   );
 }
 
-export function buildArtigoHtmlDocument(
-  titulo: string,
-  descricao: string,
+export function buildArtigoHtmlSections(
   secoes: Secao[],
   fontes: FontePesquisa[] = []
 ): string {
-  const cleanTitulo = cleanHeadingAsterisks(titulo);
-  const cleanDescricao = convertAsterisksToHtmlBold(descricao ?? "");
-
   const corpo = secoes
     .map((s, idx) => {
       const cleanSecTitulo = cleanHeadingAsterisks(s.titulo);
@@ -231,6 +227,19 @@ export function buildArtigoHtmlDocument(
           .join("")}</ul></section>`
       : "";
 
+  return `${corpo}${leiaTambemHtml}`;
+}
+
+export function buildArtigoHtmlDocument(
+  titulo: string,
+  descricao: string,
+  secoes: Secao[],
+  fontes: FontePesquisa[] = []
+): string {
+  const cleanTitulo = cleanHeadingAsterisks(titulo);
+  const cleanDescricao = convertAsterisksToHtmlBold(descricao ?? "");
+  const secoesHtml = buildArtigoHtmlSections(secoes, fontes);
+
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
     cleanTitulo
   )}</title></head><body style="max-width:760px;margin:2.5rem auto;padding:0 1.25rem;font-family:Georgia,serif;line-height:1.78;color:#1e293b"><h1>${escapeHtml(
@@ -242,16 +251,20 @@ export function buildArtigoHtmlDocument(
           escapeHtml
         )}</p>`
       : ""
-  }${corpo}${leiaTambemHtml}</body></html>`;
+  }${secoesHtml}</body></html>`;
 }
 
 function downloadArtigoHtml(
   titulo: string,
   descricao: string,
   secoes: Secao[],
-  fontes: FontePesquisa[] = []
+  fontes: FontePesquisa[] = [],
+  mode: HtmlExportMode = "full"
 ) {
-  const html = buildArtigoHtmlDocument(titulo, descricao, secoes, fontes);
+  const html =
+    mode === "sections"
+      ? buildArtigoHtmlSections(secoes, fontes)
+      : buildArtigoHtmlDocument(titulo, descricao, secoes, fontes);
 
   const slug =
     titulo
@@ -261,10 +274,14 @@ function downloadArtigoHtml(
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "") || "artigo";
 
+  const objectUrl = URL.createObjectURL(
+    new Blob([html], { type: "text/html" })
+  );
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-  a.download = `${slug}.html`;
+  a.href = objectUrl;
+  a.download = mode === "sections" ? `${slug}-secoes.html` : `${slug}.html`;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export default function ArticleStudioApp() {
@@ -1947,9 +1964,14 @@ export default function ArticleStudioApp() {
                   onAddSecao={handleAddSecao}
                   onRemoveSecao={handleRemoveSecao}
                   onRegenerarImagem={(i, prompt) => gerarImagemSecao(i, prompt)}
-                  onExportarHtml={() => {
-                    downloadArtigoHtml(titulo, descricao, secoes, fontes);
-                    registrarNotificacao("HTML descarregado", titulo);
+                  onExportarHtml={(mode = "full") => {
+                    downloadArtigoHtml(titulo, descricao, secoes, fontes, mode);
+                    registrarNotificacao(
+                      mode === "sections"
+                        ? "Secções HTML descarregadas"
+                        : "HTML completo descarregado",
+                      titulo
+                    );
                   }}
                   onAplicarSugestao={(t, tags, desc) => {
                     setTema(t);
@@ -1975,8 +1997,14 @@ export default function ArticleStudioApp() {
                     void deleteArticleCloud(user.uid, id);
                   }
                 }}
-                onBaixarHtml={(a) =>
-                  downloadArtigoHtml(a.titulo, a.descricao, a.secoes, a.fontes ?? [])
+                onBaixarHtml={(a, mode = "full") =>
+                  downloadArtigoHtml(
+                    a.titulo,
+                    a.descricao,
+                    a.secoes,
+                    a.fontes ?? [],
+                    mode
+                  )
                 }
                 onIrParaInicio={() => setActiveTab("inicio")}
               />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FileText,
   Heart,
@@ -8,6 +8,8 @@ import {
   Trash2,
   ExternalLink,
   Download,
+  FileCode,
+  Code2,
   BarChart3,
   Settings,
   Plus,
@@ -44,6 +46,7 @@ import {
   type ConfiguracoesPadrao,
   type EstiloImagemId,
   type FaixaPalavrasId,
+  type HtmlExportMode,
   type ModoPesquisa,
 } from "@/lib/types";
 
@@ -53,7 +56,7 @@ type ArticlesListViewProps = {
   onAbrirArtigo: (artigo: ArtigoSalvo) => void;
   onToggleFavorito: (id: string) => void;
   onExcluirArtigo: (id: string) => void;
-  onBaixarHtml: (artigo: ArtigoSalvo) => void;
+  onBaixarHtml: (artigo: ArtigoSalvo, mode?: HtmlExportMode) => void;
   onIrParaInicio: () => void;
 };
 
@@ -67,6 +70,26 @@ export function ArticlesListView({
   onIrParaInicio,
 }: ArticlesListViewProps) {
   const [busca, setBusca] = useState("");
+  const [openDownloadId, setOpenDownloadId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openDownloadId) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-article-download-menu]")) {
+        setOpenDownloadId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenDownloadId(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openDownloadId]);
 
   const filtrados = artigos
     .filter((a) => (apenasFavoritos ? a.favorito : true))
@@ -122,7 +145,7 @@ export function ArticlesListView({
         </div>
       </div>
 
-      <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className="studio-scroll min-h-0 flex-1 overflow-y-auto px-6 py-4 pb-24">
         {filtrados.length === 0 ? (
           <div className="py-14 text-center">
             <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -190,14 +213,58 @@ export function ArticlesListView({
                       }`}
                     />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onBaixarHtml(artigo)}
-                    aria-label="Baixar HTML"
-                    className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  <div
+                    className="relative"
+                    data-article-download-menu
                   >
-                    <Download className="h-4 w-4" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenDownloadId((prev) =>
+                          prev === artigo.id ? null : artigo.id
+                        )
+                      }
+                      aria-label="Baixar HTML"
+                      aria-haspopup="menu"
+                      aria-expanded={openDownloadId === artigo.id}
+                      className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                    >
+                      <Download className="h-4 w-4" />
+                    </button>
+
+                    {openDownloadId === artigo.id && (
+                      <div
+                        role="menu"
+                        aria-label="Opções de download do HTML"
+                        className="absolute right-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenDownloadId(null);
+                            onBaixarHtml(artigo, "full");
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <FileCode className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                          <span>HTML completo</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenDownloadId(null);
+                            onBaixarHtml(artigo, "sections");
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:text-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Code2 className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                          <span>Apenas secções (&lt;section&gt;)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => onAbrirArtigo(artigo)}

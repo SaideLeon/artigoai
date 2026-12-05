@@ -312,7 +312,7 @@ describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
       "utf8"
     );
 
-    assert.ok(studioSource.includes("${corpo}${leiaTambemHtml}</body>"));
+    assert.ok(studioSource.includes("${secoesHtml}</body>"));
     assert.ok(!studioSource.includes("fontesHtml"));
     assert.ok(!workspaceSource.includes("## Fontes consultadas"));
     assert.ok(workspaceSource.includes("## Leia também"));
@@ -505,11 +505,71 @@ describe("HTML Bold Conversion & Legacy Post Auto-Migration", () => {
 
     assert.ok(studioSource.includes("normalizeArticleAsterisksToHtmlBold"));
     assert.ok(studioSource.includes("renderParagraphRichToHtml"));
+    assert.ok(studioSource.includes("buildArtigoHtmlSections"));
     assert.ok(workspaceSource.includes("parseInlineRichSegments"));
     assert.ok(!workspaceSource.includes("dangerouslySetInnerHTML"));
     assert.ok(sectionRouteSource.includes("convertAsterisksToHtmlBold"));
     assert.equal(/<br/i.test(sectionRouteSource), false);
     assert.equal(/asteriscos/i.test(sectionRouteSource), false);
   });
+
+  test("supports exporting either full HTML document or sections-only (<section>) HTML", async () => {
+    const { buildArtigoHtmlDocument, buildArtigoHtmlSections } = await import(
+      "@/components/ArticleStudioApp"
+    );
+
+    const secoes = [
+      {
+        titulo: "Introdução",
+        objetivo: "Apresentar",
+        texto: "Parágrafo com **negrito** e [link](https://www.maeemflor.site/guia).",
+        img: "https://www.maeemflor.site/capa.jpg",
+      },
+    ];
+    const fontes = [
+      {
+        titulo: "Artigo relacionado",
+        url: "https://www.maeemflor.site/relacionado",
+        tipo: "leia_tambem" as const,
+      },
+    ];
+
+    const fullHtml = buildArtigoHtmlDocument(
+      "Título Principal",
+      "Descrição inicial",
+      secoes,
+      fontes
+    );
+    assert.ok(fullHtml.startsWith("<!doctype html>"));
+    assert.ok(fullHtml.includes("<h1>Título Principal</h1>"));
+    assert.ok(fullHtml.includes("Descrição inicial"));
+    assert.ok(fullHtml.includes("<strong>negrito</strong>"));
+
+    const sectionsHtml = buildArtigoHtmlSections(secoes, fontes);
+    assert.ok(sectionsHtml.startsWith('<section style="margin-top:2.2rem">'));
+    assert.ok(sectionsHtml.endsWith("</section>"));
+    assert.ok(sectionsHtml.includes("<h2>1. Introdução</h2>"));
+    assert.ok(sectionsHtml.includes("<strong>negrito</strong>"));
+    assert.ok(sectionsHtml.includes("Leia também"));
+    assert.equal(sectionsHtml.includes("<!doctype"), false);
+    assert.equal(sectionsHtml.includes("<head>"), false);
+    assert.equal(sectionsHtml.includes("<body"), false);
+    assert.equal(sectionsHtml.includes("<h1>"), false);
+    assert.equal(sectionsHtml.includes("Descrição inicial"), false);
+
+    const workspaceSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleWorkspace.tsx"),
+      "utf8"
+    );
+    const librarySource = fs.readFileSync(
+      path.join(process.cwd(), "components", "LibraryViews.tsx"),
+      "utf8"
+    );
+    assert.ok(workspaceSource.includes("HTML completo"));
+    assert.ok(workspaceSource.includes("Apenas secções"));
+    assert.ok(librarySource.includes("HTML completo"));
+    assert.ok(librarySource.includes("Apenas secções"));
+  });
 });
+
 

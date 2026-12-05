@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Eye,
   PenLine,
@@ -8,6 +8,9 @@ import {
   Copy,
   Check,
   Download,
+  ChevronDown,
+  FileCode,
+  Code2,
   Heart,
   RefreshCw,
   Image as ImageIcon,
@@ -34,7 +37,12 @@ import {
   splitReferenceAndLeiaTambemFontes,
   stripInlineFormatting,
 } from "@/lib/sitemap-links";
-import type { FontePesquisa, Secao, WorkspaceTab } from "@/lib/types";
+import type {
+  FontePesquisa,
+  HtmlExportMode,
+  Secao,
+  WorkspaceTab,
+} from "@/lib/types";
 
 type ArticleWorkspaceProps = {
   titulo: string;
@@ -58,7 +66,7 @@ type ArticleWorkspaceProps = {
   onAddSecao: () => void;
   onRemoveSecao: (index: number) => void;
   onRegenerarImagem: (index: number, prompt: string) => void;
-  onExportarHtml: () => void;
+  onExportarHtml: (mode?: HtmlExportMode) => void;
   onAplicarSugestao: (tema: string, tags: string[], desc: string) => void;
 };
 
@@ -186,6 +194,29 @@ export default function ArticleWorkspace({
 }: ArticleWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("previa");
   const [copiado, setCopiado] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const downloadMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!downloadMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        downloadMenuRef.current &&
+        !downloadMenuRef.current.contains(e.target as Node)
+      ) {
+        setDownloadMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDownloadMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [downloadMenuOpen]);
 
   const totalPalavras = secoes.reduce(
     (acc, s) => acc + contarPalavrasTexto(s.texto),
@@ -375,15 +406,72 @@ export default function ArticleWorkspace({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onExportarHtml}
-            disabled={!temConteudo || ocupado}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Baixar HTML</span>
-          </button>
+          <div ref={downloadMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setDownloadMenuOpen((prev) => !prev)}
+              disabled={!temConteudo || ocupado}
+              aria-haspopup="menu"
+              aria-expanded={downloadMenuOpen}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Baixar HTML</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                  downloadMenuOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {downloadMenuOpen && temConteudo && !ocupado && (
+              <div
+                role="menu"
+                aria-label="Opções de download do HTML"
+                className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setDownloadMenuOpen(false);
+                    onExportarHtml("full");
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <FileCode className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      HTML completo
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Página inteira com título, descrição e todas as secções.
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setDownloadMenuOpen(false);
+                    onExportarHtml("sections");
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Code2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Apenas secções (&lt;section&gt;)
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Somente as tags &lt;section&gt;, descartando cabeçalho e título.
+                    </span>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
