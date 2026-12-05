@@ -90,11 +90,23 @@ async function validateAndTrackReferralCode(code: string): Promise<boolean> {
 }
 
 export async function updateSession(request: NextRequest) {
-  const { supabase, supabaseResponse } = createClient(request);
+  const hasSupabaseAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
 
-  if (supabase) {
-    // Refreshes the user's auth token cookie when needed
-    await supabase.auth.getUser();
+  let supabaseResponse = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  if (hasSupabaseAuthCookie) {
+    const client = createClient(request);
+    supabaseResponse = client.supabaseResponse;
+    if (client.supabase) {
+      // Refreshes the user's auth token cookie when needed
+      await client.supabase.auth.getUser();
+    }
   }
 
   const isNavigationGet =

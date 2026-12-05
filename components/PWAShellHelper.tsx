@@ -12,11 +12,43 @@ export default function PWAShellHelper() {
       return;
     }
 
-    navigator.serviceWorker
-      .register("/sw.js", { scope: "/" })
-      .catch(() => {
-        // Ignore service worker registration errors in unsupported/restricted contexts
-      });
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const registerSw = () => {
+      if (cancelled) return;
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/" })
+        .catch(() => {
+          // Ignore service worker registration errors in unsupported/restricted contexts
+        });
+    };
+
+    const scheduleRegister = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        idleId = window.requestIdleCallback(registerSw, { timeout: 2500 });
+      } else {
+        timerId = window.setTimeout(registerSw, 1500);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      scheduleRegister();
+    } else {
+      window.addEventListener("load", scheduleRegister, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", scheduleRegister);
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
   }, []);
 
   if (isOnline) {

@@ -60,4 +60,17 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.equal(offersWrap.offers.length, 1 + SUBSCRIPTION_PLANS.length);
     assert.ok(offersWrap.offers[0].name.includes(FREE_PLAN.nome));
   });
+
+  test("otimiza primeiro carregamento com dynamic import 3D, Hero SSR visível e fast-path no middleware", () => {
+    assert.ok(landingSource.includes('from "next/dynamic"'));
+    assert.ok(landingSource.includes("dynamic("));
+    assert.ok(landingSource.includes("IntersectionObserver"));
+    assert.equal(landingSource.includes("initial={{ opacity: 0"), false);
+
+    const middlewareSource = readFileSync(
+      path.join(process.cwd(), "utils", "supabase", "middleware.ts"),
+      "utf8"
+    );
+    assert.ok(middlewareSource.includes("hasSupabaseAuthCookie"));
+  });
 });

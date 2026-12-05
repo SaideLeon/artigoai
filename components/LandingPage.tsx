@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import dynamic from "next/dynamic";
 import {
   ArrowRight,
   BarChart3,
@@ -36,12 +36,19 @@ import CookieSettingsButton from "@/components/CookieSettingsButton";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/components/AuthProvider";
-import RobotScene from "@/components/mascot/RobotScene";
-import HeroLaptop3D from "@/components/mascot/HeroLaptop3D";
 import type {
   RobotAnimationState,
   RobotExpression,
 } from "@/components/mascot/RobotAnimations";
+
+const HeroLaptop3D = dynamic(
+  () => import("@/components/mascot/HeroLaptop3D"),
+  { ssr: false }
+);
+const RobotScene = dynamic(
+  () => import("@/components/mascot/RobotScene"),
+  { ssr: false }
+);
 import {
   ESTILOS_IMAGEM,
   FAIXAS_PALAVRAS,
@@ -228,6 +235,58 @@ export default function LandingPage() {
   const [mascotInteractClicks, setMascotInteractClicks] = useState(0);
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [loadHero3D, setLoadHero3D] = useState(false);
+  const [hero3DReady, setHero3DReady] = useState(false);
+  const [loadRobot3D, setLoadRobot3D] = useState(false);
+  const robotContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (loadHero3D) return;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(() => setLoadHero3D(true), {
+        timeout: 1200,
+      });
+    } else if (typeof window !== "undefined") {
+      timerId = window.setTimeout(() => setLoadHero3D(true), 650);
+    }
+
+    return () => {
+      if (
+        idleId !== null &&
+        typeof window !== "undefined" &&
+        typeof window.cancelIdleCallback === "function"
+      ) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null && typeof window !== "undefined") {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [loadHero3D]);
+
+  useEffect(() => {
+    if (loadRobot3D) return;
+    const node = robotContainerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      const t = window.setTimeout(() => setLoadRobot3D(true), 1200);
+      return () => window.clearTimeout(t);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLoadRobot3D(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "300px 0px", threshold: 0.01 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [loadRobot3D]);
 
   // Contact form state
   const [nome, setNome] = useState("");
@@ -315,7 +374,10 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#F4F6FB] text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-150">
       {/* Top Bar — 3-Zone Contract */}
       <header
-        onMouseEnter={() => setHeaderHovered(true)}
+        onMouseEnter={() => {
+          setHeaderHovered(true);
+          setLoadHero3D(true);
+        }}
         onMouseLeave={() => setHeaderHovered(false)}
         className="sticky top-0 z-40 border-b border-slate-200/80 bg-[#F4F6FB]/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90"
       >
@@ -469,13 +531,8 @@ export default function LandingPage() {
           className="relative overflow-hidden border-b border-slate-200/70 bg-gradient-to-b from-indigo-50/60 via-[#F4F6FB] to-[#F4F6FB] py-12 sm:py-16 lg:py-20 dark:border-slate-800/70 dark:from-[#0E162E] dark:via-slate-950 dark:to-slate-950"
         >
           <div className="relative mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
-            {/* Hero Left Copy */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 space-y-6"
-            >
+            {/* Hero Left Copy (immediately visible in SSR HTML) */}
+            <div className="lg:col-span-6 space-y-6">
               <h1 className="text-[clamp(1.85rem,3.1vw,2.75rem)] font-bold leading-[1.12] tracking-tight text-slate-950 dark:text-white text-balance">
                 Explique sua pauta falando no microfone para transformar em post
                 para seu blog e{" "}
@@ -544,30 +601,94 @@ export default function LandingPage() {
                 <span aria-hidden="true">·</span>
                 <span>{ESTILOS_IMAGEM.length} estilos visuais</span>
               </div>
-            </motion.div>
+            </div>
 
-            {/* Hero Right: Clean 3D Interactive Laptop */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.35,
-                delay: 0.06,
-                ease: [0.16, 1, 0.3, 1],
-              }}
-              className="lg:col-span-6 flex flex-col items-center"
-            >
+            {/* Hero Right: Instant SSR Preview + Lazy-Loaded 3D Interactive Laptop */}
+            <div className="lg:col-span-6 flex flex-col items-center">
               <div
-                onMouseEnter={() => setLaptopHovered(true)}
+                onMouseEnter={() => {
+                  setLaptopHovered(true);
+                  setLoadHero3D(true);
+                }}
                 onMouseLeave={() => setLaptopHovered(false)}
                 className="relative w-full"
               >
                 <div className="relative h-[340px] sm:h-[410px] lg:h-[440px] w-full">
-                  <HeroLaptop3D
-                    isOpen={isLaptopOpen}
-                    preset={preset}
-                    onClickLaptop={() => setLaptopPinnedOpen((v) => !v)}
-                  />
+                  {/* Instant SSR preview card visible until the 3D laptop paints its first frame */}
+                  <div
+                    onClick={() => {
+                      setLoadHero3D(true);
+                      setLaptopPinnedOpen((v) => !v);
+                    }}
+                    aria-hidden={hero3DReady}
+                    className={`absolute inset-0 flex items-center justify-center p-2 sm:p-4 transition-opacity duration-300 ${
+                      hero3DReady
+                        ? "pointer-events-none opacity-0"
+                        : "cursor-pointer opacity-100"
+                    }`}
+                  >
+                    <div className="w-full max-w-[540px] overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-indigo-950/10 dark:border-slate-700/80 dark:bg-slate-900">
+                      <div className="flex items-center justify-between border-b border-slate-200/80 bg-[#0E162E] px-4 py-2.5 text-white dark:border-slate-800">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#5B4AF4] to-[#2563EB]">
+                            <BrandLogo className="size-3.5 text-white" />
+                          </span>
+                          <span className="text-xs font-bold tracking-tight">
+                            Mulebi Studio
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-medium text-indigo-300">
+                          {preset.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-12 sm:p-5">
+                        <div className="space-y-2 border-b border-slate-100 pb-3 sm:col-span-5 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4 dark:border-slate-800">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            Configuração
+                          </p>
+                          <p className="line-clamp-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {preset.tema}
+                          </p>
+                          <div className="space-y-1 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <p>Tom: {preset.tom}</p>
+                            <p>
+                              Voz: {preset.primeiraPessoa ? "1ª Pessoa" : "3ª Pessoa"}
+                            </p>
+                            <p>Web: {preset.pesquisaWeb}</p>
+                          </div>
+                        </div>
+                        <div className="space-y-2 sm:col-span-7">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            Prévia do Artigo
+                          </p>
+                          <p className="line-clamp-2 text-sm font-bold leading-snug text-slate-900 dark:text-white">
+                            {preset.tituloArtigo}
+                          </p>
+                          <p className="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
+                            {preset.meta}
+                          </p>
+                          <p className="line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            {preset.secaoParagrafo}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {loadHero3D && (
+                    <div
+                      className={`h-full w-full transition-opacity duration-300 ${
+                        hero3DReady ? "opacity-100" : "opacity-0"
+                      }`}
+                    >
+                      <HeroLaptop3D
+                        isOpen={isLaptopOpen}
+                        preset={preset}
+                        onClickLaptop={() => setLaptopPinnedOpen((v) => !v)}
+                        onReady={() => setHero3DReady(true)}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -575,7 +696,10 @@ export default function LandingPage() {
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <button
                   type="button"
-                  onClick={() => setLaptopPinnedOpen((v) => !v)}
+                  onClick={() => {
+                    setLoadHero3D(true);
+                    setLaptopPinnedOpen((v) => !v);
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     isLaptopOpen
                       ? "bg-indigo-600 text-white"
@@ -607,6 +731,7 @@ export default function LandingPage() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => {
+                          setLoadHero3D(true);
                           setPresetId(id);
                           setLaptopPinnedOpen(true);
                         }}
@@ -626,7 +751,7 @@ export default function LandingPage() {
                 Passe o cursor no cabeçalho superior ou clique no computador 3D
                 para alternar os modos do estúdio
               </p>
-            </motion.div>
+            </div>
           </div>
         </section>
 
@@ -1056,36 +1181,48 @@ export default function LandingPage() {
                       </div>
                     </div>
 
-                    <div className="relative flex h-56 flex-col items-center justify-center overflow-hidden rounded-2xl border border-indigo-200/70 bg-gradient-to-b from-indigo-50/80 to-white dark:border-indigo-500/20 dark:from-[#0E162E] dark:to-slate-950">
-                      {(() => {
-                        const stepAnim: RobotAnimationState =
-                          mascotInteractClicks % 2 === 1
-                            ? "greeting"
-                            : activeStep === 0
-                            ? "pointing"
-                            : activeStep === 1
-                            ? "thinking"
-                            : "excited";
-                        const stepExpr: RobotExpression =
-                          stepAnim === "thinking"
-                            ? "curious"
-                            : stepAnim === "excited"
-                            ? "excited"
-                            : "happy";
-                        return (
-                          <RobotScene
-                            animation={stepAnim}
-                            expression={stepExpr}
-                            cameraZ={4.55}
-                            scale={1.0}
-                            onRobotClick={() =>
-                              setMascotInteractClicks((c) => c + 1)
-                            }
-                            className="h-full w-full"
-                            ariaLabel="Mulébi — Mascote 3D do Mulebi demonstrando a etapa selecionada"
-                          />
-                        );
-                      })()}
+                    <div
+                      ref={robotContainerRef}
+                      className="relative flex h-56 flex-col items-center justify-center overflow-hidden rounded-2xl border border-indigo-200/70 bg-gradient-to-b from-indigo-50/80 to-white dark:border-indigo-500/20 dark:from-[#0E162E] dark:to-slate-950"
+                    >
+                      {loadRobot3D ? (
+                        (() => {
+                          const stepAnim: RobotAnimationState =
+                            mascotInteractClicks % 2 === 1
+                              ? "greeting"
+                              : activeStep === 0
+                              ? "pointing"
+                              : activeStep === 1
+                              ? "thinking"
+                              : "excited";
+                          const stepExpr: RobotExpression =
+                            stepAnim === "thinking"
+                              ? "curious"
+                              : stepAnim === "excited"
+                              ? "excited"
+                              : "happy";
+                          return (
+                            <RobotScene
+                              animation={stepAnim}
+                              expression={stepExpr}
+                              cameraZ={4.55}
+                              scale={1.0}
+                              onRobotClick={() =>
+                                setMascotInteractClicks((c) => c + 1)
+                              }
+                              className="h-full w-full"
+                              ariaLabel="Mulébi — Mascote 3D do Mulebi demonstrando a etapa selecionada"
+                            />
+                          );
+                        })()
+                      ) : (
+                        <div className="flex flex-col items-center gap-2 text-indigo-600 dark:text-indigo-400">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600/10 dark:bg-indigo-400/10">
+                            <BrandLogo className="size-7" />
+                          </span>
+                          <span className="text-xs font-semibold">Mulébi 3D</span>
+                        </div>
+                      )}
                       <span className="pointer-events-none absolute bottom-2 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                         Arraste ou clique no Mulébi 3D
                       </span>

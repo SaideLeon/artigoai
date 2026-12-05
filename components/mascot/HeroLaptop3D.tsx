@@ -22,6 +22,7 @@ type HeroLaptop3DProps = {
   isOpen: boolean;
   preset: LaptopScreenPreset;
   onClickLaptop?: () => void;
+  onReady?: () => void;
   className?: string;
 };
 
@@ -384,6 +385,7 @@ export default function HeroLaptop3D({
   isOpen,
   preset,
   onClickLaptop,
+  onReady,
   className = "",
 }: HeroLaptop3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -392,6 +394,7 @@ export default function HeroLaptop3D({
   const screenTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
   const clickCallbackRef = useRef(onClickLaptop);
+  const readyCallbackRef = useRef(onReady);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
@@ -400,6 +403,10 @@ export default function HeroLaptop3D({
   useEffect(() => {
     clickCallbackRef.current = onClickLaptop;
   }, [onClickLaptop]);
+
+  useEffect(() => {
+    readyCallbackRef.current = onReady;
+  }, [onReady]);
 
   // Repaint the 3D screen CanvasTexture whenever the selected preset updates
   useEffect(() => {
@@ -870,6 +877,11 @@ export default function HeroLaptop3D({
       camera.lookAt(0, targetOpen ? 0.42 : 0.18, 0);
 
       renderer.render(scene, camera);
+      if (readyCallbackRef.current) {
+        const notify = readyCallbackRef.current;
+        readyCallbackRef.current = undefined;
+        notify();
+      }
 
       if (isSoftwareGl) {
         afterDraw(() => tick(performance.now()));
