@@ -22,8 +22,10 @@ import {
   Loader2,
   BookOpen,
   ExternalLink,
+  Globe,
   Info,
   Link2,
+  Send,
 } from "lucide-react";
 import { motion } from "motion/react";
 import BrandLogo from "@/components/BrandLogo";
@@ -68,6 +70,10 @@ type ArticleWorkspaceProps = {
   onRegenerarImagem: (index: number, prompt: string) => void;
   onCopiarHtml: (mode?: HtmlExportMode) => Promise<boolean> | boolean | void;
   onExportarHtml: (mode?: HtmlExportMode) => void;
+  onPublicarBlogger?: () => void;
+  bloggerConnected?: boolean;
+  bloggerAutoPublish?: boolean;
+  bloggerPublishing?: boolean;
   onAplicarSugestao: (tema: string, tags: string[], desc: string) => void;
 };
 
@@ -192,6 +198,10 @@ export default function ArticleWorkspace({
   onRegenerarImagem,
   onCopiarHtml,
   onExportarHtml,
+  onPublicarBlogger,
+  bloggerConnected = false,
+  bloggerAutoPublish = false,
+  bloggerPublishing = false,
   onAplicarSugestao,
 }: ArticleWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("previa");
@@ -581,6 +591,46 @@ export default function ArticleWorkspace({
               </div>
             )}
           </div>
+
+          {onPublicarBlogger && (
+            <button
+              type="button"
+              onClick={() => {
+                setCopyHtmlMenuOpen(false);
+                setDownloadMenuOpen(false);
+                onPublicarBlogger();
+              }}
+              disabled={!temConteudo || ocupado || bloggerPublishing}
+              title={
+                bloggerConnected
+                  ? bloggerAutoPublish
+                    ? "Blogger conectado (publicação automática ativa)"
+                    : "Publicar artigo no Google Blogger"
+                  : "Conectar e publicar no Google Blogger"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 ${
+                bloggerConnected
+                  ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-800/70 dark:bg-orange-950/40 dark:text-orange-300 dark:hover:bg-orange-950/60"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              {bloggerPublishing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600 dark:text-orange-400" />
+                  <span>A publicar…</span>
+                </>
+              ) : (
+                <>
+                  {bloggerConnected ? (
+                    <Send className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
+                  ) : (
+                    <Globe className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
+                  )}
+                  <span>Publicar no Blogger</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 

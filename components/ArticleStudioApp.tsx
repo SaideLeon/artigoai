@@ -21,6 +21,10 @@ import SitemapIdeasModal, {
   writeStoredSitemapPool,
   type SitemapTopicApplyPayload,
 } from "@/components/SitemapIdeasModal";
+import BloggerPublishModal, {
+  type BloggerBlogOption,
+  type BloggerPublishResponse,
+} from "@/components/BloggerPublishModal";
 import {
   buildContextualLinkCandidates,
   cleanHeadingAsterisks,
@@ -78,6 +82,7 @@ import {
 const STORAGE_ARTICLES = "artigoai:artigos:v1";
 const STORAGE_CONFIG = "artigoai:config:v1";
 const STORAGE_PLAN = "artigoai:plano:v1";
+const STORAGE_BLOGGER_PREFS = "mulebi:blogger:prefs:v1";
 
 const DEFAULT_CONFIG: ConfiguracoesPadrao = {
   tomPadrao: "Informativo e Didático",
@@ -254,6 +259,21 @@ export function buildArtigoHtmlDocument(
   }${secoesHtml}</body></html>`;
 }
 
+export function buildArtigoBloggerHtml(
+  descricao: string,
+  secoes: Secao[],
+  fontes: FontePesquisa[] = []
+): string {
+  const cleanDescricao = convertAsterisksToHtmlBold(descricao ?? "").trim();
+  const leadHtml = cleanDescricao
+    ? `<p style="font-size:1.08rem;color:#475569;margin-bottom:1.5rem">${renderParagraphRichToHtml(
+        cleanDescricao,
+        escapeHtml
+      )}</p>`
+    : "";
+  return `${leadHtml}${buildArtigoHtmlSections(secoes, fontes)}`;
+}
+
 function downloadArtigoHtml(
   titulo: string,
   descricao: string,
@@ -323,7 +343,7 @@ async function copyArtigoHtml(
 }
 
 export default function ArticleStudioApp() {
-  const { user, profileReady } = useAuth();
+  const { user, profileReady, signInWithGoogle } = useAuth();
   const { theme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>("inicio");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -404,6 +424,25 @@ export default function ArticleStudioApp() {
   >(null);
   const [unreadInboxCount, setUnreadInboxCount] = useState(0);
 
+  // Blogger integration state
+  const [bloggerConnected, setBloggerConnected] = useState(false);
+  const [bloggerNeedsReconnect, setBloggerNeedsReconnect] = useState(false);
+  const [bloggerLoadingStatus, setBloggerLoadingStatus] = useState(false);
+  const [bloggerBlogs, setBloggerBlogs] = useState<BloggerBlogOption[]>([]);
+  const [bloggerSelectedBlogId, setBloggerSelectedBlogId] = useState("");
+  const [bloggerAutoPublish, setBloggerAutoPublish] = useState(false);
+  const [bloggerDefaultIsDraft, setBloggerDefaultIsDraft] = useState(false);
+  const [bloggerPublishing, setBloggerPublishing] = useState(false);
+  const [bloggerModalOpen, setBloggerModalOpen] = useState(false);
+  const [bloggerModalTarget, setBloggerModalTarget] = useState<{
+    id?: string;
+    titulo: string;
+    descricao: string;
+    palavrasChave: string[];
+    secoes: Secao[];
+    fontes: FontePesquisa[];
+  } | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
@@ -415,6 +454,13 @@ export default function ArticleStudioApp() {
     titulo: "",
     descricao: "",
     secoes: [] as Secao[],
+  });
+  const bloggerRuntimeRef = useRef({
+    connected: false,
+    needsReconnect: false,
+    selectedBlogId: "",
+    autoPublish: false,
+    defaultIsDraft: false,
   });
 
   const syncQuotaFromApi = useCallback((snapshot: unknown) => {
@@ -466,6 +512,69 @@ export default function ArticleStudioApp() {
     }
   }, [syncQuotaFromApi]);
 
+  const refreshBloggerStatus = useCallback(async (forceRefresh = false) => {
+    if (!user?.uid) {
+      setBloggerConnected(false);
+      setBloggerNeedsReconnect(false);
+      setBloggerBlogs([]);
+      setBloggerSelectedBlogId("");
+      return;
+    }
+
+    setBloggerLoadingStatus(true);
+    try {
+      const url = forceRefresh
+        ? "/api/blogger/status?refresh=1"
+        : "/api/blogger/status";
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        if (res.status === 401) {
+          setBloggerConnected(false);
+          setBloggerBlogs([]);
+        }
+        return;
+      }
+      const data = (await res.json()) as {
+        connected?: boolean;
+        needsReconnect?: boolean;
+        blogId?: string | null;
+        blogs?: BloggerBlogOption[];
+      };
+      const nextConnected = Boolean(data.connected);
+      const nextNeedsReconnect = Boolean(data.needsReconnect);
+      const nextBlogs = Array.isArray(data.blogs) ? data.blogs : [];
+      const nextSelected =
+        (typeof data.blogId === "string" && data.blogId) ||
+        nextBlogs[0]?.id ||
+        "";
+
+      setBloggerConnected(nextConnected);
+      setBloggerNeedsReconnect(nextNeedsReconnect);
+      setBloggerBlogs(nextBlogs);
+      setBloggerSelectedBlogId(nextSelected);
+    } catch {
+      // Ignora erro de rede não-crítico
+    } finally {
+      setBloggerLoadingStatus(false);
+    }
+  }, [user?.uid]);
+
+  useEffect(() => {
+    bloggerRuntimeRef.current = {
+      connected: bloggerConnected,
+      needsReconnect: bloggerNeedsReconnect,
+      selectedBlogId: bloggerSelectedBlogId,
+      autoPublish: bloggerAutoPublish,
+      defaultIsDraft: bloggerDefaultIsDraft,
+    };
+  }, [
+    bloggerConnected,
+    bloggerNeedsReconnect,
+    bloggerSelectedBlogId,
+    bloggerAutoPublish,
+    bloggerDefaultIsDraft,
+  ]);
+
   useEffect(() => {
     artigoAtualIdRef.current = artigoAtualId;
   }, [artigoAtualId]);
@@ -478,6 +587,24 @@ export default function ArticleStudioApp() {
     let mounted = true;
     Promise.resolve().then(() => {
       if (!mounted) return;
+      try {
+        const rawBloggerPrefs = localStorage.getItem(STORAGE_BLOGGER_PREFS);
+        if (rawBloggerPrefs) {
+          const parsed = JSON.parse(rawBloggerPrefs) as {
+            autoPublish?: unknown;
+            defaultIsDraft?: unknown;
+          };
+          if (typeof parsed.autoPublish === "boolean") {
+            setBloggerAutoPublish(parsed.autoPublish);
+          }
+          if (typeof parsed.defaultIsDraft === "boolean") {
+            setBloggerDefaultIsDraft(parsed.defaultIsDraft);
+          }
+        }
+      } catch {
+        // Ignora erro de localStorage
+      }
+
       try {
         const params = new URLSearchParams(window.location.search);
         const planParam =
@@ -493,6 +620,7 @@ export default function ArticleStudioApp() {
         if (bloggerState === "ok") {
           setEstado("Conta do Google Blogger conectada com sucesso!");
           window.history.replaceState({}, "", "/studio");
+          void refreshBloggerStatus(true);
         } else if (bloggerState === "erro") {
           setErroGeral(
             "Não foi possível conectar o Google Blogger. Verifique se você está autenticado e tente novamente."
@@ -522,7 +650,19 @@ export default function ArticleStudioApp() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [refreshBloggerStatus]);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.resolve().then(() => {
+      if (mounted) {
+        void refreshBloggerStatus(false);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [refreshBloggerStatus]);
 
   // Verifica pedido de retorno da Cakto após autenticar utilizador
   useEffect(() => {
@@ -1565,6 +1705,8 @@ export default function ArticleStudioApp() {
           return atualizada;
         });
 
+        let secoesFinaisParaBlogger = secoesParaLocal;
+
         if (user) {
           setEstado("A guardar artigo e imagens no banco de dados…");
           const cloudRes = await saveArticleCloud(user.uid, novoArtigo);
@@ -1573,6 +1715,7 @@ export default function ArticleStudioApp() {
             secoes: cloudRes.secoes,
             totalPalavras: contarPalavras(cloudRes.secoes),
           };
+          secoesFinaisParaBlogger = artigoPersistido.secoes;
           setSecoes(artigoPersistido.secoes);
           setArtigosSalvos((prev) => {
             const atualizada = prev.map((a) =>
@@ -1593,8 +1736,81 @@ export default function ArticleStudioApp() {
         }
 
         void refreshUsageSnapshot();
-        setEstado("Artigo concluído e guardado em Meus Artigos.");
-        registrarNotificacao("Artigo concluído", esb.titulo);
+
+        const runtimeBlogger = bloggerRuntimeRef.current;
+        const artigoFinalParaBlogger = secoesFinaisParaBlogger;
+
+        if (
+          user &&
+          runtimeBlogger.connected &&
+          !runtimeBlogger.needsReconnect &&
+          runtimeBlogger.autoPublish
+        ) {
+          setBloggerPublishing(true);
+          setEstado(
+            runtimeBlogger.defaultIsDraft
+              ? "Artigo concluído! A enviar rascunho automaticamente para o Blogger…"
+              : "Artigo concluído! A publicar automaticamente no Blogger…"
+          );
+          try {
+            const contentHtml = buildArtigoBloggerHtml(
+              convertAsterisksToHtmlBold(descEfetiva),
+              artigoFinalParaBlogger,
+              fontesCombinadas
+            );
+            const pubRes = await fetch("/api/blogger/publish", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: tituloLimpo,
+                content: contentHtml,
+                labels: tagsEfetivas,
+                blogId: runtimeBlogger.selectedBlogId || undefined,
+                isDraft: runtimeBlogger.defaultIsDraft,
+                articleId: novoId,
+              }),
+            });
+            const pubData = (await pubRes.json().catch(() => ({}))) as {
+              ok?: boolean;
+              url?: string;
+              isDraft?: boolean;
+              erro?: string;
+              code?: string;
+            };
+            if (pubRes.ok && pubData.ok) {
+              setEstado(
+                pubData.isDraft
+                  ? "Artigo concluído, salvo e enviado como rascunho automático no Blogger!"
+                  : "Artigo concluído, salvo e publicado automaticamente no Blogger!"
+              );
+              registrarNotificacao(
+                pubData.isDraft
+                  ? "Rascunho automático no Blogger"
+                  : "Publicado automaticamente no Blogger",
+                pubData.url || tituloLimpo
+              );
+            } else {
+              if (pubData.code === "BLOGGER_RECONNECT_REQUIRED") {
+                setBloggerNeedsReconnect(true);
+              }
+              setEstado("Artigo concluído e guardado em Meus Artigos.");
+              registrarNotificacao("Artigo concluído", esb.titulo);
+              setErroGeral(
+                `Artigo salvo com sucesso, mas houve falha na publicação automática no Blogger: ${
+                  pubData.erro || "erro desconhecido"
+                }`
+              );
+            }
+          } catch {
+            setEstado("Artigo concluído e guardado em Meus Artigos.");
+            registrarNotificacao("Artigo concluído", esb.titulo);
+          } finally {
+            setBloggerPublishing(false);
+          }
+        } else {
+          setEstado("Artigo concluído e guardado em Meus Artigos.");
+          registrarNotificacao("Artigo concluído", esb.titulo);
+        }
       }
     } catch (e) {
       if ((e as Error).name === "AbortError") {
@@ -1779,6 +1995,174 @@ export default function ArticleStudioApp() {
     }
     if (user && profileReady) {
       void saveUserSettings(user.uid, nova, theme);
+    }
+  }
+
+  function persistBloggerPrefs(nextAuto: boolean, nextDraft: boolean) {
+    try {
+      localStorage.setItem(
+        STORAGE_BLOGGER_PREFS,
+        JSON.stringify({
+          autoPublish: nextAuto,
+          defaultIsDraft: nextDraft,
+        })
+      );
+    } catch {
+      // Ignora erro de localStorage
+    }
+  }
+
+  function handleChangeBloggerAutoPublish(val: boolean) {
+    setBloggerAutoPublish(val);
+    persistBloggerPrefs(val, bloggerDefaultIsDraft);
+  }
+
+  function handleChangeBloggerDefaultIsDraft(val: boolean) {
+    setBloggerDefaultIsDraft(val);
+    persistBloggerPrefs(bloggerAutoPublish, val);
+  }
+
+  async function handleSelectBloggerBlog(blogId: string) {
+    setBloggerSelectedBlogId(blogId);
+    const chosen = bloggerBlogs.find((b) => b.id === blogId);
+    try {
+      await fetch("/api/blogger/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          blogId,
+          blogName: chosen?.name,
+        }),
+      });
+    } catch {
+      // Ignora erro de rede não-crítico
+    }
+  }
+
+  async function handleDisconnectBlogger() {
+    try {
+      const res = await fetch("/api/blogger/status", { method: "DELETE" });
+      if (res.ok) {
+        setBloggerConnected(false);
+        setBloggerNeedsReconnect(false);
+        setBloggerBlogs([]);
+        setBloggerSelectedBlogId("");
+        handleChangeBloggerAutoPublish(false);
+        setEstado("Conta do Google Blogger desconectada.");
+      }
+    } catch {
+      setErroGeral("Não foi possível desconectar o Google Blogger.");
+    }
+  }
+
+  function abrirModalBloggerWorkspace() {
+    setBloggerModalTarget({
+      id: artigoAtualId ?? undefined,
+      titulo: cleanHeadingAsterisks(titulo),
+      descricao,
+      palavrasChave,
+      secoes,
+      fontes,
+    });
+    setBloggerModalOpen(true);
+    if (user) {
+      void refreshBloggerStatus(true);
+    }
+  }
+
+  function abrirModalBloggerArtigo(artigo: ArtigoSalvo) {
+    setBloggerModalTarget({
+      id: artigo.id,
+      titulo: cleanHeadingAsterisks(artigo.titulo),
+      descricao: artigo.descricao,
+      palavrasChave: artigo.palavrasChave ?? [],
+      secoes: artigo.secoes,
+      fontes: artigo.fontes ?? [],
+    });
+    setBloggerModalOpen(true);
+    if (user) {
+      void refreshBloggerStatus(true);
+    }
+  }
+
+  async function handlePublishToBlogger(opts: {
+    title: string;
+    labels: string[];
+    blogId: string;
+    isDraft: boolean;
+  }): Promise<BloggerPublishResponse> {
+    const target = bloggerModalTarget ?? {
+      id: artigoAtualId ?? undefined,
+      titulo: cleanHeadingAsterisks(titulo),
+      descricao,
+      palavrasChave,
+      secoes,
+      fontes,
+    };
+
+    setBloggerPublishing(true);
+    try {
+      const contentHtml = buildArtigoBloggerHtml(
+        target.descricao,
+        target.secoes,
+        target.fontes
+      );
+      const res = await fetch("/api/blogger/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: opts.title,
+          content: contentHtml,
+          labels: opts.labels,
+          blogId: opts.blogId || bloggerSelectedBlogId || undefined,
+          isDraft: opts.isDraft,
+          articleId: target.id,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        url?: string;
+        title?: string;
+        status?: string;
+        isDraft?: boolean;
+        erro?: string;
+        code?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        if (data.code === "BLOGGER_RECONNECT_REQUIRED") {
+          setBloggerNeedsReconnect(true);
+        }
+        return {
+          ok: false,
+          error: data.erro || "Não foi possível publicar no Blogger.",
+          code: data.code,
+        };
+      }
+
+      setEstado(
+        data.isDraft
+          ? "Rascunho enviado para o Blogger com sucesso!"
+          : "Artigo publicado no Blogger com sucesso!"
+      );
+      registrarNotificacao(
+        data.isDraft ? "Rascunho enviado ao Blogger" : "Publicado no Blogger",
+        data.url || opts.title
+      );
+      return {
+        ok: true,
+        url: data.url,
+        title: data.title,
+        status: data.status,
+        isDraft: Boolean(data.isDraft),
+      };
+    } catch {
+      return {
+        ok: false,
+        error: "Erro de rede ao comunicar com o servidor do Blogger.",
+      };
+    } finally {
+      setBloggerPublishing(false);
     }
   }
 
@@ -2038,6 +2422,10 @@ export default function ArticleStudioApp() {
                       titulo
                     );
                   }}
+                  onPublicarBlogger={abrirModalBloggerWorkspace}
+                  bloggerConnected={bloggerConnected && !bloggerNeedsReconnect}
+                  bloggerAutoPublish={bloggerAutoPublish}
+                  bloggerPublishing={bloggerPublishing}
                   onAplicarSugestao={(t, tags, desc) => {
                     setTema(t);
                     setPalavrasChave(tags);
@@ -2080,6 +2468,7 @@ export default function ArticleStudioApp() {
                     mode
                   )
                 }
+                onPublicarBlogger={abrirModalBloggerArtigo}
                 onIrParaInicio={() => setActiveTab("inicio")}
               />
             </div>
@@ -2109,6 +2498,21 @@ export default function ArticleStudioApp() {
                   }
                 }}
                 totalArtigos={artigosSalvos.length}
+                blogger={{
+                  authenticated: Boolean(user),
+                  connected: bloggerConnected,
+                  needsReconnect: bloggerNeedsReconnect,
+                  loading: bloggerLoadingStatus,
+                  blogs: bloggerBlogs,
+                  selectedBlogId: bloggerSelectedBlogId,
+                  autoPublish: bloggerAutoPublish,
+                  defaultIsDraft: bloggerDefaultIsDraft,
+                  onSelectBlog: (id) => void handleSelectBloggerBlog(id),
+                  onRefreshBlogs: () => void refreshBloggerStatus(true),
+                  onDisconnect: handleDisconnectBlogger,
+                  onChangeAutoPublish: handleChangeBloggerAutoPublish,
+                  onChangeDefaultIsDraft: handleChangeBloggerDefaultIsDraft,
+                }}
               />
             </div>
           )}
@@ -2218,6 +2622,36 @@ export default function ArticleStudioApp() {
                 )}).`
           );
         }}
+      />
+
+      <BloggerPublishModal
+        open={bloggerModalOpen}
+        onClose={() => setBloggerModalOpen(false)}
+        authenticated={Boolean(user)}
+        onSignIn={() => void signInWithGoogle("/studio")}
+        connected={bloggerConnected}
+        needsReconnect={bloggerNeedsReconnect}
+        loadingStatus={bloggerLoadingStatus}
+        blogs={bloggerBlogs}
+        selectedBlogId={bloggerSelectedBlogId}
+        onSelectBlog={(id) => void handleSelectBloggerBlog(id)}
+        onRefreshBlogs={() => void refreshBloggerStatus(true)}
+        onDisconnect={handleDisconnectBlogger}
+        autoPublish={bloggerAutoPublish}
+        onChangeAutoPublish={handleChangeBloggerAutoPublish}
+        defaultIsDraft={bloggerDefaultIsDraft}
+        onChangeDefaultIsDraft={handleChangeBloggerDefaultIsDraft}
+        articleTitle={
+          bloggerModalTarget?.titulo ?? cleanHeadingAsterisks(titulo)
+        }
+        articleTags={bloggerModalTarget?.palavrasChave ?? palavrasChave}
+        articleWordCount={contarPalavras(
+          bloggerModalTarget?.secoes ?? secoes
+        )}
+        articleSectionsCount={
+          (bloggerModalTarget?.secoes ?? secoes).length
+        }
+        onPublish={handlePublishToBlogger}
       />
     </div>
   );

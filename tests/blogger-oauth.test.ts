@@ -5,7 +5,14 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { decrypt, encrypt } from "@/lib/crypto";
 
-describe("Google Blogger OAuth — Cifragem, SQL e Rotas Seguras", () => {
+import {
+  isValidBloggerBlogId,
+  normalizeBloggerImagesInHtml,
+  sanitizeBloggerHtmlContent,
+  sanitizeBloggerLabels,
+} from "@/lib/blogger";
+
+describe("Google Blogger OAuth e Publicação Automática", () => {
   test("encrypt/decrypt AES-256-GCM cifra e decifra tokens corretamente com IV aleatório", () => {
     const prev = process.env.TOKEN_ENCRYPTION_KEY;
     process.env.TOKEN_ENCRYPTION_KEY = randomBytes(32).toString("base64");
@@ -61,13 +68,21 @@ describe("Google Blogger OAuth — Cifragem, SQL e Rotas Seguras", () => {
     assert.equal(/create policy/i.test(sql), false);
   });
 
-  test("rotas connect e callback validam sessão Supabase, CSRF state e usam apenas variáveis de servidor", () => {
+  test("rotas connect, callback, status e publish validam sessão, CSRF/origem e não expõem tokens", () => {
     const connectSrc = readFileSync(
       path.join(process.cwd(), "app", "api", "blogger", "connect", "route.ts"),
       "utf8"
     );
     const callbackSrc = readFileSync(
       path.join(process.cwd(), "app", "api", "blogger", "callback", "route.ts"),
+      "utf8"
+    );
+    const statusSrc = readFileSync(
+      path.join(process.cwd(), "app", "api", "blogger", "status", "route.ts"),
+      "utf8"
+    );
+    const publishSrc = readFileSync(
+      path.join(process.cwd(), "app", "api", "blogger", "publish", "route.ts"),
       "utf8"
     );
     const envExample = readFileSync(
@@ -87,9 +102,87 @@ describe("Google Blogger OAuth — Cifragem, SQL e Rotas Seguras", () => {
     assert.ok(callbackSrc.includes("encrypt(tok.refresh_token)"));
     assert.ok(callbackSrc.includes('from("blogger_connections")'));
 
+    assert.ok(statusSrc.includes("supabase.auth.getUser()"));
+    assert.ok(statusSrc.includes("isSameOriginRequest"));
+    assert.ok(statusSrc.includes("decrypt(row.refresh_token_enc)"));
+    assert.equal(statusSrc.includes("refresh_token_enc:"), false);
+
+    assert.ok(publishSrc.includes("supabase.auth.getUser()"));
+    assert.ok(publishSrc.includes("isSameOriginRequest"));
+    assert.ok(publishSrc.includes("decrypt(conn.refresh_token_enc)"));
+    assert.ok(publishSrc.includes("sanitizeBloggerHtmlContent"));
+    assert.ok(publishSrc.includes("normalizeBloggerImagesInHtml"));
+    assert.ok(publishSrc.includes("publishPostToBlogger"));
+
     assert.ok(envExample.includes("TOKEN_ENCRYPTION_KEY="));
     assert.ok(envExample.includes("GOOGLE_CLIENT_ID="));
     assert.ok(envExample.includes("GOOGLE_CLIENT_SECRET="));
     assert.ok(envExample.includes("BLOGGER_REDIRECT_URI="));
+  });
+
+  test("lib/blogger valida blogId, higieniza labels/HTML e converte URLs assinadas de imagem para públicas", async () => {
+    assert.equal(isValidBloggerBlogId("1234567890123456789"), true);
+    assert.equal(isValidBloggerBlogId("../other"), false);
+    assert.equal(isValidBloggerBlogId(""), false);
+
+    const labels = sanitizeBloggerLabels([
+      " IA, Produtividade ",
+      "ia produtividade",
+      "Blogger",
+      "",
+    ]);
+    assert.deepEqual(labels, ["IA Produtividade", "Blogger"]);
+
+    const dirtyHtml =
+      '<section><h2>Título</h2><script>alert(1)</script><p onclick="evil()">Texto</p><a href="javascript:alert(2)">Link</a></section>';
+    const cleanHtml = sanitizeBloggerHtmlContent(dirtyHtml);
+    assert.equal(/<script/i.test(cleanHtml), false);
+    assert.equal(/onclick=/i.test(cleanHtml), false);
+    assert.equal(/javascript:/i.test(cleanHtml), false);
+    assert.ok(cleanHtml.includes("<section><h2>Título</h2>"));
+
+    const signedHtml =
+      '<section><img src="https://demo.supabase.co/storage/v1/object/sign/article-images/user1/art1/sec-0.png?token=abc123"></section>';
+    const normalized = await normalizeBloggerImagesInHtml(
+      signedHtml,
+      "user1",
+      "art1"
+    );
+    assert.ok(
+      normalized.includes(
+        "https://demo.supabase.co/storage/v1/object/public/article-images/user1/art1/sec-0.png"
+      )
+    );
+    assert.equal(normalized.includes("?token=abc123"), false);
+  });
+
+  test("interface do Estúdio integra botão Publicar no Blogger, modal, biblioteca e modo automático", () => {
+    const workspaceSrc = readFileSync(
+      path.join(process.cwd(), "components", "ArticleWorkspace.tsx"),
+      "utf8"
+    );
+    const modalSrc = readFileSync(
+      path.join(process.cwd(), "components", "BloggerPublishModal.tsx"),
+      "utf8"
+    );
+    const studioSrc = readFileSync(
+      path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
+      "utf8"
+    );
+    const librarySrc = readFileSync(
+      path.join(process.cwd(), "components", "LibraryViews.tsx"),
+      "utf8"
+    );
+
+    assert.ok(workspaceSrc.includes("Publicar no Blogger"));
+    assert.ok(workspaceSrc.includes("onPublicarBlogger"));
+    assert.ok(modalSrc.includes("/api/blogger/connect"));
+    assert.ok(modalSrc.includes("Publicar automaticamente ao gerar novos artigos"));
+    assert.ok(librarySrc.includes("Publicação Automática no Google Blogger"));
+    assert.ok(librarySrc.includes("onPublicarBlogger"));
+    assert.ok(studioSrc.includes("/api/blogger/publish"));
+    assert.ok(studioSrc.includes("/api/blogger/status"));
+    assert.ok(studioSrc.includes("buildArtigoBloggerHtml"));
+    assert.ok(studioSrc.includes("runtimeBlogger.autoPublish"));
   });
 });
