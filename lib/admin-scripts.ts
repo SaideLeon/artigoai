@@ -108,7 +108,7 @@ export async function loadPlatformLlmsContext(): Promise<string> {
     return [
       "Mulebi (https://criador.artificializar.site): gerador de artigos para blogs com IA.",
       "Rotas: / (landing), /studio (estúdio principal), /mascote (Mulébi 3D), /parceiro.",
-      "Funcionalidades: Sugestão com IA, até 5 links primários, Narração por Voz (Groq Whisper + Gemini), 6 estilos de imagem (NVIDIA FLUX.3 Klein 1024x1024), Editor com pré-visualização de imagem e regeneração, Auditoria SEO, Baixar HTML limpo.",
+      "Funcionalidades: Sugestão com IA, até 5 links primários, Narração por Voz (Groq Whisper + Gemini), 6 estilos de imagem (NVIDIA FLUX.3 Klein 1344x768 retangular 16:9), Editor com pré-visualização de imagem e regeneração, Auditoria SEO, Baixar HTML limpo.",
       "Planos Cakto BRL: Grátis (2 artigos/mês, 14 imagens), Starter (R$ 34,90/mês, 14 artigos, 98 imagens), Pro (R$ 94,90/mês, 33 artigos, 231 imagens), Agência (R$ 149,90/mês, 48 artigos, 336 imagens).",
     ].join("\n");
   }

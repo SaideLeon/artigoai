@@ -34,6 +34,18 @@ export const NVIDIA_IMAGE_STEPS = (() => {
     ? Math.round(parsed)
     : 50;
 })();
+export const NVIDIA_IMAGE_WIDTH = (() => {
+  const parsed = Number(process.env.NVIDIA_IMAGE_WIDTH ?? "1344");
+  return Number.isFinite(parsed) && parsed >= 256 && parsed <= 2048
+    ? Math.round(parsed / 16) * 16
+    : 1344;
+})();
+export const NVIDIA_IMAGE_HEIGHT = (() => {
+  const parsed = Number(process.env.NVIDIA_IMAGE_HEIGHT ?? "768");
+  return Number.isFinite(parsed) && parsed >= 256 && parsed <= 2048
+    ? Math.round(parsed / 16) * 16
+    : 768;
+})();
 
 // Transcrição de áudio (Whisper via Groq)
 export const GROQ_RESEARCH_MODEL =

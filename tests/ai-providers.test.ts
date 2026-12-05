@@ -7,9 +7,11 @@ import {
   GEMINI_TEXT_CANDIDATE_MODELS,
   GEMINI_TEXT_FALLBACK_MODEL,
   GEMINI_TEXT_MODEL,
+  NVIDIA_IMAGE_HEIGHT,
   NVIDIA_IMAGE_MODEL,
   NVIDIA_IMAGE_STEPS,
   NVIDIA_IMAGE_URL,
+  NVIDIA_IMAGE_WIDTH,
   formatGeminiError,
   generateArticleText,
   getGeminiBetaClient,
@@ -61,13 +63,16 @@ describe("Provedores de IA — Gemini Gratuito (Texto + Busca Web) e NVIDIA FLUX
     assert.equal(formatted.message.includes("gemini-3.5-flash-lite"), true);
   });
 
-  test("configura NVIDIA FLUX.3 Klein para geração de imagens", () => {
+  test("configura NVIDIA FLUX.3 Klein para geração de imagens retangulares 16:9", () => {
     assert.equal(
       NVIDIA_IMAGE_URL,
       "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein"
     );
     assert.equal(NVIDIA_IMAGE_MODEL, "black-forest-labs/flux-3-image-klein");
     assert.equal(NVIDIA_IMAGE_STEPS, 50);
+    assert.equal(NVIDIA_IMAGE_WIDTH, 1344);
+    assert.equal(NVIDIA_IMAGE_HEIGHT, 768);
+    assert.ok(NVIDIA_IMAGE_WIDTH > NVIDIA_IMAGE_HEIGHT);
   });
 
   test("remove tags <think> do texto gerado quando presentes", () => {

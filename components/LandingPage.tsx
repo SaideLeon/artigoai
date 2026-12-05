@@ -183,7 +183,7 @@ const WORKFLOW_STEPS = [
     titulo: "Pesquisa, esboço e imagens 1K",
     desc: "O estúdio consulta fontes reais, cria o esboço completo e redige cada secção mantendo continuidade narrativa e gerando uma ilustração exclusiva.",
     detalhe:
-      "Acompanhe o Mulébi trabalhando secção a secção, com contexto progressivo anti-repetição e geração de imagens 1024×1024 px no design selecionado.",
+      "Acompanhe o Mulébi trabalhando secção a secção, com contexto progressivo anti-repetição e geração de imagens retangulares 1344×768 px (16:9) no design selecionado.",
   },
   {
     num: "03",
@@ -972,8 +972,8 @@ export default function LandingPage() {
                 </h3>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   Todos os 6 estilos ficam disponíveis desde o plano Grátis e
-                  geram imagens 1024×1024 px livres de textos ou marcas
-                  d&apos;água.
+                  geram imagens retangulares 1344×768 px (16:9) livres de textos
+                  ou marcas d&apos;água.
                 </p>
               </div>
               <Link
@@ -1038,7 +1038,7 @@ export default function LandingPage() {
                       {activeImageStyle.label}
                     </h4>
                     <span className="text-[11px] font-mono font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-                      1024×1024 px
+                      1344×768 px · 16:9
                     </span>
                   </div>
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">

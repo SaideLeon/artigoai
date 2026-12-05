@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  NVIDIA_IMAGE_HEIGHT,
   NVIDIA_IMAGE_MODEL,
   NVIDIA_IMAGE_STEPS,
   NVIDIA_IMAGE_URL,
+  NVIDIA_IMAGE_WIDTH,
   normalizePlano,
 } from "@/lib/ai-providers";
 import {
@@ -91,20 +93,31 @@ async function gerarImagemNvidia(prompt: string): Promise<string> {
     );
   }
 
-  const response = await fetch(NVIDIA_IMAGE_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt,
-      width: 1024,
-      height: 1024,
-      steps: NVIDIA_IMAGE_STEPS,
-    }),
-  });
+  const requestImage = async (width: number, height: number) =>
+    fetch(NVIDIA_IMAGE_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        prompt,
+        width,
+        height,
+        steps: NVIDIA_IMAGE_STEPS,
+      }),
+    });
+
+  let response = await requestImage(NVIDIA_IMAGE_WIDTH, NVIDIA_IMAGE_HEIGHT);
+
+  if (
+    !response.ok &&
+    (response.status === 400 || response.status === 422) &&
+    (NVIDIA_IMAGE_WIDTH !== 1024 || NVIDIA_IMAGE_HEIGHT !== 1024)
+  ) {
+    response = await requestImage(1024, 1024);
+  }
 
   if (!response.ok) {
     const errBody = await response.text();
@@ -210,6 +223,8 @@ export async function POST(req: Request) {
       provedor: "nvidia",
       modelo: NVIDIA_IMAGE_MODEL,
       estiloImagem: styleConfig.id,
+      width: NVIDIA_IMAGE_WIDTH,
+      height: NVIDIA_IMAGE_HEIGHT,
       quota: quotaPayload,
     });
     return attachGuestQuotaCookie(

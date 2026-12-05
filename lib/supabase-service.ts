@@ -171,7 +171,7 @@ function dataUrlToBlob(
 
 export async function compressImageDataUrl(
   dataUrl: string,
-  maxDimension = 1024,
+  maxDimension = 1344,
   quality = 0.84
 ): Promise<string> {
   if (
