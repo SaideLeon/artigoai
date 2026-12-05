@@ -27,10 +27,12 @@ import BrandLogo from "@/components/BrandLogo";
 import RobotScene from "@/components/mascot/RobotScene";
 import WritingMascotScene from "@/components/mascot/WritingMascotScene";
 import {
+  cleanHeadingAsterisks,
+  convertAsterisksToHtmlBold,
   extractInlineLinkUrls,
-  parseInlineMarkdownLinks,
+  parseInlineRichSegments,
   splitReferenceAndLeiaTambemFontes,
-  stripMarkdownLinks,
+  stripInlineFormatting,
 } from "@/lib/sitemap-links";
 import type { FontePesquisa, Secao, WorkspaceTab } from "@/lib/types";
 
@@ -80,27 +82,59 @@ const EXEMPLOS_RAPIDOS = [
 
 function contarPalavrasTexto(texto?: string) {
   if (!texto) return 0;
-  return stripMarkdownLinks(texto).trim().split(/\s+/).filter(Boolean).length;
+  return stripInlineFormatting(texto)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
 }
 
-function renderParagraphWithContextualLinks(paragrafo: string) {
-  const segments = parseInlineMarkdownLinks(paragrafo);
+function renderParagraphRichContent(
+  paragrafo: string,
+  boldClassName = "font-bold text-slate-900 dark:text-white"
+) {
+  const normalized = convertAsterisksToHtmlBold(paragrafo);
+  const segments = parseInlineRichSegments(normalized);
   if (segments.length === 0) return paragrafo;
-  return segments.map((seg, idx) =>
-    seg.type === "link" ? (
-      <a
-        key={`${idx}-${seg.url}`}
-        href={seg.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-inherit underline decoration-sky-500/55 decoration-[1.5px] underline-offset-[3px] transition-colors hover:text-sky-700 hover:decoration-sky-600 dark:hover:text-sky-300 dark:hover:decoration-sky-400"
-      >
-        {seg.label}
-      </a>
-    ) : (
-      <span key={idx}>{seg.value}</span>
-    )
-  );
+  return segments.map((seg, idx) => {
+    if (seg.type === "bold") {
+      return (
+        <strong key={idx} className={boldClassName}>
+          {seg.value}
+        </strong>
+      );
+    }
+    if (seg.type === "lineBreak") {
+      return <br key={idx} />;
+    }
+    if (seg.type === "link") {
+      return (
+        <a
+          key={`${idx}-${seg.url}`}
+          href={seg.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-inherit underline decoration-sky-500/55 decoration-[1.5px] underline-offset-[3px] transition-colors hover:text-sky-700 hover:decoration-sky-600 dark:hover:text-sky-300 dark:hover:decoration-sky-400"
+        >
+          {seg.parts && seg.parts.length > 0 ? (
+            seg.parts.map((part, pIdx) =>
+              part.type === "bold" ? (
+                <strong key={pIdx} className={boldClassName}>
+                  {part.value}
+                </strong>
+              ) : (
+                <span key={pIdx}>{part.value}</span>
+              )
+            )
+          ) : seg.bold ? (
+            <strong className={boldClassName}>{seg.label}</strong>
+          ) : (
+            seg.label
+          )}
+        </a>
+      );
+    }
+    return <span key={idx}>{seg.value}</span>;
+  });
 }
 
 export type SourceBadgeProps = {
@@ -172,11 +206,16 @@ export default function ArticleWorkspace({
 
   async function copiarTexto() {
     if (!temConteudo) return;
+    const cleanTitulo = cleanHeadingAsterisks(titulo);
+    const cleanDescricao = convertAsterisksToHtmlBold(descricao);
     const partes = [
-      `# ${titulo}`,
-      descricao ? `\n${descricao}` : "",
+      `# ${cleanTitulo}`,
+      cleanDescricao ? `\n${cleanDescricao}` : "",
       ...secoes.map(
-        (s, idx) => `\n## ${idx + 1}. ${s.titulo}\n\n${s.texto ?? ""}`
+        (s, idx) =>
+          `\n## ${idx + 1}. ${cleanHeadingAsterisks(s.titulo)}\n\n${convertAsterisksToHtmlBold(
+            s.texto ?? ""
+          )}`
       ),
       leiaTambemLinks.length > 0
         ? `\n## Leia também\n\n${leiaTambemLinks
@@ -195,9 +234,14 @@ export default function ArticleWorkspace({
 
   // Real SEO computation
   const textoCompleto = [
-    titulo,
-    descricao,
-    ...secoes.map((s) => `${s.titulo} ${stripMarkdownLinks(s.texto ?? "")}`),
+    cleanHeadingAsterisks(titulo),
+    stripInlineFormatting(descricao),
+    ...secoes.map(
+      (s) =>
+        `${cleanHeadingAsterisks(s.titulo)} ${stripInlineFormatting(
+          s.texto ?? ""
+        )}`
+    ),
   ]
     .join(" ")
     .toLowerCase();
@@ -463,11 +507,14 @@ export default function ArticleWorkspace({
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-6 text-white">
                   <h1 className="text-2xl font-bold leading-tight sm:text-3xl text-balance">
-                    {titulo}
+                    {cleanHeadingAsterisks(titulo)}
                   </h1>
                   {descricao && (
                     <p className="mt-2 max-w-2xl text-sm text-slate-200 line-clamp-2">
-                      {descricao}
+                      {renderParagraphRichContent(
+                        descricao,
+                        "font-bold text-white"
+                      )}
                     </p>
                   )}
                 </div>
@@ -477,11 +524,11 @@ export default function ArticleWorkspace({
             {!primeiraImagem && (
               <header className="mb-6">
                 <h1 className="font-serif text-3xl font-bold leading-tight text-slate-900 dark:text-white sm:text-4xl text-balance">
-                  {titulo}
+                  {cleanHeadingAsterisks(titulo)}
                 </h1>
                 {descricao && (
                   <p className="mt-2.5 text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                    {descricao}
+                    {renderParagraphRichContent(descricao)}
                   </p>
                 )}
               </header>
@@ -539,7 +586,7 @@ export default function ArticleWorkspace({
                       {i + 1}
                     </span>
                     <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                      {sec.titulo}
+                      {cleanHeadingAsterisks(sec.titulo)}
                     </h2>
                   </div>
 
@@ -600,7 +647,7 @@ export default function ArticleWorkspace({
                   {sec.texto ? (
                     <div className="space-y-4 font-serif text-[17px] leading-[1.78] text-slate-800 dark:text-slate-200">
                       {sec.texto.split(/\n\s*\n/).map((paragrafo, pIdx) => (
-                        <p key={pIdx}>{renderParagraphWithContextualLinks(paragrafo)}</p>
+                        <p key={pIdx}>{renderParagraphRichContent(paragrafo)}</p>
                       ))}
                     </div>
                   ) : i === activeWritingIndex ? (

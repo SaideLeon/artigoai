@@ -8,6 +8,7 @@ import {
   attachGuestQuotaCookie,
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
+import { cleanHeadingAsterisks } from "@/lib/sitemap-links";
 
 const OUTLINE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -109,13 +110,24 @@ O artigo deve ter exactamente ${secoes} secções.`;
       );
     }
 
-    const esboco = JSON.parse(json);
+    const esboco = JSON.parse(json) as {
+      titulo?: string;
+      secoes?: Array<{ titulo?: string; objetivo?: string }>;
+    };
     if (!esboco.titulo || !Array.isArray(esboco.secoes)) {
       throw new Error("Esboço incompleto. Tenta de novo.");
     }
 
+    const sanitizedEsboco = {
+      titulo: cleanHeadingAsterisks(esboco.titulo),
+      secoes: esboco.secoes.map((sec) => ({
+        titulo: cleanHeadingAsterisks(sec?.titulo ?? ""),
+        objetivo: cleanHeadingAsterisks(sec?.objetivo ?? ""),
+      })),
+    };
+
     const response = NextResponse.json({
-      ...esboco,
+      ...sanitizedEsboco,
       provedor: result.provedor,
       modelo: result.modelo,
       quota: quotaDecision.snapshot,

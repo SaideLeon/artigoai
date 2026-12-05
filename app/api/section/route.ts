@@ -7,7 +7,10 @@ import {
   attachGuestQuotaCookie,
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
-import { isSafeHttpUrl } from "@/lib/sitemap-links";
+import {
+  convertAsterisksToHtmlBold,
+  isSafeHttpUrl,
+} from "@/lib/sitemap-links";
 import { getEstiloImagemConfig } from "@/lib/types";
 
 type RawContextualLink = {
@@ -144,9 +147,10 @@ Na última linha, depois do texto, escreve: IMAGEM: <${styleConfig.sectionHint}>
     const result = await generateArticleText(prompt);
 
     const [texto, promptImg] = result.text.split(/\n\s*\**IMAGEM:?\**:?/i);
+    const textoNormalizado = convertAsterisksToHtmlBold((texto ?? "").trim());
 
     const response = NextResponse.json({
-      texto: texto.trim(),
+      texto: textoNormalizado,
       prompt: (promptImg ?? `Illustration about ${secao.titulo}`).trim(),
       provedor: result.provedor,
       modelo: result.modelo,

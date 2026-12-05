@@ -23,14 +23,17 @@ import SitemapIdeasModal, {
 } from "@/components/SitemapIdeasModal";
 import {
   buildContextualLinkCandidates,
+  cleanHeadingAsterisks,
+  convertAsterisksToHtmlBold,
   extractInlineLinkUrls,
   filterOwnBlogLinks,
   isSafeHttpUrl,
+  normalizeArticleAsterisksToHtmlBold,
   normalizeBlogOriginInput,
   pickRelatedSitemapLinks,
-  renderParagraphWithLinksToHtml,
+  renderParagraphRichToHtml,
   splitReferenceAndLeiaTambemFontes,
-  stripMarkdownLinks,
+  stripInlineFormatting,
   type SitemapPostEntry,
 } from "@/lib/sitemap-links";
 import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
@@ -172,7 +175,7 @@ function contarPalavras(secoes: Secao[]) {
   return secoes.reduce(
     (n, s) =>
       n +
-      (stripMarkdownLinks(s.texto ?? "")
+      (stripInlineFormatting(s.texto ?? "")
         .trim()
         .split(/\s+/)
         .filter(Boolean).length ?? 0),
@@ -186,23 +189,30 @@ export function buildArtigoHtmlDocument(
   secoes: Secao[],
   fontes: FontePesquisa[] = []
 ): string {
+  const cleanTitulo = cleanHeadingAsterisks(titulo);
+  const cleanDescricao = convertAsterisksToHtmlBold(descricao ?? "");
+
   const corpo = secoes
-    .map(
-      (s, idx) =>
-        `<section style="margin-top:2.2rem"><h2>${idx + 1}. ${escapeHtml(
-          s.titulo
-        )}</h2>${
-          s.img
-            ? `<img src="${s.img}" alt="${escapeHtml(
-                s.titulo
-              )}" style="width:100%;border-radius:12px;margin:1rem 0">`
-            : ""
-        }${(s.texto ?? "")
-          .split(/\n\s*\n/)
-          .filter(Boolean)
-          .map((p) => `<p>${renderParagraphWithLinksToHtml(p, escapeHtml)}</p>`)
-          .join("")}</section>`
-    )
+    .map((s, idx) => {
+      const cleanSecTitulo = cleanHeadingAsterisks(s.titulo);
+      const safeImgSrc =
+        s.img && (isSafeHttpUrl(s.img) || s.img.startsWith("data:image/"))
+          ? escapeHtml(s.img)
+          : "";
+      return `<section style="margin-top:2.2rem"><h2>${idx + 1}. ${escapeHtml(
+        cleanSecTitulo
+      )}</h2>${
+        safeImgSrc
+          ? `<img src="${safeImgSrc}" alt="${escapeHtml(
+              cleanSecTitulo
+            )}" style="width:100%;border-radius:12px;margin:1rem 0">`
+          : ""
+      }${convertAsterisksToHtmlBold(s.texto ?? "")
+        .split(/\n\s*\n/)
+        .filter(Boolean)
+        .map((p) => `<p>${renderParagraphRichToHtml(p, escapeHtml)}</p>`)
+        .join("")}</section>`;
+    })
     .join("");
 
   const { leiaTambem } = splitReferenceAndLeiaTambemFontes(fontes);
@@ -215,19 +225,22 @@ export function buildArtigoHtmlDocument(
             return `<li style="margin-bottom:0.4rem"><a href="${escapeHtml(
               safeUrl
             )}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;font-weight:600;text-decoration:none">${escapeHtml(
-              item.titulo
+              cleanHeadingAsterisks(item.titulo)
             )}</a></li>`;
           })
           .join("")}</ul></section>`
       : "";
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
-    titulo
+    cleanTitulo
   )}</title></head><body style="max-width:760px;margin:2.5rem auto;padding:0 1.25rem;font-family:Georgia,serif;line-height:1.78;color:#1e293b"><h1>${escapeHtml(
-    titulo
+    cleanTitulo
   )}</h1>${
-    descricao
-      ? `<p style="font-size:1.1rem;color:#475569">${escapeHtml(descricao)}</p>`
+    cleanDescricao
+      ? `<p style="font-size:1.1rem;color:#475569">${renderParagraphRichToHtml(
+          cleanDescricao,
+          escapeHtml
+        )}</p>`
       : ""
   }${corpo}${leiaTambemHtml}</body></html>`;
 }
@@ -339,6 +352,7 @@ export default function ArticleStudioApp() {
   const abortRef = useRef<AbortController | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
+  const normalizedCloudIdsRef = useRef<Set<string>>(new Set());
   const notifiedEmailIdsRef = useRef<Set<string>>(new Set());
   const artigoAtualIdRef = useRef<string | null>(null);
   const activeSessionKeyRef = useRef<string | null>(null);
@@ -532,7 +546,26 @@ export default function ArticleStudioApp() {
         try {
           const rawArtigos = localStorage.getItem(STORAGE_ARTICLES);
           if (rawArtigos) {
-            setArtigosSalvos(JSON.parse(rawArtigos));
+            const parsedArtigos = JSON.parse(rawArtigos) as ArtigoSalvo[];
+            if (Array.isArray(parsedArtigos)) {
+              let anyNormalized = false;
+              const normalizedArtigos = parsedArtigos.map((item) => {
+                const res = normalizeArticleAsterisksToHtmlBold(item);
+                if (res.changed) anyNormalized = true;
+                return res.artigo;
+              });
+              setArtigosSalvos(normalizedArtigos);
+              if (anyNormalized) {
+                try {
+                  localStorage.setItem(
+                    STORAGE_ARTICLES,
+                    JSON.stringify(normalizedArtigos)
+                  );
+                } catch {
+                  // Ignora quota cheia
+                }
+              }
+            }
           }
           const rawConfig = localStorage.getItem(STORAGE_CONFIG);
           if (rawConfig) {
@@ -608,7 +641,7 @@ export default function ArticleStudioApp() {
     const unsubArticles = subscribeUserArticles(uid, (remoteArticles) => {
       if (!mounted) return;
 
-      // Migrate local guest articles into user's Firestore collection once after sign-in
+      // Migrate local guest articles into user's cloud collection once after sign-in
       if (!migratedUidsRef.current.has(uid)) {
         migratedUidsRef.current.add(uid);
         try {
@@ -623,7 +656,9 @@ export default function ArticleStudioApp() {
                 (item) => !existingIds.has(sanitizeDocumentId(item.id))
               );
               for (const item of toUpload) {
-                void saveArticleCloud(uid, item);
+                const { artigo: cleanedItem } =
+                  normalizeArticleAsterisksToHtmlBold(item);
+                void saveArticleCloud(uid, cleanedItem);
               }
             }
           }
@@ -632,9 +667,31 @@ export default function ArticleStudioApp() {
         }
       }
 
-      setArtigosSalvos(remoteArticles);
+      const normalizedRemote = remoteArticles.map((remoteItem) => {
+        const res = normalizeArticleAsterisksToHtmlBold(remoteItem);
+        if (
+          res.changed &&
+          !normalizedCloudIdsRef.current.has(res.artigo.id)
+        ) {
+          normalizedCloudIdsRef.current.add(res.artigo.id);
+          void updateArticleContentCloud(
+            uid,
+            res.artigo.id,
+            res.artigo.titulo,
+            res.artigo.descricao,
+            res.artigo.secoes,
+            res.artigo.totalPalavras
+          );
+        }
+        return res.artigo;
+      });
+
+      setArtigosSalvos(normalizedRemote);
       try {
-        localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(remoteArticles));
+        localStorage.setItem(
+          STORAGE_ARTICLES,
+          JSON.stringify(normalizedRemote)
+        );
       } catch {
         // Ignora quota cheia
       }
@@ -1317,8 +1374,12 @@ export default function ArticleStudioApp() {
         syncQuotaFromApi(esb.quota);
       }
 
-      let lista: Secao[] = esb.secoes;
-      setTitulo(esb.titulo);
+      const tituloLimpo = cleanHeadingAsterisks(esb.titulo);
+      let lista: Secao[] = esb.secoes.map((s) => ({
+        ...s,
+        titulo: cleanHeadingAsterisks(s.titulo),
+      }));
+      setTitulo(tituloLimpo);
       setSecoes(lista);
 
       const alvoPorSecao = Math.ceil(faixaEfetiva.alvoPalavras / lista.length);
@@ -1340,7 +1401,7 @@ export default function ArticleStudioApp() {
         const { texto, prompt, quota: secQuota } = await postJson<SectionApiResponse>(
           "/api/section",
           {
-            titulo: esb.titulo,
+            titulo: tituloLimpo,
             indice: lista.map((s) => s.titulo),
             secao: lista[i],
             resumo,
@@ -1365,15 +1426,19 @@ export default function ArticleStudioApp() {
           syncQuotaFromApi(secQuota);
         }
 
-        for (const newUrl of extractInlineLinkUrls(texto)) {
+        const textoLimpo = convertAsterisksToHtmlBold(texto ?? "");
+
+        for (const newUrl of extractInlineLinkUrls(textoLimpo)) {
           if (!usedContextualUrls.includes(newUrl)) {
             usedContextualUrls.push(newUrl);
           }
         }
 
-        lista = lista.map((s, j) => (j === i ? { ...s, texto, prompt } : s));
-        atualizarSecao(i, { texto, prompt });
-        resumo += `- ${lista[i].titulo}: ${stripMarkdownLinks(texto).slice(0, 200)}…\n`;
+        lista = lista.map((s, j) =>
+          j === i ? { ...s, texto: textoLimpo, prompt } : s
+        );
+        atualizarSecao(i, { texto: textoLimpo, prompt });
+        resumo += `- ${lista[i].titulo}: ${stripInlineFormatting(textoLimpo).slice(0, 200)}…\n`;
 
         if (incluirImagensEfetivo && !controller.signal.aborted) {
           setEstado(`A gerar a imagem da secção ${i + 1} de ${lista.length}…`);
@@ -1407,8 +1472,8 @@ export default function ArticleStudioApp() {
         const novoArtigo: ArtigoSalvo = {
           id: novoId,
           tema: temaEfetivo,
-          titulo: esb.titulo,
-          descricao: descEfetiva,
+          titulo: tituloLimpo,
+          descricao: convertAsterisksToHtmlBold(descEfetiva),
           palavrasChave: tagsEfetivas,
           tom: tomEfetivo,
           idioma: idiomaEfetivo,
@@ -1549,7 +1614,9 @@ export default function ArticleStudioApp() {
     }
   }
 
-  function abrirArtigoSalvo(artigo: ArtigoSalvo) {
+  function abrirArtigoSalvo(rawArtigo: ArtigoSalvo) {
+    const { artigo, changed } = normalizeArticleAsterisksToHtmlBold(rawArtigo);
+
     setTema(artigo.tema);
     setTitulo(artigo.titulo);
     setDescricao(artigo.descricao);
@@ -1580,7 +1647,35 @@ export default function ArticleStudioApp() {
     setSecoes(artigo.secoes);
     setArtigoAtualId(artigo.id);
     artigoAtualIdRef.current = artigo.id;
-    setEstado("Artigo carregado do histórico.");
+
+    if (changed) {
+      setArtigosSalvos((prev) => {
+        const atualizada = prev.map((a) => (a.id === artigo.id ? artigo : a));
+        try {
+          localStorage.setItem(STORAGE_ARTICLES, JSON.stringify(atualizada));
+        } catch {
+          // Ignora quota cheia
+        }
+        return atualizada;
+      });
+      if (user && profileReady) {
+        normalizedCloudIdsRef.current.add(artigo.id);
+        void updateArticleContentCloud(
+          user.uid,
+          artigo.id,
+          artigo.titulo,
+          artigo.descricao,
+          artigo.secoes,
+          artigo.totalPalavras
+        );
+      }
+      setEstado(
+        "Artigo carregado e marcações (*) substituídas automaticamente por negrito HTML (<strong>)."
+      );
+    } else {
+      setEstado("Artigo carregado do histórico.");
+    }
+
     setErroGeral("");
     setErroSugestao("");
     setNarracaoContexto("");

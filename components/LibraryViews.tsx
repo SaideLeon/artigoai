@@ -31,6 +31,10 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import {
+  cleanHeadingAsterisks,
+  stripInlineFormatting,
+} from "@/lib/sitemap-links";
+import {
   DEFAULT_ESTILO_IMAGEM,
   ESTILOS_IMAGEM,
   FAIXAS_PALAVRAS,
@@ -150,7 +154,7 @@ export function ArticlesListView({
               >
                 <div className="min-w-0">
                   <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {artigo.titulo}
+                    {cleanHeadingAsterisks(artigo.titulo)}
                   </h3>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-slate-400">
                     <span className="tabular-nums">
@@ -237,7 +241,12 @@ function getArticleWordCount(a: ArtigoSalvo): number {
     return a.totalPalavras;
   }
   return a.secoes.reduce(
-    (sum, s) => sum + (s.texto?.trim().split(/\s+/).filter(Boolean).length ?? 0),
+    (sum, s) =>
+      sum +
+      stripInlineFormatting(s.texto ?? "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length,
     0
   );
 }

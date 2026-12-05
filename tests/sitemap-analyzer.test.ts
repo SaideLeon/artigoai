@@ -15,11 +15,17 @@ import {
 } from "@/lib/sitemap-analyzer";
 import {
   buildContextualLinkCandidates,
+  cleanHeadingAsterisks,
+  convertAsterisksToHtmlBold,
   extractInlineLinkUrls,
   filterOwnBlogLinks,
   isUrlFromBlogOrigin,
+  normalizeArticleAsterisksToHtmlBold,
   parseInlineMarkdownLinks,
+  parseInlineRichSegments,
+  renderParagraphRichToHtml,
   renderParagraphWithLinksToHtml,
+  stripInlineFormatting,
   stripMarkdownLinks,
 } from "@/lib/sitemap-links";
 
@@ -377,3 +383,133 @@ describe("Sitemap Topic History SQL & API Security", () => {
     assert.ok(supaService.includes('"leia_tambem"'));
   });
 });
+
+describe("HTML Bold Conversion & Legacy Post Auto-Migration", () => {
+  test("converts **bold**, *bold*, ***bold***, and bullet asterisks to HTML <strong> without adding <br> while preserving native <br> untouched", () => {
+    const raw =
+      "Eu buscava **integrar IA em sistemas** e uma *API de IA gratuita* com ***APIs para programadores***.\n" +
+      "* Item com [link **importante**](https://www.maeemflor.site/apis?v=1*2) e asterisco * solto.";
+
+    const converted = convertAsterisksToHtmlBold(raw);
+    assert.ok(converted.includes("<strong>integrar IA em sistemas</strong>"));
+    assert.ok(converted.includes("<strong>API de IA gratuita</strong>"));
+    assert.ok(converted.includes("<strong>APIs para programadores</strong>"));
+    assert.equal(/<br\b/i.test(converted), false);
+    assert.ok(
+      converted.includes(
+        "• Item com [link <strong>importante</strong>](https://www.maeemflor.site/apis?v=1*2)"
+      )
+    );
+    // No stray '*' outside protected URL query strings
+    const withoutUrls = converted.replace(/https?:\/\/[^\s)]+/g, "");
+    assert.equal(withoutUrls.includes("*"), false);
+
+    // Native <br> present in content must NOT be replaced or removed
+    const withNativeBr = "Linha 1<br>Linha 2 com **destaque**";
+    const convertedWithBr = convertAsterisksToHtmlBold(withNativeBr);
+    assert.equal(convertedWithBr, "Linha 1<br>Linha 2 com <strong>destaque</strong>");
+
+    // Strictly idempotent
+    assert.equal(convertAsterisksToHtmlBold(converted), converted);
+    assert.equal(convertAsterisksToHtmlBold(convertedWithBr), convertedWithBr);
+  });
+
+  test("parses rich inline bold + links safely and escapes XSS vectors in HTML export", () => {
+    const escape = (s: string) =>
+      s
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+
+    const input =
+      "Explore **[APIs para programadores](https://www.maeemflor.site/apis)**, <strong>desenvolvimento de software</strong> e <script>alert(1)</script> com [link ruim](javascript:alert(1)).";
+
+    const segments = parseInlineRichSegments(convertAsterisksToHtmlBold(input));
+    assert.ok(
+      segments.some(
+        (s) =>
+          s.type === "link" &&
+          s.url === "https://www.maeemflor.site/apis" &&
+          s.bold === true &&
+          s.label === "APIs para programadores"
+      )
+    );
+    assert.ok(
+      segments.some(
+        (s) => s.type === "bold" && s.value === "desenvolvimento de software"
+      )
+    );
+
+    const html = renderParagraphRichToHtml(input, escape);
+    assert.ok(
+      html.includes(
+        '<a href="https://www.maeemflor.site/apis" target="_blank" rel="noopener noreferrer"'
+      )
+    );
+    assert.ok(html.includes("<strong>APIs para programadores</strong></a>"));
+    assert.ok(html.includes("<strong>desenvolvimento de software</strong>"));
+    assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert.ok(!html.includes("<script>"));
+    assert.ok(!html.includes("javascript:alert"));
+
+    assert.equal(
+      stripInlineFormatting("<strong>API</strong> de [IA **gratuita**](https://x.com)."),
+      "API de IA gratuita."
+    );
+    assert.equal(cleanHeadingAsterisks("**Guia *completo***"), "Guia completo");
+  });
+
+  test("normalizes legacy saved articles automatically and wires migration on reopen, load, and section API", () => {
+    const legacy = {
+      titulo: "**APIs de IA Gratuitas**",
+      descricao: "Resumo sobre **API de IA gratuita**.",
+      totalPalavras: 0,
+      secoes: [
+        {
+          titulo: "*Introdução*",
+          texto: "Para **integrar IA em sistemas**, comece aqui.",
+        },
+      ],
+    };
+
+    const first = normalizeArticleAsterisksToHtmlBold(legacy);
+    assert.equal(first.changed, true);
+    assert.equal(first.artigo.titulo, "APIs de IA Gratuitas");
+    assert.equal(
+      first.artigo.descricao,
+      "Resumo sobre <strong>API de IA gratuita</strong>."
+    );
+    assert.equal(first.artigo.secoes[0].titulo, "Introdução");
+    assert.equal(
+      first.artigo.secoes[0].texto,
+      "Para <strong>integrar IA em sistemas</strong>, comece aqui."
+    );
+    assert.ok((first.artigo.totalPalavras ?? 0) > 0);
+
+    const second = normalizeArticleAsterisksToHtmlBold(first.artigo);
+    assert.equal(second.changed, false);
+
+    const studioSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
+      "utf8"
+    );
+    const workspaceSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleWorkspace.tsx"),
+      "utf8"
+    );
+    const sectionRouteSource = fs.readFileSync(
+      path.join(process.cwd(), "app", "api", "section", "route.ts"),
+      "utf8"
+    );
+
+    assert.ok(studioSource.includes("normalizeArticleAsterisksToHtmlBold"));
+    assert.ok(studioSource.includes("renderParagraphRichToHtml"));
+    assert.ok(workspaceSource.includes("parseInlineRichSegments"));
+    assert.ok(!workspaceSource.includes("dangerouslySetInnerHTML"));
+    assert.ok(sectionRouteSource.includes("convertAsterisksToHtmlBold"));
+    assert.equal(/<br/i.test(sectionRouteSource), false);
+    assert.equal(/asteriscos/i.test(sectionRouteSource), false);
+  });
+});
+

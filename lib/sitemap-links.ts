@@ -8,6 +8,23 @@ export type InlineTextSegment =
   | { type: "text"; value: string }
   | { type: "link"; label: string; url: string };
 
+export type InlineRichPart = {
+  type: "text" | "bold";
+  value: string;
+};
+
+export type InlineRichSegment =
+  | { type: "text"; value: string }
+  | { type: "bold"; value: string }
+  | { type: "lineBreak"; raw: "<br>" | "<br/>" | "<br />" }
+  | {
+      type: "link";
+      label: string;
+      url: string;
+      bold?: boolean;
+      parts?: InlineRichPart[];
+    };
+
 export type ContextualLinkCandidate = {
   titulo: string;
   url: string;
@@ -192,12 +209,266 @@ export function parseInlineMarkdownLinks(text: string): InlineTextSegment[] {
   return segments;
 }
 
+export function cleanHeadingAsterisks(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/<\/?(?:strong|b)>/gi, "")
+    .replace(/\*+/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+export function convertAsterisksToHtmlBold(text: string): string {
+  if (!text || !text.includes("*")) return text ?? "";
+
+  const maskedUrls: string[] = [];
+  const maskToken = (idx: number) => `\uE000URL_${idx}\uE001`;
+
+  // Protect URLs inside [label](url) and standalone http(s) URLs so query/path characters are never altered
+  const masked = text.replace(
+    /(!?\[[^\]\n]+\]\()((?:[^()\s]+|\([^()\s]*\))+)(\))|(https?:\/\/[^\s<>"')]+)/g,
+    (full, prefix, linkUrl, suffix, bareUrl) => {
+      if (typeof linkUrl === "string" && prefix && suffix) {
+        const idx = maskedUrls.length;
+        maskedUrls.push(linkUrl);
+        return `${prefix}${maskToken(idx)}${suffix}`;
+      }
+      if (typeof bareUrl === "string") {
+        const idx = maskedUrls.length;
+        maskedUrls.push(bareUrl);
+        return maskToken(idx);
+      }
+      return full;
+    }
+  );
+
+  let converted = masked
+    // Markdown bullet lines "* item" -> "• item"
+    .replace(/^([ \t]*)\*([ \t]+)/gm, "$1• ")
+    // ***bold*** -> <strong>bold</strong>
+    .replace(/\*{3}([^*\n]+?)\*{3}/g, "<strong>$1</strong>")
+    // **bold** -> <strong>bold</strong>
+    .replace(/\*\*((?:[^*\n]|\*(?!\*))+?)\*\*/g, "<strong>$1</strong>")
+    // *bold* -> <strong>bold</strong> (never matching stray "* space" tokens)
+    .replace(/\*([^*\s\n](?:[^*\n]*?[^*\s\n])?)\*/g, "<strong>$1</strong>")
+    // Strip any leftover orphan asterisks so no literal '*' leaks into the article
+    .replace(/\*/g, "")
+    // Remove accidental empty <strong></strong> tags or collapse duplicate spaces caused by orphan '*'
+    .replace(/<strong>\s*<\/strong>/gi, "")
+    .replace(/(\S)[ \t]{2,}/g, "$1 ");
+
+  // Flatten redundant nested <strong><strong>...</strong></strong> if any existed
+  converted = converted.replace(
+    /<strong>((?:(?!<\/?strong>).)*?)<strong>((?:(?!<\/?strong>).)*?)<\/strong>((?:(?!<\/?strong>).)*?)<\/strong>/gi,
+    "<strong>$1$2$3</strong>"
+  );
+
+  return converted.replace(/\uE000URL_(\d+)\uE001/g, (_, idxStr) => {
+    const idx = Number(idxStr);
+    return maskedUrls[idx] ?? "";
+  });
+}
+
+export function normalizeArticleAsterisksToHtmlBold<
+  T extends {
+    titulo: string;
+    descricao: string;
+    secoes: Array<{ titulo: string; texto?: string }>;
+    totalPalavras?: number;
+  }
+>(artigo: T): { artigo: T; changed: boolean } {
+  const nextTitulo = cleanHeadingAsterisks(artigo.titulo);
+  const nextDescricao = convertAsterisksToHtmlBold(artigo.descricao ?? "");
+  let changed =
+    nextTitulo !== artigo.titulo || nextDescricao !== (artigo.descricao ?? "");
+
+  const nextSecoes = artigo.secoes.map((sec) => {
+    const nextSecTitulo = cleanHeadingAsterisks(sec.titulo);
+    const rawTexto = sec.texto;
+    const nextTexto =
+      typeof rawTexto === "string"
+        ? convertAsterisksToHtmlBold(rawTexto)
+        : rawTexto;
+    if (nextSecTitulo !== sec.titulo || nextTexto !== rawTexto) {
+      changed = true;
+    }
+    if (nextSecTitulo === sec.titulo && nextTexto === rawTexto) {
+      return sec;
+    }
+    return {
+      ...sec,
+      titulo: nextSecTitulo,
+      texto: nextTexto,
+    };
+  });
+
+  if (!changed) {
+    return { artigo, changed: false };
+  }
+
+  const nextTotalPalavras = nextSecoes.reduce(
+    (sum, s) =>
+      sum +
+      stripInlineFormatting(s.texto ?? "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length,
+    0
+  );
+
+  return {
+    artigo: {
+      ...artigo,
+      titulo: nextTitulo,
+      descricao: nextDescricao,
+      secoes: nextSecoes,
+      ...(typeof artigo.totalPalavras === "number"
+        ? { totalPalavras: nextTotalPalavras }
+        : {}),
+    },
+    changed: true,
+  };
+}
+
+function splitTextWithInlineAsteriskBold(
+  text: string,
+  baseBold: boolean
+): InlineRichPart[] {
+  if (!text) return [];
+  const out: InlineRichPart[] = [];
+  if (baseBold) {
+    const cleaned = text.replace(/\*+/g, "");
+    if (cleaned) out.push({ type: "bold", value: cleaned });
+    return out;
+  }
+
+  const mdBoldRegex =
+    /\*{3}([^*\n]+?)\*{3}|\*\*((?:[^*\n]|\*(?!\*))+?)\*\*|\*([^*\s\n](?:[^*\n]*?[^*\s\n])?)\*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = mdBoldRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      const plain = text.slice(lastIndex, match.index).replace(/\*/g, "");
+      if (plain) out.push({ type: "text", value: plain });
+    }
+    const inner = (match[1] ?? match[2] ?? match[3] ?? "").replace(/\*/g, "");
+    if (inner) {
+      out.push({ type: "bold", value: inner });
+    }
+    lastIndex = mdBoldRegex.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    const tail = text.slice(lastIndex).replace(/\*/g, "");
+    if (tail) out.push({ type: "text", value: tail });
+  }
+  return out;
+}
+
+function splitHtmlTagsAndAsterisks(
+  text: string,
+  initialBold: boolean
+): {
+  segments: Array<InlineRichPart | { type: "lineBreak"; raw: "<br>" | "<br/>" | "<br />" }>;
+  endingBold: boolean;
+} {
+  if (!text) return { segments: [], endingBold: initialBold };
+  const segments: Array<
+    InlineRichPart | { type: "lineBreak"; raw: "<br>" | "<br/>" | "<br />" }
+  > = [];
+  const tagRegex = /<(\/?)(?:strong|b)>|(<br\s*\/?>)/gi;
+  let inBold = initialBold;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push(
+        ...splitTextWithInlineAsteriskBold(
+          text.slice(lastIndex, match.index),
+          inBold
+        )
+      );
+    }
+    if (match[2]) {
+      const lower = match[2].toLowerCase();
+      const raw: "<br>" | "<br/>" | "<br />" =
+        lower === "<br/>" ? "<br/>" : lower.includes("/") ? "<br />" : "<br>";
+      segments.push({ type: "lineBreak", raw });
+    } else {
+      inBold = match[1] !== "/";
+    }
+    lastIndex = tagRegex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push(
+      ...splitTextWithInlineAsteriskBold(text.slice(lastIndex), inBold)
+    );
+  }
+
+  return { segments, endingBold: inBold };
+}
+
+export function parseInlineRichSegments(text: string): InlineRichSegment[] {
+  if (!text) return [];
+  const linkSegments = parseInlineMarkdownLinks(text);
+  const out: InlineRichSegment[] = [];
+  let inHtmlBold = false;
+
+  for (const seg of linkSegments) {
+    if (seg.type === "text") {
+      const { segments, endingBold } = splitHtmlTagsAndAsterisks(
+        seg.value,
+        inHtmlBold
+      );
+      inHtmlBold = endingBold;
+      for (const item of segments) {
+        out.push(item);
+      }
+      continue;
+    }
+
+    const { segments: rawLabelParts } = splitHtmlTagsAndAsterisks(
+      seg.label,
+      inHtmlBold
+    );
+    const labelParts: InlineRichPart[] = rawLabelParts.filter(
+      (p): p is InlineRichPart => p.type === "text" || p.type === "bold"
+    );
+    const cleanLabel =
+      labelParts.length > 0
+        ? labelParts.map((p) => p.value).join("")
+        : cleanHeadingAsterisks(seg.label);
+    const allBold =
+      inHtmlBold ||
+      (labelParts.length > 0 && labelParts.every((p) => p.type === "bold"));
+
+    out.push({
+      type: "link",
+      label: cleanLabel,
+      url: seg.url,
+      bold: allBold,
+      parts: labelParts,
+    });
+  }
+
+  return out;
+}
+
 export function stripMarkdownLinks(text: string): string {
   if (!text) return "";
   return text.replace(
     /(?<!!)\[([^\]\n]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)/g,
     "$1"
   );
+}
+
+export function stripInlineFormatting(text: string): string {
+  if (!text) return "";
+  return stripMarkdownLinks(text)
+    .replace(/<\/?(?:strong|b)>/gi, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/\*+/g, "");
 }
 
 export function extractInlineLinkUrls(text: string): string[] {
@@ -219,21 +490,46 @@ export function renderParagraphWithLinksToHtml(
   paragraph: string,
   escapeHtmlFn: (value: string) => string
 ): string {
-  const segments = parseInlineMarkdownLinks(paragraph);
+  return renderParagraphRichToHtml(paragraph, escapeHtmlFn);
+}
+
+export function renderParagraphRichToHtml(
+  paragraph: string,
+  escapeHtmlFn: (value: string) => string
+): string {
+  const normalized = convertAsterisksToHtmlBold(paragraph);
+  const segments = parseInlineRichSegments(normalized);
   if (segments.length === 0) return "";
   return segments
     .map((seg) => {
       if (seg.type === "text") {
         return escapeHtmlFn(seg.value);
       }
+      if (seg.type === "bold") {
+        return `<strong>${escapeHtmlFn(seg.value)}</strong>`;
+      }
+      if (seg.type === "lineBreak") {
+        return seg.raw;
+      }
+      const linkInner =
+        seg.parts && seg.parts.length > 0
+          ? seg.parts
+              .map((part) =>
+                part.type === "bold"
+                  ? `<strong>${escapeHtmlFn(part.value)}</strong>`
+                  : escapeHtmlFn(part.value)
+              )
+              .join("")
+          : seg.bold
+          ? `<strong>${escapeHtmlFn(seg.label)}</strong>`
+          : escapeHtmlFn(seg.label);
+
       if (!isSafeHttpUrl(seg.url)) {
-        return escapeHtmlFn(seg.label);
+        return linkInner;
       }
       return `<a href="${escapeHtmlFn(
         seg.url
-      )}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(14,165,233,0.55);text-underline-offset:3px">${escapeHtmlFn(
-        seg.label
-      )}</a>`;
+      )}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(14,165,233,0.55);text-underline-offset:3px">${linkInner}</a>`;
     })
     .join("");
 }
