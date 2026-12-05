@@ -6,9 +6,9 @@ import LegalPageLayout, {
 import { SITE_NAME, SITE_URL } from "@/lib/seo";
 
 const PAGE_PATH = "/sobre";
-const PAGE_TITLE = "Sobre o Artigen e Transparência Editorial";
+const PAGE_TITLE = "Sobre o Mulebi e Transparência Editorial";
 const PAGE_DESCRIPTION =
-  "Conheça a missão do Artigen, nossa abordagem editorial que prioriza voz humana e fontes primárias, e os padrões de transparência da plataforma.";
+  "Conheça a missão do Mulebi, nossa abordagem editorial que prioriza voz humana e fontes primárias, e os padrões de transparência da plataforma.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -52,7 +52,7 @@ export default function SobrePage() {
           1. Nossa missão editorial
         </h2>
         <p>
-          O <strong>Artigen</strong> (<code>criador.artificializar.site</code>)
+          O <strong>Mulebi</strong> (<code>criador.artificializar.site</code>)
           nasceu para resolver um desafio comum de autores, blogueiros e equipes
           de conteúdo: transformar ideias vividas, experiências reais e fontes
           confiáveis em artigos completos, bem estruturados e prontos para a
@@ -66,7 +66,7 @@ export default function SobrePage() {
         </h2>
         <p>
           Diferentemente de geradores genéricos que produzem textos rasos a
-          partir de uma única palavra-chave, o fluxo editorial do Artigen foi
+          partir de uma única palavra-chave, o fluxo editorial do Mulebi foi
           projetado para valorizar a contribuição humana:
         </p>
         <ul className="list-disc space-y-2 pl-5">
@@ -95,7 +95,7 @@ export default function SobrePage() {
           3. Transparência sobre Inteligência Artificial
         </h2>
         <p>
-          Todo artigo produzido no Artigen pode ser editado seção por seção em
+          Todo artigo produzido no Mulebi pode ser editado seção por seção em
           tempo real antes da exportação em HTML limpo. Os modelos de IA atuam
           como assistentes de estruturação, pesquisa web e ilustração editorial,
           mantendo o usuário como responsável e titular final da publicação.

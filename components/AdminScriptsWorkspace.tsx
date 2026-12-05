@@ -43,7 +43,7 @@ import {
 } from "@/lib/admin-scripts-shared";
 import { IDIOMAS } from "@/lib/types";
 
-const LOCAL_STORAGE_KEY = "artigen_admin_youtube_scripts_v1";
+const LOCAL_STORAGE_KEY = "mulebi_admin_youtube_scripts_v1";
 
 type WorkspaceSubTab = "tts" | "cenas" | "youtube";
 
@@ -74,7 +74,7 @@ function slugifyFilename(value: string): string {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "roteiro-artigen"
+      .slice(0, 60) || "roteiro-mulebi"
   );
 }
 
@@ -659,7 +659,7 @@ export default function AdminScriptsWorkspace() {
             </h1>
             <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-300">
               Gere roteiros sincronizados com gravações de tela e módulos
-              didáticos completos baseados na arquitetura real do Artigen, com
+              didáticos completos baseados na arquitetura real do Mulebi, com
               texto limpo pronto para copiar/colar em qualquer IA de voz ou
               sintetizar áudio diretamente pelo sistema Google TTS.
             </p>

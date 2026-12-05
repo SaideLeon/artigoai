@@ -9,7 +9,7 @@ import {
   stripHtmlToText,
 } from "@/lib/admin-inbox";
 
-describe("Caixa de E-mail Administrativa Artigen (lib/admin-inbox)", () => {
+describe("Caixa de E-mail Administrativa Mulebi (lib/admin-inbox)", () => {
   test("extrai nome e e-mail corretamente em parseSenderIdentity", () => {
     assert.deepEqual(parseSenderIdentity("Maria Silva <Maria@Gmail.com>"), {
       name: "Maria Silva",
@@ -40,11 +40,11 @@ describe("Caixa de E-mail Administrativa Artigen (lib/admin-inbox)", () => {
 
   test("converte HTML para texto legível e gera snippet truncado", () => {
     const text = stripHtmlToText(
-      "<style>.x{color:red}</style><script>alert(1)</script><p>Olá <strong>Artigen</strong>!</p><p>Preciso de ajuda.</p>"
+      "<style>.x{color:red}</style><script>alert(1)</script><p>Olá <strong>Mulebi</strong>!</p><p>Preciso de ajuda.</p>"
     );
     assert.equal(text.includes("alert(1)"), false);
     assert.equal(text.includes("color:red"), false);
-    assert.equal(text, "Olá Artigen!\nPreciso de ajuda.");
+    assert.equal(text, "Olá Mulebi!\nPreciso de ajuda.");
 
     const longBody = "A".repeat(180);
     const snippet = buildSnippet(longBody);

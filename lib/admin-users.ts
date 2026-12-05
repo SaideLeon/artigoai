@@ -168,7 +168,7 @@ export async function listAdminManagedUsers(
         ? authUser.user_metadata.name
         : "";
     const fullName = String(
-      profile?.full_name || metaName || (email ? email.split("@")[0] : "Usuário Artigen")
+      profile?.full_name || metaName || (email ? email.split("@")[0] : "Usuário Mulebi")
     ).trim();
     const avatarUrl = String(
       profile?.avatar_url || authUser?.user_metadata?.avatar_url || ""
@@ -322,7 +322,7 @@ export async function updateUserUnlimitedAccess(params: {
       return {
         ok: false,
         status: 404,
-        error: `Nenhum utilizador registado encontrado com o e-mail ${rawEmail}. Peça para entrar no Artigen ao menos uma vez primeiro.`,
+        error: `Nenhum utilizador registado encontrado com o e-mail ${rawEmail}. Peça para entrar no Mulebi ao menos uma vez primeiro.`,
       };
     }
   }
@@ -373,7 +373,7 @@ export async function updateUserUnlimitedAccess(params: {
     const fallbackName =
       typeof authUser.user_metadata?.full_name === "string"
         ? authUser.user_metadata.full_name
-        : targetEmail.split("@")[0] || "Usuário Artigen";
+        : targetEmail.split("@")[0] || "Usuário Mulebi";
     await admin.from("profiles").upsert(
       {
         id: targetUserId,

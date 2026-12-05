@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Artigen — Gerador de Artigos para Blogs com IA";
+export const alt = "Mulebi — Gerador de Artigos para Blogs com IA";
 export const size = {
   width: 1200,
   height: 630,
@@ -46,7 +46,7 @@ export default function OpenGraphImage() {
               boxShadow: "0 12px 30px rgba(37, 99, 235, 0.35)",
             }}
           >
-            A
+            M
           </div>
           <div
             style={{
@@ -62,7 +62,7 @@ export default function OpenGraphImage() {
                 color: "#FFFFFF",
               }}
             >
-              Artigen
+              Mulebi
             </span>
             <span
               style={{

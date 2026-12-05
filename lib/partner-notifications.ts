@@ -3,7 +3,7 @@ import {
   isEmailServiceConfigured as isResendConfigured,
   resolveAdminAndSupportRecipients,
   sendTransactionalEmail,
-  wrapArtigenEmailLayout,
+  wrapMulebiEmailLayout,
   type EmailSendResult,
 } from "@/lib/email";
 import { formatCentsBrl } from "@/lib/partners";
@@ -26,7 +26,7 @@ export async function notifyPartnerNewCommission(params: {
   const valor = formatCentsBrl(params.valorComissaoCentavos);
   const tipoLabel =
     params.tipo === "renovacao" ? "Renovação de assinatura" : "Nova assinatura";
-  const subject = `[Artigen] Nova comissão de ${valor} gerada`;
+  const subject = `[Mulebi] Nova comissão de ${valor} gerada`;
   const greeting = params.partnerName
     ? `Olá, ${escapeHtml(params.partnerName)},`
     : "Olá,";
@@ -44,7 +44,7 @@ export async function notifyPartnerNewCommission(params: {
   return sendTransactionalEmail({
     to: [params.partnerEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Programa de Parceiros",
       title: "Nova comissão registrada!",
       bodyHtml,
@@ -61,7 +61,7 @@ export async function notifyPartnerWithdrawalRequested(params: {
   metodo: string;
 }): Promise<NotificationResult> {
   const valor = formatCentsBrl(params.valorCentavos);
-  const subject = `[Artigen] Pedido de saque de ${valor} recebido`;
+  const subject = `[Mulebi] Pedido de saque de ${valor} recebido`;
   const bodyHtml = `
     <p>Recebemos sua solicitação de saque no valor de <strong>${escapeHtml(valor)}</strong> via <strong>${escapeHtml(params.metodo.toUpperCase())}</strong>.</p>
     <p>Seu pedido está com status <strong>Solicitado</strong> e passará pela conferência administrativa.</p>
@@ -71,7 +71,7 @@ export async function notifyPartnerWithdrawalRequested(params: {
   return sendTransactionalEmail({
     to: [params.partnerEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Programa de Parceiros",
       title: "Pedido de saque solicitado",
       bodyHtml,
@@ -100,7 +100,7 @@ export async function notifyAdminWithdrawalRequested(params: {
   }
 
   const valor = formatCentsBrl(params.valorCentavos);
-  const subject = `[Artigen Admin] Novo pedido de saque: ${valor} (${params.partnerCode})`;
+  const subject = `[Mulebi Admin] Novo pedido de saque: ${valor} (${params.partnerCode})`;
   const bodyHtml = `
     <p>Um parceiro solicitou um novo saque:</p>
     <ul>
@@ -115,7 +115,7 @@ export async function notifyAdminWithdrawalRequested(params: {
   return sendTransactionalEmail({
     to: recipientList,
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Administração de Parceiros",
       title: "Novo pedido de saque para análise",
       bodyHtml,
@@ -133,7 +133,7 @@ export async function notifyPartnerWithdrawalPaid(params: {
   pagoEmIso: string;
 }): Promise<NotificationResult> {
   const valor = formatCentsBrl(params.valorCentavos);
-  const subject = `[Artigen] Saque de ${valor} pago!`;
+  const subject = `[Mulebi] Saque de ${valor} pago!`;
   const refLine = params.comprovativoRef
     ? `<li><strong>Referência / Comprovativo:</strong> ${escapeHtml(params.comprovativoRef)}</li>`
     : "";
@@ -150,7 +150,7 @@ export async function notifyPartnerWithdrawalPaid(params: {
   return sendTransactionalEmail({
     to: [params.partnerEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Programa de Parceiros",
       title: "Saque pago com sucesso!",
       bodyHtml,
@@ -167,7 +167,7 @@ export async function notifyPartnerWithdrawalRefused(params: {
   motivo: string;
 }): Promise<NotificationResult> {
   const valor = formatCentsBrl(params.valorCentavos);
-  const subject = `[Artigen] Pedido de saque de ${valor} recusado`;
+  const subject = `[Mulebi] Pedido de saque de ${valor} recusado`;
   const bodyHtml = `
     <p>Seu pedido de saque no valor de <strong>${escapeHtml(params.valorCentavos ? valor : "")}</strong> foi recusado pela administração.</p>
     <p><strong>Motivo informado:</strong> ${escapeHtml(params.motivo)}</p>
@@ -178,7 +178,7 @@ export async function notifyPartnerWithdrawalRefused(params: {
   return sendTransactionalEmail({
     to: [params.partnerEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Programa de Parceiros",
       title: "Pedido de saque recusado",
       bodyHtml,

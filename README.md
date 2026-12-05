@@ -1,4 +1,4 @@
-# Artigen — Gerador de Artigos com Inteligência Artificial
+# Mulebi — Gerador de Artigos com Inteligência Artificial
 
 Plataforma SaaS construída em **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Three.js** e **Supabase** para criar artigos completos (~800 a 3.200 palavras), otimizados para SEO, com pesquisa na web e ilustrações geradas secção a secção.
 

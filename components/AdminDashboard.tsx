@@ -138,7 +138,7 @@ export default function AdminDashboard({
         setActiveSection(tabFromQuery);
       }
       try {
-        const raw = localStorage.getItem("artigen_admin_youtube_scripts_v1");
+        const raw = localStorage.getItem("mulebi_admin_youtube_scripts_v1");
         if (raw) {
           const parsed = JSON.parse(raw) as unknown[];
           if (Array.isArray(parsed)) {
@@ -284,7 +284,7 @@ export default function AdminDashboard({
               </span>
               <div className="min-w-0">
                 <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-white sm:text-base">
-                  Artigen · Painel Administrativo
+                  Mulebi · Painel Administrativo
                 </span>
                 <span className="hidden text-[11px] font-medium text-slate-500 dark:text-slate-400 sm:block">
                   Gestão unificada · {currentMeta.label}
@@ -365,7 +365,7 @@ export default function AdminDashboard({
             <ShieldCheck className="mx-auto h-10 w-10 text-indigo-600 dark:text-indigo-400" />
             <div className="space-y-1.5">
               <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-                Central Administrativa do Artigen
+                Central Administrativa do Mulebi
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300">
                 Entre com sua conta de administrador supremo para gerenciar

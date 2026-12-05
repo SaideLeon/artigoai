@@ -106,7 +106,7 @@ export async function loadPlatformLlmsContext(): Promise<string> {
     return content.slice(0, 26000);
   } catch {
     return [
-      "Artigen (https://criador.artificializar.site): gerador de artigos para blogs com IA.",
+      "Mulebi (https://criador.artificializar.site): gerador de artigos para blogs com IA.",
       "Rotas: / (landing), /studio (estúdio principal), /mascote (Mulébi 3D), /parceiro.",
       "Funcionalidades: Sugestão com IA, até 5 links primários, Narração por Voz (Groq Whisper + Gemini), 6 estilos de imagem (NVIDIA FLUX.3 Klein 1024x1024), Editor com pré-visualização de imagem e regeneração, Auditoria SEO, Baixar HTML limpo.",
       "Planos Cakto BRL: Grátis (2 artigos/mês, 14 imagens), Starter (R$ 34,90/mês, 14 artigos, 98 imagens), Pro (R$ 94,90/mês, 33 artigos, 231 imagens), Agência (R$ 149,90/mês, 48 artigos, 336 imagens).",
@@ -159,7 +159,7 @@ function describeConversionGoal(goal: LeadGoalPreset, linkDestino: string): stri
     case "assinatura_planos":
       return `Converter espectadores interessados em escala editorial para conhecer os planos Starter (R$ 34,90/mês), Pro (R$ 94,90/mês) ou Agência (R$ 149,90/mês) no site ${linkDestino}.`;
     case "programa_parceiros":
-      return `Apresentar o sistema e convidar criadores/afiliados a conhecer o Artigen e o Programa de Parceiros (comissões recorrentes de 20% a 35% sobre planos pagos) através de ${linkDestino}.`;
+      return `Apresentar o sistema e convidar criadores/afiliados a conhecer o Mulebi e o Programa de Parceiros (comissões recorrentes de 20% a 35% sobre planos pagos) através de ${linkDestino}.`;
     case "teste_gratis_studio":
     default:
       return `Captar leads levando o espectador a acessar ${linkDestino} e testar o estúdio gratuitamente sem precisar de cartão de crédito (2 artigos grátis por mês).`;
@@ -262,7 +262,7 @@ function parseStructuredScriptResponse(
       ? parsed.tagsYoutube
           .filter((t): t is string => typeof t === "string" && Boolean(t.trim()))
           .slice(0, 15)
-      : ["artigen", "gerador de artigos", "blog com ia"],
+      : ["mulebi", "gerador de artigos", "blog com ia"],
     idioma: fallbackMeta.idioma,
     duracao: fallbackMeta.duracao,
     criadoEm: fallbackMeta.criadoEm ?? new Date().toISOString(),
@@ -312,7 +312,7 @@ export async function generateAdminYoutubeScript(
     input.tema?.trim() ||
     (modo === "ditado_livre"
       ? "Roteiro Organizado a partir do Ditado do Administrador"
-      : "Como usar o Artigen para criar artigos completos com IA");
+      : "Como usar o Mulebi para criar artigos completos com IA");
 
   const durSpec = describeDurationTarget(duracao);
   const convSpec = describeConversionGoal(objetivoConversao, linkDestino);
@@ -334,15 +334,15 @@ ${ditadoBruto}
 SUA TAREFA NO MODO DITADO LIVRE:
 - Leia todo o ditado bruto com atenção, preservando as ideias centrais, o ângulo e a intenção original do administrador.
 - REMOVA inconsistências, contradições, frases soltas inacabadas, vícios de fala ("tipo", "né", "então", "aí", "quer dizer") e ideias repetidas.
-- Se o ditado mencionar recursos ou planos do Artigen de forma imprecisa, alinhe com os fatos reais da documentação sem inventar funções.
+- Se o ditado mencionar recursos ou planos do Mulebi de forma imprecisa, alinhe com os fatos reais da documentação sem inventar funções.
 - Reordene os pontos em sequência lógica, clara e envolvente para gravação de áudio e vídeo.`
       : modo === "curso_modulo"
       ? "MODO: MÓDULO DE CURSO BEM ROTEIRIZADO PARA YOUTUBE (explicando exatamente como o sistema funciona na prática, tela por tela)"
       : "MODO: VÍDEO DE CAPTAÇÃO DE LEADS E TRÁFEGO NO YOUTUBE (apresentar dor real -> demonstração em gravação de tela -> convite forte para acessar o site)";
 
-  const prompt = `Você é um roteirista sênior de YouTube, diretor de screencast e designer de locução para áudio criando material oficial para o administrador da plataforma Artigen.
+  const prompt = `Você é um roteirista sênior de YouTube, diretor de screencast e designer de locução para áudio criando material oficial para o administrador da plataforma Mulebi.
 
-DOCUMENTAÇÃO REAL E COMPLETA DO SISTEMA (use exclusivamente estes fatos, rotas, botões, preços e regras quando citar o Artigen — NUNCA invente botões ou recursos que não existam):
+DOCUMENTAÇÃO REAL E COMPLETA DO SISTEMA (use exclusivamente estes fatos, rotas, botões, preços e regras quando citar o Mulebi — NUNCA invente botões ou recursos que não existam):
 """
 ${llmsDoc}
 """
@@ -376,7 +376,7 @@ REGRAS CRÍTICAS DE QUALIDADE DO ROTEIRO PARA CRIAÇÃO DE ÁUDIO:
    - "locucao": texto exato que será falado durante essa cena.
 4. "textoNarracaoPuro" DEVE ser a junção fluida, contínua e limpa de TODA a fala do vídeo ("hookInicial" + todas as locuções das cenas em sequência contínua, sem repetir ideias do hook na cena 1), escrita em parágrafos limpos para ser colada diretamente em um modelo de IA de geração de áudio (TTS):
    - PROIBIDO incluir colchetes [...], parênteses de direção cênica, marcações Markdown (#, **, *), bullet points ou timestamps dentro de "textoNarracaoPuro".
-   - Ao citar o site na fala, diga de forma natural (ex.: "acesse o link na descrição para testar no site do Artigen").
+   - Ao citar o site na fala, diga de forma natural (ex.: "acesse o link na descrição para testar no site do Mulebi").
 5. O vídeo precisa funcionar como canal de aquisição de leads no YouTube:
    - Hook inicial forte prendendo a atenção nos primeiros segundos já deixando claro o que será mostrado neste vídeo.
    - Demonstração visual honesta e precisa.
@@ -429,9 +429,9 @@ export async function enhanceAdminScript(input: {
     )
     .join("\n");
 
-  const prompt = `Você é um editor-chefe de roteiros para criação de áudio e vídeos do administrador do Artigen.
+  const prompt = `Você é um editor-chefe de roteiros para criação de áudio e vídeos do administrador do Mulebi.
 
-DOCUMENTAÇÃO REAL DO SISTEMA (para manter precisão técnica caso o Artigen seja citado):
+DOCUMENTAÇÃO REAL DO SISTEMA (para manter precisão técnica caso o Mulebi seja citado):
 """
 ${llmsDoc}
 """

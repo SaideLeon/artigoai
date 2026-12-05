@@ -394,7 +394,7 @@ export async function fetchWithSafeRedirects(
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (compatible; ArtigenBot/1.0; +https://criador.artificializar.site)",
+          "Mozilla/5.0 (compatible; MulebiBot/1.0; +https://criador.artificializar.site)",
         Accept: acceptHeader,
         "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
       },

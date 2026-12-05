@@ -1,4 +1,4 @@
-const CACHE_NAME = "artigen-pwa-v1";
+const CACHE_NAME = "mulebi-pwa-v1";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/pwa-192x192.png",
@@ -14,7 +14,7 @@ function buildOfflineResponse() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sem conexão — Artigen</title>
+  <title>Sem conexão — Mulebi</title>
   <style>
     :root { color-scheme: light dark; }
     body {
@@ -61,7 +61,7 @@ function buildOfflineResponse() {
   <main class="card">
     <h1>Você está offline</h1>
     <p class="muted">
-      O Artigen precisa de conexão com a internet para gerar artigos e imagens com IA.
+      O Mulebi precisa de conexão com a internet para gerar artigos e imagens com IA.
       Verifique sua rede e tente novamente.
     </p>
     <button type="button" onclick="window.location.reload()">Tentar novamente</button>

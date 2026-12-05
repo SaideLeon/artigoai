@@ -15,7 +15,7 @@ function getEmailAdminSupabase() {
 }
 
 export const VERIFIED_EMAIL_DOMAIN = "artificializar.site";
-export const DEFAULT_EMAIL_FROM = `Artigen <contato@${VERIFIED_EMAIL_DOMAIN}>`;
+export const DEFAULT_EMAIL_FROM = `Mulebi <contato@${VERIFIED_EMAIL_DOMAIN}>`;
 export const DEFAULT_CONTACT_TO_EMAIL = `contato@${VERIFIED_EMAIL_DOMAIN}`;
 
 export type EmailSendResult = {
@@ -145,7 +145,7 @@ export async function sendTransactionalEmail(params: {
   const apiKey = getResendApiKey();
   if (!apiKey) {
     console.info(
-      `[Artigen][Resend não configurado — defina RESEND_API_KEY] Para: ${recipients.join(", ")} | Assunto: ${sanitizeHeaderField(params.subject)}`
+      `[Mulebi][Resend não configurado — defina RESEND_API_KEY] Para: ${recipients.join(", ")} | Assunto: ${sanitizeHeaderField(params.subject)}`
     );
     return { sent: false, provider: "unconfigured" };
   }
@@ -170,7 +170,7 @@ export async function sendTransactionalEmail(params: {
 
     if (error) {
       console.error(
-        `[Artigen] Erro Resend (${error.name ?? "api_error"}): ${error.message}`
+        `[Mulebi] Erro Resend (${error.name ?? "api_error"}): ${error.message}`
       );
       return {
         sent: false,
@@ -186,7 +186,7 @@ export async function sendTransactionalEmail(params: {
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "network_error";
-    console.error("[Artigen] Falha ao enviar e-mail via Resend:", message);
+    console.error("[Mulebi] Falha ao enviar e-mail via Resend:", message);
     return {
       sent: false,
       provider: "resend",
@@ -195,7 +195,7 @@ export async function sendTransactionalEmail(params: {
   }
 }
 
-export function wrapArtigenEmailLayout(params: {
+export function wrapMulebiEmailLayout(params: {
   subtitle: string;
   title: string;
   bodyHtml: string;
@@ -207,7 +207,7 @@ export function wrapArtigenEmailLayout(params: {
   const ctaHref = ctaPath.startsWith("http")
     ? ctaPath
     : `${origin}${ctaPath.startsWith("/") ? "" : "/"}${ctaPath}`;
-  const ctaLabel = params.ctaLabel ?? "Abrir Artigen";
+  const ctaLabel = params.ctaLabel ?? "Abrir Mulebi";
 
   return `
   <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#F4F6FB; color:#0F172A; padding:32px 16px;">
@@ -247,7 +247,7 @@ export async function sendContactInquiryEmail(params: {
   const safeAssunto = sanitizeHeaderField(params.assunto).slice(0, 120);
   const safeMensagem = params.mensagem.trim().slice(0, 3000);
 
-  const subject = `[Artigen Contato] ${safeAssunto} — ${safeNome}`;
+  const subject = `[Mulebi Contato] ${safeAssunto} — ${safeNome}`;
   const bodyHtml = `
     <p>Uma nova mensagem foi enviada pelo formulário de contato do site:</p>
     <table style="width:100%; border-collapse:collapse; margin:14px 0; font-size:13px;">
@@ -272,11 +272,11 @@ export async function sendContactInquiryEmail(params: {
   return sendTransactionalEmail({
     to: recipients,
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Contato do Site",
       title: `Nova mensagem: ${safeAssunto}`,
       bodyHtml,
-      ctaLabel: "Responder na Caixa Artigen",
+      ctaLabel: "Responder na Caixa Mulebi",
       ctaPath: "/admin/emails",
     }),
     text,
@@ -300,7 +300,7 @@ export async function notifySubscriptionConfirmed(params: {
 
   const valor = formatCentsBrl(params.amountCents);
   const cicloLabel = params.billingCycle === "yearly" ? "Anual" : "Mensal";
-  const subject = `[Artigen] Assinatura ${params.planName} confirmada!`;
+  const subject = `[Mulebi] Assinatura ${params.planName} confirmada!`;
   const bodyHtml = `
     <p>Sua assinatura do plano <strong>${escapeHtml(params.planName)} (${escapeHtml(cicloLabel)})</strong> foi confirmada e sua cota já está ativa.</p>
     <ul>
@@ -310,18 +310,18 @@ export async function notifySubscriptionConfirmed(params: {
       <li><strong>Imagens por mês:</strong> ${escapeHtml(String(params.imagesPerMonth))} (até 7 por artigo)</li>
       ${params.paymentMethod ? `<li><strong>Método:</strong> ${escapeHtml(params.paymentMethod.toUpperCase())}</li>` : ""}
     </ul>
-    <p>Você já pode gerar seus artigos completos no estúdio do Artigen.</p>
+    <p>Você já pode gerar seus artigos completos no estúdio do Mulebi.</p>
   `;
   const text = `${SITE_NAME} — Assinatura ${params.planName} (${cicloLabel}) confirmada! Valor: ${valor}. Cota: ${params.articlesPerMonth} artigos/mês e ${params.imagesPerMonth} imagens/mês.`;
 
   return sendTransactionalEmail({
     to: [params.userEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Assinatura Confirmada",
       title: `Bem-vindo ao plano ${params.planName}!`,
       bodyHtml,
-      ctaLabel: "Abrir Estúdio Artigen",
+      ctaLabel: "Abrir Estúdio Mulebi",
       ctaPath: "/studio",
     }),
     text,
@@ -343,7 +343,7 @@ export async function notifyPartnerWelcome(params: {
     ? `Olá, ${escapeHtml(params.partnerName)},`
     : "Olá,";
 
-  const subject = `[Artigen] Seu painel de parceiro está ativo (${params.partnerCode})`;
+  const subject = `[Mulebi] Seu painel de parceiro está ativo (${params.partnerCode})`;
   const bodyHtml = `
     <p>${greeting}</p>
     <p>Sua conta de parceiro oficial do <strong>${escapeHtml(SITE_NAME)}</strong> foi ativada com sucesso!</p>
@@ -358,7 +358,7 @@ export async function notifyPartnerWelcome(params: {
   return sendTransactionalEmail({
     to: [params.partnerEmail],
     subject,
-    html: wrapArtigenEmailLayout({
+    html: wrapMulebiEmailLayout({
       subtitle: "Programa de Parceiros",
       title: "Conta de parceiro ativada!",
       bodyHtml,

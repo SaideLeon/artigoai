@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/seo";
 const PAGE_PATH = "/privacidade";
 const PAGE_TITLE = "Política de Privacidade e LGPD";
 const PAGE_DESCRIPTION =
-  "Saiba como o Artigen coleta, protege, armazena e exclui dados pessoais em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).";
+  "Saiba como o Mulebi coleta, protege, armazena e exclui dados pessoais em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -55,7 +55,7 @@ export default function PrivacidadePage() {
           1. Compromisso com a LGPD
         </h2>
         <p>
-          O <strong>Artigen</strong> trata os dados pessoais de seus usuários com
+          O <strong>Mulebi</strong> trata os dados pessoais de seus usuários com
           rigor técnico e transparência, em plena conformidade com a{" "}
           <strong>
             Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD)
@@ -94,7 +94,7 @@ export default function PrivacidadePage() {
             prevenção a fraudes e validação de webhooks.
           </li>
           <li>
-            <strong>Cookie de indicação de parceiros (<code>artigen_ref</code>):</strong>{" "}
+            <strong>Cookie de indicação de parceiros (<code>mulebi_ref</code>):</strong>{" "}
             quando você acessa o site por um link de parceiro (<code>?ref=CODIGO</code>),
             armazenamos um cookie seguro (<code>HttpOnly</code>,{" "}
             <code>SameSite=Lax</code>) válido por 60 dias para atribuir

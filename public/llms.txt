@@ -1,4 +1,4 @@
-# Artigen
+# Mulebi
 
 > Plataforma web completa (Next.js + Supabase + Google Gemini + NVIDIA FLUX.3 Klein + Groq Whisper + Cakto + Resend) para criação, pesquisa web em tempo real, ilustração automática, auditoria SEO, edição ao vivo, gestão de biblioteca e exportação de artigos longos para blogs em HTML limpo — com estúdio interativo, narração por voz, leitura de links primários, mascote 3D oficial (Mulébi), programa de parceiros com comissões recorrentes e painel administrativo de prospecção inteligente e e-mails.
 
@@ -11,10 +11,10 @@ Documentação espelho acessível em: `/llms.txt` e `/LLM.txt`
 
 ## 1. Visão Geral do Sistema e Público-Alvo
 
-O **Artigen** é um estúdio de produção editorial para blogs e sites de conteúdo que automatiza todo o ciclo entre a ideia inicial (por texto, links ou áudio falado) e o arquivo HTML pronto para publicação. O sistema atende desde visitantes sem cadastro (com cota gratuita imediata), criadores individuais, blogs em crescimento, agências de SEO e equipes editoriais, até parceiros afiliados que divulgam a plataforma mediante comissão recorrente vitalícia.
+O **Mulebi** é um estúdio de produção editorial para blogs e sites de conteúdo que automatiza todo o ciclo entre a ideia inicial (por texto, links ou áudio falado) e o arquivo HTML pronto para publicação. O sistema atende desde visitantes sem cadastro (com cota gratuita imediata), criadores individuais, blogs em crescimento, agências de SEO e equipes editoriais, até parceiros afiliados que divulgam a plataforma mediante comissão recorrente vitalícia.
 
 Diferenciais estruturais do sistema:
-- **Zero bloqueio para testar**: visitantes anônimos podem gerar até 2 artigos gratuitos por mês com até 7 imagens por artigo diretamente em `/studio`, com persistência local no navegador e cota protegida por cookie assinado em servidor (`artigen_guest_quota`).
+- **Zero bloqueio para testar**: visitantes anônimos podem gerar até 2 artigos gratuitos por mês com até 7 imagens por artigo diretamente em `/studio`, com persistência local no navegador e cota protegida por cookie assinado em servidor (`mulebi_guest_quota`).
 - **Priorização de Fontes Primárias**: quando o usuário informa até 5 URLs próprias ou publica links de referência, o sistema faz raspagem segura no servidor (com proteção contra SSRF) e trata essas páginas como **Fonte Primária** obrigatória no esboço e em todas as seções; a pesquisa web complementar entra apenas como **Apoio Secundário**.
 - **Narração por Voz com Organização Automática**: o usuário pode gravar sua própria explicação no microfone do navegador ou enviar um arquivo de áudio de até 24 MB; a fala é transcrita via Groq Whisper e estruturada por IA em título SEO, meta descrição, palavras-chave, tom e roteiro organizado preservando os fatos e exemplos do autor.
 - **Pipeline Transparente Seção a Seção**: o usuário acompanha em tempo real a pesquisa, o esboço completo, a escrita progressiva de cada seção (com resumo cumulativo anti-repetição) e a geração de uma ilustração 1024×1024 dedicada por seção em qualquer um dos **6 estilos visuais** configuráveis para todos os planos.
@@ -59,19 +59,19 @@ Diferenciais estruturais do sistema:
 ### 3.1 Páginas Públicas e Legais
 - `/` — **Página Inicial (Landing Page)**: apresentação do produto, exemplos interativos do fluxo do estúdio, explicação das etapas de criação, seção de planos mensais e anuais em Real (`#planos`), perguntas frequentes (`#faq`), formulário de contato conectado a `/api/contact` (`#contato`), atalhos de acesso ao estúdio e links institucionais/legais.
 - `/studio` — **Estúdio de Criação e Gestão de Artigos**: aplicação principal de workspace com barra lateral, barra superior, formulário de configuração, área de trabalho em 3 abas (`Prévia`, `Editor`, `SEO`), biblioteca, favoritos, estatísticas e configurações.
-- `/mascote` — **Mulébi — Mascote 3D Interativo**: página interativa em Three.js onde o usuário pode girar o personagem, ajustar tamanho/zoom e testar expressões e animações procedurais do mascote oficial do Artigen.
-- `/sobre` — **Sobre o Artigen**: página editorial explicando princípios de publicação, transparência sobre uso de IA, fontes consultadas e propósito da ferramenta.
+- `/mascote` — **Mulébi — Mascote 3D Interativo**: página interativa em Three.js onde o usuário pode girar o personagem, ajustar tamanho/zoom e testar expressões e animações procedurais do mascote oficial do Mulebi.
+- `/sobre` — **Sobre o Mulebi**: página editorial explicando princípios de publicação, transparência sobre uso de IA, fontes consultadas e propósito da ferramenta.
 - `/termos-de-uso` — **Termos de Uso** da plataforma.
 - `/privacidade` — **Política de Privacidade e LGPD**.
-- `/politica-de-cookies` — **Política de Cookies** (incluindo cookie de sessão, cota anônima e cookie de afiliado `artigen_ref` de 60 dias).
+- `/politica-de-cookies` — **Política de Cookies** (incluindo cookie de sessão, cota anônima e cookie de afiliado `mulebi_ref` de 60 dias).
 - `/reembolso-e-cancelamento` — **Política de Reembolso e Cancelamento** via Cakto.
 - `/termos-parceiros` — **Termos do Programa de Parceiros**.
 - `/llms.txt` e `/LLM.txt` — **Documentação técnica e funcional completa para LLMs** (este arquivo).
 - `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` — indexação SEO e manifesto PWA.
 
 ### 3.2 Autenticação e Atribuição de Indicação
-- `/auth/callback` — Callback OAuth do Supabase (Login com Google). Ao autenticar um usuário que chegou com o cookie `artigen_ref`, o sistema registra automaticamente o vínculo permanente de indicação com o parceiro correspondente.
-- Parâmetro `?ref=<codigo>` em qualquer rota — Captura o código do parceiro (3 a 30 caracteres alfanuméricos minúsculos com hífen simples), valida no servidor e grava o cookie `artigen_ref` válido por **60 dias** (`5.184.000` segundos).
+- `/auth/callback` — Callback OAuth do Supabase (Login com Google). Ao autenticar um usuário que chegou com o cookie `mulebi_ref`, o sistema registra automaticamente o vínculo permanente de indicação com o parceiro correspondente.
+- Parâmetro `?ref=<codigo>` em qualquer rota — Captura o código do parceiro (3 a 30 caracteres alfanuméricos minúsculos com hífen simples), valida no servidor e grava o cookie `mulebi_ref` válido por **60 dias** (`5.184.000` segundos).
 
 ### 3.3 Área de Parceiros
 - `/parceiro/convite/[token]` — **Página de Aceite de Convite de Parceiro**: valida o token secreto enviado pelo administrador (armazenado apenas como hash SHA-256 no banco), exige autenticação com conta Google para vincular a conta e cria o registro oficial de parceiro com código único de indicação.
@@ -79,7 +79,7 @@ Diferenciais estruturais do sistema:
 
 ### 3.4 Área Administrativa (Acesso Restrito a Superadmins)
 O acesso é verificado no servidor comparando o e-mail autenticado (timing-safe SHA-256) contra `SUPER_ADMIN_EMAILS` / `SUPER_ADMIN_EMAIL` / `ADMIN_EMAIL` / `PARTNER_ADMIN_EMAILS`:
-- `/admin/emails` — **Caixa de E-mail Oficial**: inbox/outbox completo em threads via Resend, leitura de HTML sanitizado em sandbox, histórico de respostas e envio de novos e-mails usando o remetente oficial `Artigen <contato@artificializar.site>`.
+- `/admin/emails` — **Caixa de E-mail Oficial**: inbox/outbox completo em threads via Resend, leitura de HTML sanitizado em sandbox, histórico de respostas e envio de novos e-mails usando o remetente oficial `Mulebi <contato@artificializar.site>`.
 - `/admin/parceiros` — **Gestão do Programa de Parceiros**: criação e revogação de convites (com link único, percentual de comissão e prazo de validade), visualização de parceiros ativos, auditoria de comissões e aprovação/pagamento/recusa de solicitações de saque (com comprovante e data).
 - `/admin/prospeccao` — **Prospecção Inteligente e Convite por Print**: dois módulos integrados de aquisição: (1) Busca Discriminada na Web por nicho/perfis + raspagem de contatos e envio personalizado individual/lote via Resend; (2) Convite por Print de tela de canais/perfis de influenciadores (YouTube, Instagram, TikTok, LinkedIn, Substack, etc.) com leitura multimodal via Gemini, criação automática de link de convite `/parceiro/convite/<token>` e geração instantânea de DM curta e e-mail personalizado.
 
@@ -242,7 +242,7 @@ Regras técnicas de consumo e renovação (`lib/pricing.ts` e `lib/usage-enforce
    - Caso o usuário gere ou regenere uma **8ª imagem (ou múltiplo além de 7)** no mesmo artigo (por exemplo, um artigo de 8 seções ou múltiplas regenerações no Editor), o sistema verifica se ainda há **1 crédito de artigo mensal disponível** e converte automaticamente 1 crédito de artigo em **+7 slots de imagem** para aquele artigo — desde que o teto mensal total de imagens do plano não tenha sido atingido.
 3. **Créditos bônus e não cumulatividade**: cotas mensais não acumulam para o mês seguinte e renovam a cada ciclo mensal (`resetAt`). Créditos bônus administrativos (`articleCreditsBonus`) somam-se ao limite mensal de artigos quando concedidos.
 4. **Cancelamento e Gestão de Assinatura**: feito a qualquer momento pelo próprio assinante no **Portal do Assinante Cakto** (`https://assinatura.cakto.com.br`) ou pelo atalho no estúdio; o acesso pago permanece ativo até o término do ciclo pago e retorna ao plano Grátis caso não seja renovado/regularizado.
-5. **Visitantes Anônimos**: rastreados no servidor via cookie HMAC-SHA256 `artigen_guest_quota`, recebendo gratuitamente os mesmos limites mensais do plano Grátis (2 artigos / 14 imagens por mês) sem precisar cadastrar cartão.
+5. **Visitantes Anônimos**: rastreados no servidor via cookie HMAC-SHA256 `mulebi_guest_quota`, recebendo gratuitamente os mesmos limites mensais do plano Grátis (2 artigos / 14 imagens por mês) sem precisar cadastrar cartão.
 
 ---
 
@@ -254,7 +254,7 @@ Sistema de indicação fechado por convite administrativo oficial, com rastreame
 1. Um superadmin gera um link exclusivo de convite (`/parceiro/convite/<token>`), podendo vincular a um prospecto específico (ex.: influenciador de YouTube/Instagram/TikTok) com validade configurável (padrão 14 ou 30 dias).
 2. Apenas o hash SHA-256 do token é gravado no banco; ao abrir o link, o convidado faz login com sua conta Google e aceita os Termos do Programa de Parceiros (`/termos-parceiros`).
 3. O sistema cria o parceiro com código único automático (que ele pode personalizar no painel respeitando 3–30 caracteres `a-z`, `0-9`, `-`, sem `--` e fora da lista de palavras reservadas em `lib/referral-constants.ts`).
-4. Todo visitante que acessa `https://criador.artificializar.site/?ref=<codigo>` recebe o cookie `artigen_ref` válido por **60 dias**. Quando esse usuário cria conta e assina um plano pago na Cakto, todas as suas compras e renovações ficam vinculadas permanentemente ao parceiro.
+4. Todo visitante que acessa `https://criador.artificializar.site/?ref=<codigo>` recebe o cookie `mulebi_ref` válido por **60 dias**. Quando esse usuário cria conta e assina um plano pago na Cakto, todas as suas compras e renovações ficam vinculadas permanentemente ao parceiro.
 
 ### 6.2 Regras Oficiais de Comissão (`lib/partners.ts`)
 - **Base de Cálculo**: **valor bruto** efetivamente pago pelo cliente indicado.
@@ -301,7 +301,7 @@ Composta por duas ferramentas complementares dentro do mesmo workspace:
 2. **Análise Multimodal com Gemini gratuito**: a IA lê visualmente a imagem do canal/perfil (nome do criador, plataforma, handle, tamanho aproximado da audiência, nicho/temas dos vídeos ou posts) e gera uma abordagem sob medida em 3 tons selecionáveis (`amigavel`, `direto` ou `consultivo`).
 3. **Link Oficial de Parceiro Automático**: ao gerar o convite, o sistema cria automaticamente um link `/parceiro/convite/<token>` real no banco de parceiros (ou reutiliza um link informado) e o insere diretamente dentro do texto convite.
 4. **Saídas Prontas para Envio**:
-   - **Mensagem Curta (DM / Instagram / WhatsApp / Comentário fixado)** citando o canal, explicando o Artigen e convidando a testar e divulgar com comissão recorrente por cada assinante; botão de **copiar com 1 clique**.
+   - **Mensagem Curta (DM / Instagram / WhatsApp / Comentário fixado)** citando o canal, explicando o Mulebi e convidando a testar e divulgar com comissão recorrente por cada assinante; botão de **copiar com 1 clique**.
    - **Versão E-mail Curto** (Assunto + Corpo) com opção de envio direto pela **Resend** caso o influenciador tenha e-mail público visível no print ou informado pelo admin.
 
 #### B. Busca Discriminada na Web & E-mail Personalizado
@@ -313,7 +313,7 @@ Composta por duas ferramentas complementares dentro do mesmo workspace:
 2. **Descoberta + Raspagem Real (`/api/admin/prospecting/discover`)**:
    - O Gemini gratuito com **Google Search grounding** descobre sites reais aderentes ao nicho e exclui domínios já prospectados anteriormente.
    - O servidor visita as URLs e páginas típicas de contato (`/contato`, `/contact`, `/sobre`, `/about`) via `fetchWithSafeRedirects` extraindo **e-mails públicos** e **links de redes sociais** (Instagram, YouTube, LinkedIn, X/Twitter, TikTok, Facebook).
-   - Gera **assunto e corpo de e-mail personalizado** para cada lead explicando exatamente como o Artigen se aplica ao perfil e conteúdo específico daquele site.
+   - Gera **assunto e corpo de e-mail personalizado** para cada lead explicando exatamente como o Mulebi se aplica ao perfil e conteúdo específico daquele site.
 3. **Revisão e Disparo (`/api/admin/prospecting/leads` e `/api/admin/prospecting/send-batch`)**:
    - O admin filtra leads (`rascunho_pronto`, `aprovado`, `sem_email`, `enviado`, `ignorado`), escolhe qual e-mail encontrado usar (ou informa manualmente), edita assunto/texto e envia **individualmente ou em lote** via Resend, registrando automaticamente na caixa de entrada (`/admin/emails`).
 
@@ -359,12 +359,12 @@ Composta por duas ferramentas complementares dentro do mesmo workspace:
 
 - **Sem Exposição de Chaves no Cliente**: todas as chaves (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, `CAKTO_*`, `SUPABASE_SERVICE_ROLE_KEY`) ficam exclusivamente no servidor.
 - **Proteção SSRF na Raspagem de Links**: tanto o leitor de links primários do estúdio (`/api/research`, `/api/suggest`) quanto o raspador de prospecção admin resolvem DNS e validam IPs contra faixas locais, privadas e metadados em nuvem antes de requisitar páginas externas.
-- **Cookies Assinados e Seguros**: cota de visitante (`artigen_guest_quota`) assinada com HMAC-SHA256; atribuição de parceiro (`artigen_ref`) válida por 60 dias com validação estrita de caracteres.
+- **Cookies Assinados e Seguros**: cota de visitante (`mulebi_guest_quota`) assinada com HMAC-SHA256; atribuição de parceiro (`mulebi_ref`) válida por 60 dias com validação estrita de caracteres.
 - **Políticas Publicadas**: LGPD e coleta transparente detalhadas em `/privacidade`, `/politica-de-cookies`, `/termos-de-uso`, `/reembolso-e-cancelamento` e `/termos-parceiros`.
 
 ---
 
-## 10. Guia Prático para LLMs Criarem Tutoriais, Cursos ou Roteiros sobre o Artigen
+## 10. Guia Prático para LLMs Criarem Tutoriais, Cursos ou Roteiros sobre o Mulebi
 
 Qualquer IA ou instrutor que ler este arquivo pode estruturar aulas, manuais escritos, cursos em vídeo ou guias rápidos seguindo exatamente esta progressão modular fiel ao sistema real:
 
@@ -374,7 +374,7 @@ Qualquer IA ou instrutor que ler este arquivo pode estruturar aulas, manuais esc
 2. **Módulo 2 — Método 1: Criando Artigos do Zero pelo Título**:
    - Inserir o tema principal (até 100 chars), clicar em **Sugerir opções com IA** para preencher palavras-chave (até 10), descrição (até 300 chars), tom (entre os 6 disponíveis), idioma (5 opções), extensão (`800–1200` até `2500–3200` palavras = 4 a 8 seções), perspectiva (`1ª` ou `3ª` pessoa) e modo de pesquisa web (`Automática`, `Sempre`, `Desativada`).
 3. **Módulo 3 — Método 2: Criando a Partir de Links Próprios (Fonte Primária)**:
-   - Adicionar até 5 URLs no campo **Links de referência (Fonte Primária)**; demonstrar que o Artigen lê o conteúdo real das páginas primeiro e usa a web apenas como apoio secundário, exibindo os selos **Fonte primária** vs **Apoio secundário** no rodapé do artigo e no HTML exportado.
+   - Adicionar até 5 URLs no campo **Links de referência (Fonte Primária)**; demonstrar que o Mulebi lê o conteúdo real das páginas primeiro e usa a web apenas como apoio secundário, exibindo os selos **Fonte primária** vs **Apoio secundário** no rodapé do artigo e no HTML exportado.
 4. **Módulo 4 — Método 3: Criando Artigos Falando (Narração por Voz)**:
    - Clicar em **Explicar tema por voz**, gravar ao vivo no navegador (com pausa/retomada) ou subir áudio até 24 MB; mostrar a transcrição automática (Groq Whisper), a organização em parágrafos claros (Gemini) mantendo fatos e experiências pessoais do usuário, a revisão final e a geração direta do artigo.
 5. **Módulo 5 — Personalizando o Design das Imagens em Qualquer Plano**:

@@ -51,8 +51,8 @@ export default function PWAInstallButton({
           type="button"
           onClick={handleInstallClick}
           disabled={installing}
-          title="Instalar Artigen como aplicativo"
-          aria-label="Instalar aplicativo Artigen"
+          title="Instalar Mulebi como aplicativo"
+          aria-label="Instalar aplicativo Mulebi"
           className="inline-flex h-9 items-center gap-1.5 rounded-full border border-indigo-200/90 bg-white px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 disabled:opacity-60 dark:border-indigo-800/70 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/50 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600"
         >
           <Download className="h-3.5 w-3.5" />
@@ -70,7 +70,7 @@ export default function PWAInstallButton({
           className="mt-1 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800"
         >
           <Download className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-          <span>{installing ? "Instalando..." : "Instalar aplicativo Artigen"}</span>
+          <span>{installing ? "Instalando..." : "Instalar aplicativo Mulebi"}</span>
         </button>
       )}
 
@@ -86,8 +86,8 @@ export default function PWAInstallButton({
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {isInstalled
-                  ? "Você já está usando o Artigen instalado em janela própria."
-                  : "Instale o Artigen no celular ou desktop para abrir direto em janela dedicada."}
+                  ? "Você já está usando o Mulebi instalado em janela própria."
+                  : "Instale o Mulebi no celular ou desktop para abrir direto em janela dedicada."}
               </p>
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function PWAInstallButton({
                   <strong className="font-semibold text-slate-900 dark:text-white">
                     Adicionar
                   </strong>{" "}
-                  para abrir o Artigen como aplicativo.
+                  para abrir o Mulebi como aplicativo.
                 </span>
               </li>
             </ol>
@@ -217,7 +217,7 @@ export default function PWAInstallButton({
                   id="pwa-browser-guide-title"
                   className="text-base font-bold text-slate-900 dark:text-white"
                 >
-                  Como instalar o Artigen
+                  Como instalar o Mulebi
                 </h3>
               </div>
               <button
@@ -234,7 +234,7 @@ export default function PWAInstallButton({
               No Chrome, Edge ou navegador do Android, abra o menu do navegador
               (ou clique no ícone de instalação na barra de endereço) e selecione{" "}
               <strong className="font-semibold text-slate-900 dark:text-white">
-                Instalar Artigen
+                Instalar Mulebi
               </strong>{" "}
               ou{" "}
               <strong className="font-semibold text-slate-900 dark:text-white">

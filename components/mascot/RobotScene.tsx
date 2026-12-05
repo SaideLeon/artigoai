@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { createArtigenRobot, type RobotRig } from "@/components/mascot/RobotModel";
+import { createMulebiRobot, type RobotRig } from "@/components/mascot/RobotModel";
 import {
   RobotAnimator,
   type RobotAnimationState,
@@ -53,7 +53,7 @@ export default function RobotScene({
   onRotationChange,
   onRobotClick,
   className = "h-full w-full",
-  ariaLabel = "Mulébi — Mascote 3D interativo do Artigen",
+  ariaLabel = "Mulébi — Mascote 3D interativo do Mulebi",
 }: RobotSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -214,7 +214,7 @@ export default function RobotScene({
     scene.add(shadowCatcher);
 
     // Procedural Robot Assembly
-    const { rig, dispose: disposeRobot } = createArtigenRobot();
+    const { rig, dispose: disposeRobot } = createMulebiRobot();
     scene.add(rig.root);
 
     const animator = new RobotAnimator();

@@ -12,13 +12,13 @@ import {
 } from "@/lib/email";
 
 describe("Serviço de E-mail Resend (domínio artificializar.site)", () => {
-  test("usa Artigen <contato@artificializar.site> como remetente padrão quando EMAIL_FROM não está definido", () => {
+  test("usa Mulebi <contato@artificializar.site> como remetente padrão quando EMAIL_FROM não está definido", () => {
     assert.equal(VERIFIED_EMAIL_DOMAIN, "artificializar.site");
     assert.equal(resolveEmailFrom(undefined), DEFAULT_EMAIL_FROM);
     assert.equal(resolveEmailFrom("   "), DEFAULT_EMAIL_FROM);
     assert.equal(
-      resolveEmailFrom("Artigen <suporte@artificializar.site>\r\n"),
-      "Artigen <suporte@artificializar.site>"
+      resolveEmailFrom("Mulebi <suporte@artificializar.site>\r\n"),
+      "Mulebi <suporte@artificializar.site>"
     );
   });
 

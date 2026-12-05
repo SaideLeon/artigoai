@@ -268,7 +268,7 @@ export function createLostMascot(maxAnisotropy = 4): {
     return t;
   };
 
-  // --- Shared PBR Materials (matching Mulébi's exact Artigen finish) ---
+  // --- Shared PBR Materials (matching Mulébi's exact Mulebi finish) ---
   const whiteShellMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xf8fafc,

@@ -295,7 +295,7 @@ export default function AdminProspectingWorkspace() {
   });
   const [migrationPending, setMigrationPending] = useState(false);
   const [emailConfigured, setEmailConfigured] = useState(true);
-  const [emailFrom, setEmailFrom] = useState("Artigen <contato@artificializar.site>");
+  const [emailFrom, setEmailFrom] = useState("Mulebi <contato@artificializar.site>");
 
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>("all");
   const [loadingWorkspace, setLoadingWorkspace] = useState(true);
@@ -2027,7 +2027,7 @@ export default function AdminProspectingWorkspace() {
                 {selectedLead.motivo_aderencia && (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      Aderência ao Artigen:{" "}
+                      Aderência ao Mulebi:{" "}
                     </span>
                     {selectedLead.motivo_aderencia}
                   </div>

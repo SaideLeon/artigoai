@@ -127,10 +127,10 @@ export default function TopBar({
               onClick={() => onNavigate("emails")}
               title={
                 unreadInboxCount > 0
-                  ? `${unreadInboxCount} e-mail(s) não lido(s) na Caixa Artigen`
-                  : "Abrir Caixa de E-mail Artigen"
+                  ? `${unreadInboxCount} e-mail(s) não lido(s) na Caixa Mulebi`
+                  : "Abrir Caixa de E-mail Mulebi"
               }
-              aria-label="Caixa de E-mail Artigen"
+              aria-label="Caixa de E-mail Mulebi"
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-600"
             >
               <Mail className="h-[18px] w-[18px]" />

@@ -164,7 +164,7 @@ export async function GET(req: NextRequest) {
     for (const p of profiles ?? []) {
       profileMap.set(String(p.id), {
         email: String(p.email ?? ""),
-        full_name: String(p.full_name ?? "Usuário Artigen"),
+        full_name: String(p.full_name ?? "Usuário Mulebi"),
       });
     }
   }
@@ -276,7 +276,7 @@ export async function GET(req: NextRequest) {
   const enrichedPartners = (partners ?? []).map((p) => {
     const pid = String(p.id);
     const prof = profileMap.get(String(p.user_id));
-    const nome = prof?.full_name || "Parceiro Artigen";
+    const nome = prof?.full_name || "Parceiro Mulebi";
     const email = prof?.email || "";
     partnerInfoMap.set(pid, { codigo: String(p.codigo), nome, email });
 

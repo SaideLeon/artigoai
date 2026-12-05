@@ -590,7 +590,7 @@ export default function AdminEmailInbox({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Caixa de E-mail Artigen
+                Caixa de E-mail Mulebi
               </h2>
               {counts.unread > 0 && (
                 <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
@@ -599,7 +599,7 @@ export default function AdminEmailInbox({
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {emailService?.from ?? "Artigen <contato@artificializar.site>"} ·{" "}
+              {emailService?.from ?? "Mulebi <contato@artificializar.site>"} ·{" "}
               {emailService?.configured ? "Resend conectado" : "Resend pendente"}
             </p>
           </div>
@@ -1083,7 +1083,7 @@ export default function AdminEmailInbox({
                               </span>
                               {isOutbound && (
                                 <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                                  Respondido por Artigen
+                                  Respondido por Mulebi
                                 </span>
                               )}
                             </div>
@@ -1229,7 +1229,7 @@ export default function AdminEmailInbox({
                   id="compose-email-title"
                   className="text-base font-bold text-slate-900 dark:text-white"
                 >
-                  Novo E-mail (Artigen)
+                  Novo E-mail (Mulebi)
                 </h3>
               </div>
               <button
@@ -1280,7 +1280,7 @@ export default function AdminEmailInbox({
                   required
                   value={composeSubject}
                   onChange={(e) => setComposeSubject(e.target.value)}
-                  placeholder="Ex.: Atendimento Artigen sobre sua assinatura"
+                  placeholder="Ex.: Atendimento Mulebi sobre sua assinatura"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>

@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/seo";
 const PAGE_PATH = "/politica-de-cookies";
 const PAGE_TITLE = "Política de Cookies e Armazenamento Local";
 const PAGE_DESCRIPTION =
-  "Entenda quais cookies e dados de armazenamento local (localStorage) o Artigen utiliza para autenticação segura, tema visual e salvamento de rascunhos.";
+  "Entenda quais cookies e dados de armazenamento local (localStorage) o Mulebi utiliza para autenticação segura, tema visual e salvamento de rascunhos.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 
 const SECTIONS: LegalSectionAnchor[] = [
   { id: "o-que-sao", title: "1. O que são cookies e armazenamento local" },
-  { id: "categorias", title: "2. Categorias utilizadas pelo Artigen" },
+  { id: "categorias", title: "2. Categorias utilizadas pelo Mulebi" },
   { id: "rastreamento", title: "3. Publicidade e terceiros" },
   { id: "gerenciamento", title: "4. Como gerenciar ou bloquear cookies" },
 ];
@@ -62,7 +62,7 @@ export default function PoliticaCookiesPage() {
 
       <section id="categorias" className="scroll-mt-24 space-y-4">
         <h2 className="text-xl font-bold text-slate-950 dark:text-white">
-          2. Categorias utilizadas pelo Artigen
+          2. Categorias utilizadas pelo Mulebi
         </h2>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -99,7 +99,7 @@ export default function PoliticaCookiesPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                  Registro de Consentimento (<code>artigen_consent</code>)
+                  Registro de Consentimento (<code>mulebi_consent</code>)
                 </td>
                 <td className="px-4 py-3">
                   Cookie funcional e chave <code>artigoai:consent:v1</code> no{" "}
@@ -111,7 +111,7 @@ export default function PoliticaCookiesPage() {
               </tr>
               <tr>
                 <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                  Indicação de Parceiro (<code>artigen_ref</code>)
+                  Indicação de Parceiro (<code>mulebi_ref</code>)
                 </td>
                 <td className="px-4 py-3">
                   Cookie <code>HttpOnly</code> que preserva o código do parceiro
@@ -141,7 +141,7 @@ export default function PoliticaCookiesPage() {
           3. Publicidade e terceiros
         </h2>
         <p>
-          O Artigen <strong>não utiliza cookies invasivos de rastreamento publicitário</strong>{" "}
+          O Mulebi <strong>não utiliza cookies invasivos de rastreamento publicitário</strong>{" "}
           nem comercializa perfis comportamentais para redes de anúncios. Ao
           navegar para páginas externas de parceiros (como o ambiente seguro de
           checkout da Cakto ou login Google), aplicam-se também as respectivas

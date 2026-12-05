@@ -22,7 +22,7 @@ export type LegalDocNavItem = {
 };
 
 export const LEGAL_DOC_LINKS: LegalDocNavItem[] = [
-  { href: "/sobre", label: "Sobre o Artigen", shortLabel: "Sobre" },
+  { href: "/sobre", label: "Sobre o Mulebi", shortLabel: "Sobre" },
   { href: "/termos-de-uso", label: "Termos de Uso", shortLabel: "Termos" },
   {
     href: "/privacidade",

@@ -176,7 +176,7 @@ export async function requireSupremeAdmin(): Promise<
   };
 
   if (serviceRoleInvalid) {
-    console.error("[Artigen SuperAdmin] Erro com SUPABASE_SERVICE_ROLE_KEY:", diag);
+    console.error("[Mulebi SuperAdmin] Erro com SUPABASE_SERVICE_ROLE_KEY:", diag);
     return {
       ok: false,
       status: 503,

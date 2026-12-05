@@ -81,7 +81,7 @@ export default function HeroBanner({ mascotState = "idle" }: HeroBannerProps) {
 
           <div className="hidden sm:flex items-center gap-2">
             <div
-              title="Mulébi — Mascote 3D do Artigen — Clique para interagir"
+              title="Mulébi — Mascote 3D do Mulebi — Clique para interagir"
               className="relative h-20 w-20 overflow-hidden rounded-2xl border border-white/75 bg-gradient-to-b from-[#DCE3FF] to-[#F3F6FF] shadow-sm dark:border-white/15 dark:from-[#131C3D] dark:to-slate-900"
             >
               {effectiveAnimation === "writing" ? (

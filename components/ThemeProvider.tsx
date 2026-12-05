@@ -22,7 +22,7 @@ type ThemeContextValue = {
 const STORAGE_THEME_GUEST = "artigoai:theme:v1";
 
 function getUserThemeStorageKey(userId: string): string {
-  return `artigen:theme:user:${userId}`;
+  return `mulebi:theme:user:${userId}`;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);

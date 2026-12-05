@@ -7,8 +7,8 @@ const rawSiteUrl =
   "https://criador.artificializar.site";
 
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, "");
-export const SITE_NAME = "Artigen";
-export const SITE_TITLE = "Artigen — Gerador de Artigos para Blogs com IA";
+export const SITE_NAME = "Mulebi";
+export const SITE_TITLE = "Mulebi — Gerador de Artigos para Blogs com IA";
 export const SITE_DESCRIPTION =
   "Gerador de artigos para blogs com IA a partir de título, links primários ou narração por voz. Pesquisa web em tempo real, 6 estilos de imagem, auditoria SEO e HTML limpo.";
 
@@ -22,7 +22,7 @@ export const DEFAULT_KEYWORDS = [
   "pesquisa web automática",
   "exportação html para blogs",
   "auditoria seo para artigos",
-  "artigen",
+  "mulebi",
 ];
 
 export const DEFAULT_OPEN_GRAPH: NonNullable<Metadata["openGraph"]> = {
@@ -37,7 +37,7 @@ export const DEFAULT_OPEN_GRAPH: NonNullable<Metadata["openGraph"]> = {
       url: "/opengraph-image",
       width: 1200,
       height: 630,
-      alt: "Artigen — Gerador de Artigos para Blogs com IA",
+      alt: "Mulebi — Gerador de Artigos para Blogs com IA",
     },
   ],
 };
@@ -51,7 +51,7 @@ export const DEFAULT_TWITTER: NonNullable<Metadata["twitter"]> = {
 
 export const LANDING_FAQS = [
   {
-    q: "Quais formas existem para começar um artigo no Artigen?",
+    q: "Quais formas existem para começar um artigo no Mulebi?",
     a: "Você pode começar de três jeitos: digitando apenas o título (com sugestão automática de descrição, palavras-chave e tom), colando até 5 URLs de referência como fonte primária, ou gravando/enviando um áudio para o estúdio transcrever e organizar suas ideias antes de gerar.",
   },
   {

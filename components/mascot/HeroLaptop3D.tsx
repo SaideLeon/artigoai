@@ -114,7 +114,7 @@ function paintLidEmblemCanvas(canvas: HTMLCanvasElement) {
     ctx.stroke();
   }
 
-  // Centered glowing Artigen emblem badge
+  // Centered glowing Mulebi emblem badge
   const cx = 256;
   const cy = 158;
 
@@ -150,7 +150,7 @@ function paintLidEmblemCanvas(canvas: HTMLCanvasElement) {
   ctx.fillStyle = "#1E293B";
   ctx.font = "700 22px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Artigen", cx, cy + 56);
+  ctx.fillText("Mulebi", cx, cy + 56);
 }
 
 function paintStudioScreenCanvas(
@@ -184,7 +184,7 @@ function paintStudioScreenCanvas(
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "700 18px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Artigen", 66, 46);
+  ctx.fillText("Mulebi", 66, 46);
 
   // Sidebar Nav Items
   const navItems = ["Início", "Meus Artigos", "Favoritos", "Estatísticas", "Configurações"];
@@ -692,7 +692,7 @@ export default function HeroLaptop3D({
     bezelMesh.position.set(0, lidCenterY, lidT / 2 - 0.002);
     lidPivot.add(bezelMesh);
 
-    // Dynamic Artigen Studio Display Panel
+    // Dynamic Mulebi Studio Display Panel
     const screenCanvas = document.createElement("canvas");
     paintStudioScreenCanvas(screenCanvas, preset);
     screenCanvasRef.current = screenCanvas;
@@ -906,7 +906,7 @@ export default function HeroLaptop3D({
     <div
       ref={mountRef}
       role="img"
-      aria-label="Computador 3D interativo do Artigen — passe o cursor no cabeçalho ou clique para abrir"
+      aria-label="Computador 3D interativo do Mulebi — passe o cursor no cabeçalho ou clique para abrir"
       className={`h-full w-full cursor-pointer select-none ${className}`}
     />
   );

@@ -6,7 +6,7 @@ import { buildStructuredDataJsonLd, LANDING_FAQS, SITE_DESCRIPTION } from "@/lib
 import { ESTILOS_IMAGEM } from "@/lib/types";
 import { FREE_PLAN, SUBSCRIPTION_PLANS } from "@/lib/pricing";
 
-describe("Landing Page e SEO sincronizados com recursos atuais do Artigen", () => {
+describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () => {
   const landingPath = path.join(process.cwd(), "components", "LandingPage.tsx");
   const landingSource = readFileSync(landingPath, "utf8");
 

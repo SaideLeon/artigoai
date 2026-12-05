@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   const partnerEmail = String(prof?.email ?? user.email ?? "");
-  const partnerName = String(prof?.full_name ?? "Parceiro Artigen");
+  const partnerName = String(prof?.full_name ?? "Parceiro Mulebi");
 
   await Promise.allSettled([
     partnerEmail

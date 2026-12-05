@@ -576,7 +576,7 @@ export default function AdminPartnersClient({
                 <BrandLogo className="size-5 text-white" />
               </span>
               <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                Artigen Admin Supremo
+                Mulebi Admin Supremo
               </span>
             </Link>
 
@@ -676,7 +676,7 @@ export default function AdminPartnersClient({
                 Acesso do Administrador Supremo
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                Área restrita exclusivamente ao administrador supremo do Artigen
+                Área restrita exclusivamente ao administrador supremo do Mulebi
                 para gerar convites e gerir parceiros, comissões e saques.
               </p>
             </div>

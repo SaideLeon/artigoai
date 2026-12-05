@@ -111,7 +111,7 @@ function createLaptopLogoTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
-    // Stylized sleek geometric "A" matching Artigen branding
+    // Stylized sleek geometric "A" matching Mulebi branding
     ctx.beginPath();
     ctx.moveTo(256, 92);
     ctx.lineTo(394, 412);
@@ -356,7 +356,7 @@ export function createWritingMascot(maxAnisotropy = 4): {
 
   // --- Root & Scene Pivot ---
   const root = new THREE.Group();
-  root.name = "ArtigenWritingMascotRoot";
+  root.name = "MulebiWritingMascotRoot";
 
   const scenePivot = new THREE.Group();
   scenePivot.position.set(-0.04, -0.98, 0);

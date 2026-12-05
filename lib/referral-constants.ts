@@ -1,4 +1,4 @@
-export const REFERRAL_COOKIE_NAME = "artigen_ref";
+export const REFERRAL_COOKIE_NAME = "mulebi_ref";
 export const REFERRAL_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 60; // 60 dias
 
 export const RESERVED_REF_CODES = new Set<string>([
@@ -6,7 +6,6 @@ export const RESERVED_REF_CODES = new Set<string>([
   "administrador",
   "api",
   "app",
-  "artigen",
   "artigoai",
   "artificializar",
   "assinatura",

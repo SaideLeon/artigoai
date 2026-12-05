@@ -25,7 +25,7 @@ export default function NotFoundView() {
               <BrandLogo className="size-5 text-white" />
             </span>
             <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-              Artigen
+              Mulebi
             </span>
           </Link>
 
@@ -150,7 +150,7 @@ export default function NotFoundView() {
       {/* Quiet Footer */}
       <footer className="border-t border-slate-200/80 bg-white/80 dark:border-slate-800/80 dark:bg-slate-950">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-slate-500 dark:text-slate-400 sm:px-6 lg:px-8">
-          <span>Artigen · Gerador de Artigos com IA</span>
+          <span>Mulebi · Gerador de Artigos com IA</span>
           <div className="flex flex-wrap items-center gap-4">
             <Link
               href="/sobre"

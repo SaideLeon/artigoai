@@ -25,7 +25,7 @@ export const FREE_PLAN = {
   imagensPorArtigo: MAX_IMAGES_PER_ARTICLE,
   imagensMes: 2 * MAX_IMAGES_PER_ARTICLE, // 14 imagens mensais
   precoMensalBrl: 0,
-  descricao: "Para conhecer o Artigen sem compromisso.",
+  descricao: "Para conhecer o Mulebi sem compromisso.",
   recursos: [
     "2 artigos por mês",
     "Até 7 imagens por artigo (14 mensais)",

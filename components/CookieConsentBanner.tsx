@@ -6,9 +6,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Check, Cookie, ShieldCheck, X } from "lucide-react";
 
 const CONSENT_STORAGE_KEY = "artigoai:consent:v1";
-const CONSENT_COOKIE_NAME = "artigen_consent";
+const CONSENT_COOKIE_NAME = "mulebi_consent";
 const POLICY_VERSION = "2026-11-22";
-export const OPEN_COOKIE_CONSENT_EVENT = "artigen:open-cookie-consent";
+export const OPEN_COOKIE_CONSENT_EVENT = "mulebi:open-cookie-consent";
 
 type StoredConsent = {
   accepted: boolean;
@@ -217,7 +217,7 @@ export default function CookieConsentBanner() {
                   >
                     Usamos cookies essenciais e armazenamento local para manter
                     sua sessão segura, salvar preferências e processar
-                    pagamentos. Ao acessar e utilizar o Artigen, você concorda
+                    pagamentos. Ao acessar e utilizar o Mulebi, você concorda
                     com a{" "}
                     <Link
                       href="/politica-de-cookies"

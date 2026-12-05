@@ -140,7 +140,7 @@ export default function PartnerInviteClient({ token }: { token: string }) {
               <BrandLogo className="size-5 text-white" />
             </span>
             <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-              Artigen Parceiros
+              Mulebi Parceiros
             </span>
           </Link>
 
@@ -177,7 +177,7 @@ export default function PartnerInviteClient({ token }: { token: string }) {
               href="/"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
             >
-              <span>Voltar para o Artigen</span>
+              <span>Voltar para o Mulebi</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -193,12 +193,12 @@ export default function PartnerInviteClient({ token }: { token: string }) {
               <div className="space-y-2">
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white text-balance">
                   {invite.nomeSugerido
-                    ? `Olá, ${invite.nomeSugerido}! Bem-vindo ao Programa de Parceiros Artigen`
-                    : "Você foi convidado para o Programa de Parceiros Artigen"}
+                    ? `Olá, ${invite.nomeSugerido}! Bem-vindo ao Programa de Parceiros Mulebi`
+                    : "Você foi convidado para o Programa de Parceiros Mulebi"}
                 </h1>
                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                   Indique criadores de conteúdo, redatores, blogs e agências
-                  para o Artigen e receba comissão recorrente sobre cada
+                  para o Mulebi e receba comissão recorrente sobre cada
                   assinatura aprovada via Pix, Cartão ou Boleto.
                 </p>
               </div>

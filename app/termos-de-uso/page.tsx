@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/seo";
 const PAGE_PATH = "/termos-de-uso";
 const PAGE_TITLE = "Termos de Uso e Condições de Serviço";
 const PAGE_DESCRIPTION =
-  "Conheça as regras de utilização, propriedade intelectual, assinaturas via Cakto (Pix e Cartão) e responsabilidades no gerador de artigos Artigen.";
+  "Conheça as regras de utilização, propriedade intelectual, assinaturas via Cakto (Pix e Cartão) e responsabilidades no gerador de artigos Mulebi.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -55,7 +55,7 @@ export default function TermosDeUsoPage() {
           1. Aceitação e elegibilidade
         </h2>
         <p>
-          Ao acessar ou utilizar a plataforma <strong>Artigen</strong> (
+          Ao acessar ou utilizar a plataforma <strong>Mulebi</strong> (
           <code>criador.artificializar.site</code>), incluindo a página inicial,
           o estúdio de criação (<code>/studio</code>), a narração por voz com o
           mascote <strong>Mulébi</strong> e os recursos de pesquisa e
@@ -82,7 +82,7 @@ export default function TermosDeUsoPage() {
           2. Descrição dos serviços
         </h2>
         <p>
-          O Artigen oferece ferramentas editoriais assistidas por Inteligência
+          O Mulebi oferece ferramentas editoriais assistidas por Inteligência
           Artificial para estruturar esboços, realizar pesquisa web em tempo
           real com citação de fontes primárias e secundárias, transcrever
           narrações por voz, redigir seções de blog, gerar imagens editoriais e
@@ -103,7 +103,7 @@ export default function TermosDeUsoPage() {
           A autenticação na nuvem é realizada exclusivamente via{" "}
           <strong>Google OAuth</strong> (gerenciada pelo Supabase Auth), não
           exigindo criação ou armazenamento de senhas diretamente nos servidores
-          do Artigen. Você é responsável por manter a segurança da sua conta
+          do Mulebi. Você é responsável por manter a segurança da sua conta
           Google e por toda atividade executada em seu perfil.
         </p>
       </section>
@@ -121,9 +121,9 @@ export default function TermosDeUsoPage() {
             pessoais, portais comerciais ou projetos de clientes.
           </li>
           <li>
-            <strong>Plataforma e marca Artigen:</strong> o código-fonte,
+            <strong>Plataforma e marca Mulebi:</strong> o código-fonte,
             interface, logótipo, design, documentação e o mascote{" "}
-            <strong>Mulébi</strong> são de propriedade exclusiva do Artigen e
+            <strong>Mulébi</strong> são de propriedade exclusiva do Mulebi e
             estão protegidos pelas leis de propriedade intelectual aplicáveis.
           </li>
         </ul>
@@ -133,7 +133,7 @@ export default function TermosDeUsoPage() {
         <h2 className="text-xl font-bold text-slate-950 dark:text-white">
           5. Regras de uso aceitável
         </h2>
-        <p>Não é permitido utilizar o Artigen para:</p>
+        <p>Não é permitido utilizar o Mulebi para:</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
             Produzir ou distribuir desinformação deliberada, discurso de ódio,
@@ -182,7 +182,7 @@ export default function TermosDeUsoPage() {
           7. Limitação de responsabilidade
         </h2>
         <p>
-          Embora o Artigen priorize fontes primárias fornecidas pelo usuário e
+          Embora o Mulebi priorize fontes primárias fornecidas pelo usuário e
           consultas web em tempo real, ferramentas baseadas em Inteligência
           Artificial podem gerar imprecisões pontuais. Cabe ao autor ou editor
           revisar dados factuais, estatísticas e citações antes da publicação

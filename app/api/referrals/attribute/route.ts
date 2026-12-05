@@ -112,7 +112,7 @@ export async function POST() {
       full_name:
         (user.user_metadata?.full_name as string | undefined) ||
         (user.user_metadata?.name as string | undefined) ||
-        "Usuário Artigen",
+        "Usuário Mulebi",
       avatar_url:
         (user.user_metadata?.avatar_url as string | undefined) ||
         (user.user_metadata?.picture as string | undefined) ||

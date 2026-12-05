@@ -61,11 +61,11 @@ export const OFFICIAL_COURSE_MODULES: CourseModuleBlueprint[] = [
   {
     numero: 1,
     titulo:
-      "Módulo 1: Primeiros Passos no Artigen — Crie Artigos Completos em Minutos",
+      "Módulo 1: Primeiros Passos no Mulebi — Crie Artigos Completos em Minutos",
     focoTela:
       "Página inicial (/) -> /studio -> Menu lateral, Tema Claro/Escuro e Mascote Mulébi (/mascote)",
     objetivo:
-      "Apresentar o Artigen, mostrar que visitantes podem testar grátis sem cadastro (2 artigos e 14 imagens/mês) e explicar a organização do Estúdio.",
+      "Apresentar o Mulebi, mostrar que visitantes podem testar grátis sem cadastro (2 artigos e 14 imagens/mês) e explicar a organização do Estúdio.",
   },
   {
     numero: 2,
@@ -83,7 +83,7 @@ export const OFFICIAL_COURSE_MODULES: CourseModuleBlueprint[] = [
     focoTela:
       "/studio -> Links de Referência (até 5 URLs) -> Badges 'Fonte primária' vs 'Apoio secundário'",
     objetivo:
-      "Mostrar como fornecer até 5 URLs próprias para o Artigen ler primeiro como Fonte Primária sem inventar fatos, usando a web apenas como apoio secundário.",
+      "Mostrar como fornecer até 5 URLs próprias para o Mulebi ler primeiro como Fonte Primária sem inventar fatos, usando a web apenas como apoio secundário.",
   },
   {
     numero: 4,
@@ -164,7 +164,7 @@ export const YOUTUBE_LEAD_PRESETS: Array<{
   },
   {
     label: "Renda Recorrente com Parceiros",
-    tema: "Como funciona o Programa de Parceiros Artigen para criadores ganharem de 20% a 35% recorrentes",
+    tema: "Como funciona o Programa de Parceiros Mulebi para criadores ganharem de 20% a 35% recorrentes",
     objetivo: "programa_parceiros",
     duracao: "completo_8_12m",
   },

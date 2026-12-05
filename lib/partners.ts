@@ -31,7 +31,7 @@ export const DEFAULT_INVITE_VALIDITY_DAYS = 14;
 
 /**
  * Taxas oficiais do Programa de Parceiros por plano assinado pelo indicado,
- * incidindo sobre o valor bruto efetivamente recebido pelo Artigen.
+ * incidindo sobre o valor bruto efetivamente recebido pelo Mulebi.
  */
 export const PLAN_COMMISSION_RATES: Record<"starter" | "pro" | "agencia", number> = {
   starter: 20,

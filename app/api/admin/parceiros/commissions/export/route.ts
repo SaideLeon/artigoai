@@ -138,7 +138,7 @@ export async function GET(req: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="comissoes-artigen-${dateStamp}.csv"`,
+      "Content-Disposition": `attachment; filename="comissoes-mulebi-${dateStamp}.csv"`,
       "Cache-Control": "no-store",
     },
   });

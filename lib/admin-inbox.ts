@@ -339,7 +339,7 @@ export async function recordContactFormMessage(
 
       if (createErr) {
         if (!isMissingInboxTableError(createErr)) {
-          console.error("[Artigen Inbox] Erro ao criar thread de contato:", createErr.message);
+          console.error("[Mulebi Inbox] Erro ao criar thread de contato:", createErr.message);
         }
         return { saved: false, error: createErr.message };
       }
@@ -379,7 +379,7 @@ export async function recordContactFormMessage(
 
     if (msgErr) {
       if (!isMissingInboxTableError(msgErr)) {
-        console.error("[Artigen Inbox] Erro ao salvar mensagem de contato:", msgErr.message);
+        console.error("[Mulebi Inbox] Erro ao salvar mensagem de contato:", msgErr.message);
       }
       return { saved: false, error: msgErr.message };
     }
@@ -946,7 +946,7 @@ export async function replyToAdminEmailThread(
   const baseSubject = (params.subjectOverride || thread.subject || "").trim();
   const replySubject = /^re:/i.test(baseSubject)
     ? baseSubject
-    : `Re: ${baseSubject || "Contato Artigen"}`;
+    : `Re: ${baseSubject || "Contato Mulebi"}`;
 
   const lastInbound = [...messages]
     .reverse()

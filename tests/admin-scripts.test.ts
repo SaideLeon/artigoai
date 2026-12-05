@@ -34,7 +34,7 @@ function createFakeWav(pcmBytes: number[]): Buffer {
 describe("Roteiros YouTube, Módulos de Curso e Google TTS (Admin-only)", () => {
   test("limpa marcações de cena, colchetes, markdown e timestamps para colar em IA de áudio", () => {
     const raw =
-      "## Cena 1\n[TELA: /studio]\n0:00 **Olá!** (zoom na tela) Hoje você vai aprender *tudo* sobre o `Artigen`.\n- Passo um";
+      "## Cena 1\n[TELA: /studio]\n0:00 **Olá!** (zoom na tela) Hoje você vai aprender *tudo* sobre o `Mulebi`.\n- Passo um";
     const clean = sanitizeForTtsNarration(raw);
 
     assert.equal(clean.includes("[TELA"), false);
@@ -42,12 +42,12 @@ describe("Roteiros YouTube, Módulos de Curso e Google TTS (Admin-only)", () => 
     assert.equal(clean.includes("##"), false);
     assert.equal(clean.includes("**"), false);
     assert.equal(clean.includes("0:00"), false);
-    assert.ok(clean.includes("Olá! Hoje você vai aprender tudo sobre o Artigen."));
+    assert.ok(clean.includes("Olá! Hoje você vai aprender tudo sobre o Mulebi."));
   });
 
   test("divide textos longos em blocos respeitando limite e preservando o conteúdo", () => {
     const sentence =
-      "O Artigen permite criar artigos completos para blogs com pesquisa na web e imagens por seção.";
+      "O Mulebi permite criar artigos completos para blogs com pesquisa na web e imagens por seção.";
     const longText = Array.from({ length: 25 }, () => sentence).join(" ");
     const chunks = splitTextForTts(longText, 450);
 

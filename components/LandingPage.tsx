@@ -101,7 +101,7 @@ const PREVIEW_PRESETS: Record<
     secaoTitulo: "1. Por que falar destrava ideias complexas",
     secaoParagrafo:
       "Ao gravar dois minutos explicando um caso real para o Mulébi, a transcrição remove repetições e mantém exatamente os exemplos práticos que vivi em campo antes de redigir cada secção.",
-    fonte: "Narração do autor organizada no Estúdio Artigen",
+    fonte: "Narração do autor organizada no Estúdio Mulebi",
   },
   links: {
     label: "Links Primários",
@@ -329,7 +329,7 @@ export default function LandingPage() {
               <BrandLogo className="size-5 text-white" />
             </span>
             <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-              Artigen
+              Mulebi
             </span>
           </a>
 
@@ -1082,7 +1082,7 @@ export default function LandingPage() {
                               setMascotInteractClicks((c) => c + 1)
                             }
                             className="h-full w-full"
-                            ariaLabel="Mulébi — Mascote 3D do Artigen demonstrando a etapa selecionada"
+                            ariaLabel="Mulébi — Mascote 3D do Mulebi demonstrando a etapa selecionada"
                           />
                         );
                       })()}
@@ -1434,7 +1434,7 @@ export default function LandingPage() {
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
               Tudo o que você precisa saber sobre geração por voz, links
-              primários, imagens e SEO no Artigen.
+              primários, imagens e SEO no Mulebi.
             </p>
           </div>
 
@@ -1598,7 +1598,7 @@ export default function LandingPage() {
                       rows={3}
                       value={mensagem}
                       onChange={(e) => setMensagem(e.target.value)}
-                      placeholder="Conte como pretende usar o Artigen no seu blog…"
+                      placeholder="Conte como pretende usar o Mulebi no seu blog…"
                       className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
@@ -1675,7 +1675,7 @@ export default function LandingPage() {
               </span>
               <div>
                 <span className="block text-sm font-bold text-white">
-                  Artigen
+                  Mulebi
                 </span>
                 <span className="block text-xs text-slate-400">
                   Gerador de Artigos para Blogs com IA
@@ -1738,7 +1738,7 @@ export default function LandingPage() {
                 )}
               </button>
               <span className="text-xs text-slate-500">
-                © 2026 Artigen. Todos os direitos reservados.
+                © 2026 Mulebi. Todos os direitos reservados.
               </span>
             </div>
           </div>

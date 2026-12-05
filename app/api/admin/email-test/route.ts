@@ -5,7 +5,7 @@ import {
   isValidEmailAddress,
   sanitizeHeaderField,
   sendTransactionalEmail,
-  wrapArtigenEmailLayout,
+  wrapMulebiEmailLayout,
 } from "@/lib/email";
 import { requirePartnerAdmin } from "@/lib/partners-server";
 
@@ -54,12 +54,12 @@ export async function POST(req: NextRequest) {
 
   const result = await sendTransactionalEmail({
     to: [targetEmail],
-    subject: `[Artigen] Teste de entrega Resend (${summary.domain})`,
-    html: wrapArtigenEmailLayout({
+    subject: `[Mulebi] Teste de entrega Resend (${summary.domain})`,
+    html: wrapMulebiEmailLayout({
       subtitle: "Diagnóstico de E-mail · Resend",
       title: "Entrega via Resend validada com sucesso!",
       bodyHtml: `
-        <p>Este é um e-mail de teste disparado diretamente pelo painel do Administrador Supremo do Artigen.</p>
+        <p>Este é um e-mail de teste disparado diretamente pelo painel do Administrador Supremo do Mulebi.</p>
         <ul>
           <li><strong>Remetente:</strong> ${escapeHtml(summary.from)}</li>
           <li><strong>Domínio:</strong> ${escapeHtml(summary.domain)}</li>
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       ctaLabel: "Voltar ao Painel Admin",
       ctaPath: "/admin/parceiros",
     }),
-    text: `Artigen — Teste de entrega Resend validado! Remetente: ${summary.from}. Destinatário: ${targetEmail}. Data/Hora (BRT): ${sentAt}.`,
+    text: `Mulebi — Teste de entrega Resend validado! Remetente: ${summary.from}. Destinatário: ${targetEmail}. Data/Hora (BRT): ${sentAt}.`,
   });
 
   if (result.provider === "unconfigured") {

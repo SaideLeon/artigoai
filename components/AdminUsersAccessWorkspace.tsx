@@ -423,7 +423,7 @@ export default function AdminUsersAccessWorkspace({
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-bold text-slate-900 dark:text-white">
-                        {u.fullName || "Usuário Artigen"}
+                        {u.fullName || "Usuário Mulebi"}
                       </span>
                       {u.isSuperAdmin ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200">

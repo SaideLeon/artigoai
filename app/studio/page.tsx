@@ -14,13 +14,13 @@ export const metadata: Metadata = {
   },
   openGraph: {
     ...DEFAULT_OPEN_GRAPH,
-    title: `${STUDIO_TITLE} — Artigen`,
+    title: `${STUDIO_TITLE} — Mulebi`,
     description: STUDIO_DESCRIPTION,
     url: `${SITE_URL}/studio`,
   },
   twitter: {
     ...DEFAULT_TWITTER,
-    title: `${STUDIO_TITLE} — Artigen`,
+    title: `${STUDIO_TITLE} — Mulebi`,
     description: STUDIO_DESCRIPTION,
   },
 };

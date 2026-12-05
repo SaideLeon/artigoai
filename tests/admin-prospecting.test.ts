@@ -14,7 +14,7 @@ import {
   type AdminProspectLeadRow,
 } from "@/lib/admin-prospecting";
 
-describe("Prospecção Inteligente Artigen (lib/admin-prospecting)", () => {
+describe("Prospecção Inteligente Mulebi (lib/admin-prospecting)", () => {
   test("normaliza domínios padrão e preserva perfis em plataformas multiusuário", () => {
     assert.equal(
       normalizeProspectIdentity("https://www.BlogTech.com.br/artigos/ia"),
@@ -180,12 +180,12 @@ describe("Prospecção Inteligente Artigen (lib/admin-prospecting)", () => {
   test("insere o link gerado de parceiro na mensagem curta de prospecção", () => {
     const inviteUrl = "https://criador.artificializar.site/parceiro/convite/abc123";
     const withPlaceholder = embedInviteLinkInMessage(
-      "Olá! Venha testar o Artigen e ganhe comissão: {{LINK_CONVITE}}",
+      "Olá! Venha testar o Mulebi e ganhe comissão: {{LINK_CONVITE}}",
       inviteUrl
     );
     assert.equal(
       withPlaceholder,
-      `Olá! Venha testar o Artigen e ganhe comissão: ${inviteUrl}`
+      `Olá! Venha testar o Mulebi e ganhe comissão: ${inviteUrl}`
     );
 
     const withoutPlaceholder = embedInviteLinkInMessage(

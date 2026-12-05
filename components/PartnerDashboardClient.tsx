@@ -499,7 +499,7 @@ export default function PartnerDashboardClient() {
               <BrandLogo className="size-5 text-white" />
             </span>
             <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-              Artigen Parceiros
+              Mulebi Parceiros
             </span>
           </Link>
 
@@ -571,7 +571,7 @@ export default function PartnerDashboardClient() {
             <Sparkles className="mx-auto h-9 w-9 text-indigo-600 dark:text-indigo-400" />
             <div className="space-y-2">
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                Painel do Parceiro Artigen
+                Painel do Parceiro Mulebi
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-300">
                 Faça login com a conta Google vinculada à sua parceria para
@@ -602,7 +602,7 @@ export default function PartnerDashboardClient() {
                 {user.email}
               </strong>
               , porém esta conta ainda não aceitou um convite de parceiro. O
-              programa de parceiros Artigen funciona mediante convite exclusivo
+              programa de parceiros Mulebi funciona mediante convite exclusivo
               gerado pelo administrador.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
@@ -895,7 +895,7 @@ export default function PartnerDashboardClient() {
                         </p>
                         <a
                           href={qrDataUrl}
-                          download={`artigen-qr-${data.partner.codigo}.png`}
+                          download={`mulebi-qr-${data.partner.codigo}.png`}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
                         >
                           <Download className="h-3.5 w-3.5" />

@@ -4,7 +4,7 @@ import PartnerDashboardClient from "@/components/PartnerDashboardClient";
 export const metadata: Metadata = {
   title: "Painel do Parceiro",
   description:
-    "Acompanhe seu link exclusivo de indicação, cliques diários, cadastros e comissões no Programa de Parceiros Artigen.",
+    "Acompanhe seu link exclusivo de indicação, cliques diários, cadastros e comissões no Programa de Parceiros Mulebi.",
   robots: {
     index: false,
     follow: false,

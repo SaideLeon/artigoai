@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_THEME, resolveDefaultTheme } from "@/components/ThemeProvider";
 
-describe("Tema Padrão do Artigen", () => {
+describe("Tema Padrão do Mulebi", () => {
   test("mantém modo claro (light) ativo por padrão sem preferência prévia", () => {
     assert.equal(DEFAULT_THEME, "light");
     assert.equal(resolveDefaultTheme(undefined), "light");

@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/seo";
 const PAGE_PATH = "/termos-parceiros";
 const PAGE_TITLE = "Termos do Programa de Parceiros";
 const PAGE_DESCRIPTION =
-  "Regras de elegibilidade, atribuição por link de indicação (60 dias), cálculo de comissões recorrentes, estornos e conduta no Programa de Parceiros Artigen.";
+  "Regras de elegibilidade, atribuição por link de indicação (60 dias), cálculo de comissões recorrentes, estornos e conduta no Programa de Parceiros Mulebi.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -52,7 +52,7 @@ export default function TermosParceirosPage() {
           1. Adesão por convite
         </h2>
         <p>
-          O Programa de Parceiros do <strong>Artigen</strong> funciona
+          O Programa de Parceiros do <strong>Mulebi</strong> funciona
           mediante convite exclusivo de uso único emitido pela administração. Ao
           aceitar o convite autenticado em sua conta, você recebe um perfil de
           parceiro com o percentual de comissão definido para o seu acordo e um
@@ -75,14 +75,14 @@ export default function TermosParceirosPage() {
           <li>
             <strong>Modelo first-touch (60 dias):</strong> quando um visitante
             acessa o site por meio de <code>?ref=CODIGO</code>, gravamos um
-            cookie técnico de indicação (<code>artigen_ref</code>) válido por 60
+            cookie técnico de indicação (<code>mulebi_ref</code>) válido por 60
             dias. Caso o visitante já possua um cookie de indicação ativo, o
             primeiro código registrado é mantido.
           </li>
           <li>
             <strong>Contas novas apenas:</strong> a vinculação definitiva ao
             parceiro ocorre no momento em que o visitante cria uma{" "}
-            <strong>conta nova</strong> no Artigen. Contas já existentes não são
+            <strong>conta nova</strong> no Mulebi. Contas já existentes não são
             associadas retroativamente e a indicação gravada é permanente.
           </li>
           <li>
@@ -143,7 +143,7 @@ export default function TermosParceirosPage() {
           4. Boas práticas e proibições
         </h2>
         <p>
-          O parceiro compromete-se a divulgar o Artigen de maneira honesta e
+          O parceiro compromete-se a divulgar o Mulebi de maneira honesta e
           transparente. São expressamente vedados:
         </p>
         <ul className="list-disc space-y-2 pl-5">
@@ -153,7 +153,7 @@ export default function TermosParceirosPage() {
           </li>
           <li>
             Veiculação de anúncios pagos utilizando termos de marca registrada do
-            Artigen (brand bidding) sem autorização prévia por escrito;
+            Mulebi (brand bidding) sem autorização prévia por escrito;
           </li>
           <li>
             Envio de spam, promessas enganosas de resultados ou uso de técnicas

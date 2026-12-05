@@ -683,9 +683,9 @@ async function discoverProspectCandidatesWithGemini(params: {
 
   const fetchTarget = Math.min(params.quantidadeAlvo + 4, 18);
 
-  const prompt = `Você é um analista sênior de prospecção B2B e parcerias editoriais do Artigen (uma plataforma SaaS de criação de artigos completos com IA, pesquisa web em tempo real, SEO e geração automática de imagens).
+  const prompt = `Você é um analista sênior de prospecção B2B e parcerias editoriais do Mulebi (uma plataforma SaaS de criação de artigos completos com IA, pesquisa web em tempo real, SEO e geração automática de imagens).
 
-Execute uma busca discriminada na web usando Google Search para localizar até ${fetchTarget} potenciais clientes reais e ativos com forte aderência para usar ou integrar o Artigen.
+Execute uma busca discriminada na web usando Google Search para localizar até ${fetchTarget} potenciais clientes reais e ativos com forte aderência para usar ou integrar o Mulebi.
 
 PARÂMETROS DA BUSCA DISCRIMINADA:
 - Assunto / Nicho principal: "${params.nicho}"
@@ -908,7 +908,7 @@ const OUTREACH_DRAFT_SCHEMA: Schema = {
     motivo_aderencia: {
       type: Type.STRING,
       description:
-        "1 a 2 frases explicando objetivamente por que este sistema ou site se beneficia do Artigen",
+        "1 a 2 frases explicando objetivamente por que este sistema ou site se beneficia do Mulebi",
     },
     assunto: {
       type: Type.STRING,
@@ -918,7 +918,7 @@ const OUTREACH_DRAFT_SCHEMA: Schema = {
     corpo: {
       type: Type.STRING,
       description:
-        "Corpo do e-mail em português natural (3 a 4 parágrafos curtos) convidando o destinatário de forma personalizada para conhecer o Artigen",
+        "Corpo do e-mail em português natural (3 a 4 parágrafos curtos) convidando o destinatário de forma personalizada para conhecer o Mulebi",
     },
   },
   required: ["categoria", "motivo_aderencia", "assunto", "corpo"],
@@ -945,9 +945,9 @@ export async function generatePersonalizedOutreachDraft(params: {
       ? params.redesSociais.map((r) => `${r.rede} (${r.url})`).join(", ")
       : "Não identificadas";
 
-  const prompt = `Redija um e-mail de convite altamente personalizado e consultivo em nome da Equipe Artigen (https://criador.artificializar.site) para este potencial cliente encontrado na web.
+  const prompt = `Redija um e-mail de convite altamente personalizado e consultivo em nome da Equipe Mulebi (https://criador.artificializar.site) para este potencial cliente encontrado na web.
 
-SOBRE O ARTIGEN:
+SOBRE O MULEBI:
 - Plataforma brasileira que cria artigos completos seção a seção com IA, pesquisa web em tempo real com citações, otimização SEO, organização de ideias por áudio e geração automática de imagens editoriais, exportando em HTML limpo pronto para blogs e portais.
 - Remetente oficial: contato@artificializar.site
 
@@ -967,7 +967,7 @@ ${
 }
 
 DIRETRIZES DE PERSONALIZAÇÃO POR PERFIL:
-- Se for blog/portal: elogie o foco editorial específico observado no site e mostre como o Artigen acelera pautas longas com pesquisa em tempo real e imagens próprias mantendo a linha editorial.
+- Se for blog/portal: elogie o foco editorial específico observado no site e mostre como o Mulebi acelera pautas longas com pesquisa em tempo real e imagens próprias mantendo a linha editorial.
 - Se for agência digital/SEO: foque em escala de produção para clientes, consistência de tom de voz, briefing rápido por links/narração e exportação HTML pronta para CMS.
 - Se for plataforma/SaaS: foque no fortalecimento do blog educativo / aquisição orgânica (SEO) ou possível parceria editorial.
 - Se for criador/newsletter: foque em transformar anotações ou narração de voz em artigos ilustrados completos sem perder a voz autoral.
@@ -977,7 +977,7 @@ REGRAS DO TEXTO:
 2. Cite algo real e concreto do site/perfil analisado logo na abertura para demonstrar que não é disparo genérico.
 3. Não prometa métricas falsas nem use tom agressivo de venda ou caixa alta.
 4. Inclua um convite leve para testar gratuitamente em https://criador.artificializar.site ou responder este e-mail se fizer sentido conversar sobre parceria.
-5. Assine apenas como "Equipe Artigen" (sem placeholders como [Seu Nome]).`;
+5. Assine apenas como "Equipe Mulebi" (sem placeholders como [Seu Nome]).`;
 
   const result = await generateArticleText(prompt, {
     responseSchema: OUTREACH_DRAFT_SCHEMA,
@@ -994,13 +994,13 @@ REGRAS DO TEXTO:
     categoria: mapCategory(parsed.categoria || params.categoriaInicial),
     motivoAderencia:
       (parsed.motivo_aderencia || "").trim().slice(0, 400) ||
-      `Site ativo no nicho "${params.nichoCampanha}" com potencial de ganho produtivo usando o Artigen.`,
+      `Site ativo no nicho "${params.nichoCampanha}" com potencial de ganho produtivo usando o Mulebi.`,
     assunto:
       (parsed.assunto || "").trim().slice(0, 140) ||
-      `Convite para conhecer o Artigen · ${params.nomeSite}`,
+      `Convite para conhecer o Mulebi · ${params.nomeSite}`,
     corpo:
       (parsed.corpo || "").trim() ||
-      `Olá, equipe do ${params.nomeSite},\n\nAcompanhamos o trabalho editorial publicado em ${params.dominio} e gostaríamos de convidar vocês a conhecerem o Artigen (https://criador.artificializar.site), nossa plataforma para estruturar artigos completos com pesquisa web e imagens editoriais.\n\nSe fizer sentido para a rotina de conteúdo de vocês, ficaremos felizes em liberar acesso ou conversar por aqui mesmo.\n\nUm abraço,\nEquipe Artigen`,
+      `Olá, equipe do ${params.nomeSite},\n\nAcompanhamos o trabalho editorial publicado em ${params.dominio} e gostaríamos de convidar vocês a conhecerem o Mulebi (https://criador.artificializar.site), nossa plataforma para estruturar artigos completos com pesquisa web e imagens editoriais.\n\nSe fizer sentido para a rotina de conteúdo de vocês, ficaremos felizes em liberar acesso ou conversar por aqui mesmo.\n\nUm abraço,\nEquipe Mulebi`,
   };
 }
 
@@ -1126,8 +1126,8 @@ export async function runProspectingDiscovery(
         let draft = {
           categoria: candidate.categoria,
           motivoAderencia: `Site ativo no nicho "${params.nicho.trim()}".`,
-          assunto: `Convite para conhecer o Artigen · ${siteInfo.nomeSite}`,
-          corpo: `Olá, equipe do ${siteInfo.nomeSite},\n\nVimos o conteúdo publicado em ${candidate.dominio} e gostaríamos de convidar vocês a testarem o Artigen (https://criador.artificializar.site) para acelerar a criação de artigos com pesquisa web em tempo real e imagens editoriais.\n\nCaso faça sentido conhecer melhor ou conversar sobre parceria, basta responder a este e-mail.\n\nUm abraço,\nEquipe Artigen`,
+          assunto: `Convite para conhecer o Mulebi · ${siteInfo.nomeSite}`,
+          corpo: `Olá, equipe do ${siteInfo.nomeSite},\n\nVimos o conteúdo publicado em ${candidate.dominio} e gostaríamos de convidar vocês a testarem o Mulebi (https://criador.artificializar.site) para acelerar a criação de artigos com pesquisa web em tempo real e imagens editoriais.\n\nCaso faça sentido conhecer melhor ou conversar sobre parceria, basta responder a este e-mail.\n\nUm abraço,\nEquipe Mulebi`,
         };
 
         try {
@@ -1583,15 +1583,15 @@ export async function generateInfluencerInviteFromScreenshot(params: {
     ? `${Math.round(Number(params.percentualComissao))}%`
     : "35%";
 
-  const prompt = `Você é o responsável por parcerias do Artigen (https://criador.artificializar.site), uma plataforma brasileira de criação de artigos completos com IA, pesquisa web em tempo real, SEO e geração de imagens editoriais.
+  const prompt = `Você é o responsável por parcerias do Mulebi (https://criador.artificializar.site), uma plataforma brasileira de criação de artigos completos com IA, pesquisa web em tempo real, SEO e geração de imagens editoriais.
 
 Sua tarefa é analisar ${
     normalizedImage
       ? "o print (captura de tela) anexado do canal/perfil do influenciador"
       : "as informações informadas do influenciador"
   } e redigir uma MENSAGEM CURTA e altamente personalizada de prospecção convidando o criador para:
-1) Experimentar o Artigen gratuitamente na prática;
-2) Se gostar, falar/mostrar o Artigen em seu canal ou conteúdos;
+1) Experimentar o Mulebi gratuitamente na prática;
+2) Se gostar, falar/mostrar o Mulebi em seu canal ou conteúdos;
 3) Entrar pelo link exclusivo {{LINK_CONVITE}} para ativar sua conta de parceiro e ganhar comissão recorrente por cada usuário que assinar usando a indicação (planos pagos pagam 20% no Starter e até ${comissaoTexto} recorrente no Pro e Agência).
 
 CONTEXTO COMPLEMENTAR INFORMADO PELO ADMIN:
@@ -1603,7 +1603,7 @@ CONTEXTO COMPLEMENTAR INFORMADO PELO ADMIN:
 REGRAS OBRIGATÓRIAS:
 1. Leia com atenção o print para identificar o nome real do canal, @handle, tema/nicho, vídeos ou pautas visíveis e eventual e-mail público.
 2. Em "mensagem_curta": escreva um texto curto e humano (entre 320 e 580 caracteres, ideal para DM no Instagram/WhatsApp/YouTube), citando algo concreto do canal logo na primeira frase para provar que não é spam, convidando-o a testar a plataforma, falar sobre ela se curtir e ganhar comissão recorrente por cada assinatura gerada, incluindo obrigatoriamente o marcador literal {{LINK_CONVITE}}.
-3. Em "mensagem_email_curta": escreva uma versão curta para e-mail (2 ou 3 parágrafos breves, assinatura "Equipe Artigen"), também incluindo {{LINK_CONVITE}}.
+3. Em "mensagem_email_curta": escreva uma versão curta para e-mail (2 ou 3 parágrafos breves, assinatura "Equipe Mulebi"), também incluindo {{LINK_CONVITE}}.
 4. Nunca substitua {{LINK_CONVITE}} por outro link nem invente métricas falsas de ganhos.
 5. Escreva em português do Brasil natural, sem exageros nem caixa alta.`;
 
@@ -1633,8 +1633,8 @@ REGRAS OBRIGATÓRIAS:
   const rawEmail = (parsed.email_visivel || "").trim().toLowerCase();
   const emailVisivel = isValidPublicContactEmail(rawEmail) ? rawEmail : null;
 
-  const fallbackCurta = `Olá! Acompanhei o conteúdo do ${nomeCanal} e achei muito alinhado com nosso público. Quero te convidar para testar o Artigen na prática e, se curtir, apresentar a ferramenta para sua audiência ganhando comissão recorrente (até ${comissaoTexto}) por cada usuário que assinar: {{LINK_CONVITE}}`;
-  const fallbackEmail = `Olá, ${nomeCanal},\n\nAcompanhamos o trabalho do seu canal e gostaríamos de te convidar para testar o Artigen gratuitamente e conhecer nosso programa de parceiros — você pode mostrar a plataforma para a sua audiência e receber comissão recorrente (20% no Starter e ${comissaoTexto} no Pro/Agência) por cada assinante indicado.\n\nSeu link exclusivo para ativar o teste e o painel de parceiro está aqui:\n{{LINK_CONVITE}}\n\nUm abraço,\nEquipe Artigen`;
+  const fallbackCurta = `Olá! Acompanhei o conteúdo do ${nomeCanal} e achei muito alinhado com nosso público. Quero te convidar para testar o Mulebi na prática e, se curtir, apresentar a ferramenta para sua audiência ganhando comissão recorrente (até ${comissaoTexto}) por cada usuário que assinar: {{LINK_CONVITE}}`;
+  const fallbackEmail = `Olá, ${nomeCanal},\n\nAcompanhamos o trabalho do seu canal e gostaríamos de te convidar para testar o Mulebi gratuitamente e conhecer nosso programa de parceiros — você pode mostrar a plataforma para a sua audiência e receber comissão recorrente (20% no Starter e ${comissaoTexto} no Pro/Agência) por cada assinante indicado.\n\nSeu link exclusivo para ativar o teste e o painel de parceiro está aqui:\n{{LINK_CONVITE}}\n\nUm abraço,\nEquipe Mulebi`;
 
   return {
     modelo: result.modelo,
@@ -1653,7 +1653,7 @@ REGRAS OBRIGATÓRIAS:
       mensagemCurta: (parsed.mensagem_curta || "").trim() || fallbackCurta,
       assuntoEmail:
         (parsed.assunto_email || "").trim().slice(0, 120) ||
-        `Convite de parceria Artigen · ${nomeCanal}`,
+        `Convite de parceria Mulebi · ${nomeCanal}`,
       mensagemEmailCurta:
         (parsed.mensagem_email_curta || "").trim() || fallbackEmail,
     },

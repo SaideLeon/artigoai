@@ -55,7 +55,7 @@ export default function ReembolsoECancelamentoPage() {
           Em estrito cumprimento ao artigo 49 do{" "}
           <strong>Código de Defesa do Consumidor (Lei nº 8.078/1990)</strong>,
           você pode solicitar o cancelamento e o reembolso integral de qualquer
-          primeira assinatura contratada no Artigen em até{" "}
+          primeira assinatura contratada no Mulebi em até{" "}
           <strong>7 (sete) dias corridos</strong> a contar da data da aprovação
           do pagamento.
         </p>

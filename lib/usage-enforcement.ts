@@ -16,7 +16,7 @@ import {
 } from "@/lib/pricing";
 import type { PlanoGeracao } from "@/lib/types";
 
-export const GUEST_QUOTA_COOKIE = "artigen_guest_quota";
+export const GUEST_QUOTA_COOKIE = "mulebi_guest_quota";
 
 export type UnlimitedSource = "admin" | "granted" | null;
 
@@ -90,7 +90,7 @@ function getGuestSigningSecret(): string {
     process.env.CAKTO_WEBHOOK_SECRET?.trim() ||
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
     process.env.SUPABASE_SECRET_KEY?.trim() ||
-    "artigen-guest-quota-dev-key"
+    "mulebi-guest-quota-dev-key"
   );
 }
 

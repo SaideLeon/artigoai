@@ -52,9 +52,9 @@ type SitemapIdeasModalProps = {
   onApplyTopic: (payload: SitemapTopicApplyPayload) => void;
 };
 
-const STORAGE_SITEMAP_HISTORY = "artigen_sitemap_topic_history_v1";
-const STORAGE_LAST_SITEMAP_URL = "artigen_last_sitemap_url_v1";
-const STORAGE_SITEMAP_LINKS_POOL = "artigen_sitemap_links_pool_v1";
+const STORAGE_SITEMAP_HISTORY = "mulebi_sitemap_topic_history_v1";
+const STORAGE_LAST_SITEMAP_URL = "mulebi_last_sitemap_url_v1";
+const STORAGE_SITEMAP_LINKS_POOL = "mulebi_sitemap_links_pool_v1";
 
 type StoredSitemapLinksMap = Record<string, SitemapPostEntry[]>;
 

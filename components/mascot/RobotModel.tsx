@@ -70,7 +70,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createArtigenRobot(): {
+export function createMulebiRobot(): {
   rig: RobotRig;
   dispose: () => void;
 } {
@@ -230,7 +230,7 @@ export function createArtigenRobot(): {
 
   // --- Root Assembly ---
   const root = new THREE.Group();
-  root.name = "ArtigenRobotRoot";
+  root.name = "MulebiRobotRoot";
 
   // Contact shadow disc grounded under boots at y = -1.10
   const shadowTex = createContactShadowTexture();

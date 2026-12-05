@@ -408,7 +408,7 @@ export async function upsertUserProfile(user: User): Promise<void> {
   const fullName = clampStr(
     (user.user_metadata?.full_name as string | undefined) ||
       (user.user_metadata?.name as string | undefined) ||
-      "Usuário Artigen",
+      "Usuário Mulebi",
     160
   );
   const avatarUrl = clampStr(

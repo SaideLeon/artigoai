@@ -5,7 +5,7 @@ import PartnerInviteClient from "@/components/PartnerInviteClient";
 export const metadata: Metadata = {
   title: "Convite de Parceiro",
   description:
-    "Aceite seu convite exclusivo para o Programa de Parceiros Artigen.",
+    "Aceite seu convite exclusivo para o Programa de Parceiros Mulebi.",
   robots: {
     index: false,
     follow: false,

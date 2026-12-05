@@ -45,7 +45,7 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: "Abrir Estúdio",
         short_name: "Estúdio",
-        description: "Criar e editar artigos para blogs no estúdio Artigen",
+        description: "Criar e editar artigos para blogs no estúdio Mulebi",
         url: "/studio",
         icons: [
           {
@@ -58,7 +58,7 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         name: "Página Inicial",
         short_name: "Início",
-        description: "Visão geral, recursos e planos do Artigen",
+        description: "Visão geral, recursos e planos do Mulebi",
         url: "/",
         icons: [
           {

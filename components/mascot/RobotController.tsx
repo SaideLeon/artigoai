@@ -33,7 +33,7 @@ export type RobotControllerApi = {
 
 declare global {
   interface Window {
-    artigenRobot?: {
+    mulebiRobot?: {
       setAnimation: (next: RobotAnimationState) => void;
       setExpression: (next: RobotExpression) => void;
       triggerBlink: () => void;
@@ -115,14 +115,14 @@ export function useRobotStateController(
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.artigenRobot = {
+    window.mulebiRobot = {
       setAnimation,
       setExpression,
       triggerBlink,
       setPaused,
     };
     return () => {
-      delete window.artigenRobot;
+      delete window.mulebiRobot;
     };
   }, [setAnimation, setExpression, triggerBlink]);
 

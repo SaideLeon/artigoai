@@ -1,5 +1,5 @@
 -- =============================================================================
--- Artigen — Índice Esquemático do Banco PostgreSQL (Supabase)
+-- Mulebi — Índice Esquemático do Banco PostgreSQL (Supabase)
 -- =============================================================================
 -- Para facilitar a leitura e manutenção, o esquema foi dividido em módulos
 -- independentes e idempotentes. Execute-os na ordem numérica no SQL Editor

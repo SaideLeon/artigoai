@@ -9,7 +9,7 @@ create extension if not exists "pgcrypto";
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null default '',
-  full_name text not null default 'Usuário Artigen',
+  full_name text not null default 'Usuário Mulebi',
   avatar_url text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()

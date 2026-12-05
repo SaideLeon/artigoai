@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       tituloModulo:
         typeof script.tituloModulo === "string" && script.tituloModulo.trim()
           ? script.tituloModulo.trim()
-          : "Roteiro Artigen",
+          : "Roteiro Mulebi",
       resumoAula:
         typeof script.resumoAula === "string" ? script.resumoAula : "",
       hookInicial:
