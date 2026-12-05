@@ -4,6 +4,16 @@ export type SitemapPostEntry = {
   lastmod?: string;
 };
 
+export type InlineTextSegment =
+  | { type: "text"; value: string }
+  | { type: "link"; label: string; url: string };
+
+export type ContextualLinkCandidate = {
+  titulo: string;
+  url: string;
+  origem: "blog" | "referencia";
+};
+
 const TOPIC_STOPWORDS = new Set([
   "a",
   "ao",
@@ -64,6 +74,228 @@ const TOPIC_STOPWORDS = new Set([
   "con",
   "una",
 ]);
+
+export function isSafeHttpUrl(rawUrl: string): boolean {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeBlogOriginInput(rawInput: string): string {
+  const trimmed = (rawInput || "").trim();
+  if (!trimmed) return "";
+  try {
+    const withScheme = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed.replace(/^\/+/, "")}`;
+    const u = new URL(withScheme);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return `${u.protocol}//${u.host}`.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function isUrlFromBlogOrigin(
+  candidateUrl: string,
+  blogOriginOrUrl: string
+): boolean {
+  if (!isSafeHttpUrl(candidateUrl)) return false;
+  const normalizedOrigin = normalizeBlogOriginInput(blogOriginOrUrl);
+  if (!normalizedOrigin) return false;
+  try {
+    const candHost = new URL(candidateUrl.trim()).hostname
+      .toLowerCase()
+      .replace(/^www\./, "");
+    const blogHost = new URL(normalizedOrigin).hostname
+      .toLowerCase()
+      .replace(/^www\./, "");
+    if (!candHost || !blogHost) return false;
+    return candHost === blogHost;
+  } catch {
+    return false;
+  }
+}
+
+export function filterOwnBlogLinks<T extends { url: string }>(
+  entries: T[] = [],
+  blogOriginOrUrl: string
+): T[] {
+  const normalizedOrigin = normalizeBlogOriginInput(blogOriginOrUrl);
+  if (!normalizedOrigin || !Array.isArray(entries)) return [];
+  const seen = new Set<string>();
+  const filtered: T[] = [];
+  for (const item of entries) {
+    if (!item?.url || !isUrlFromBlogOrigin(item.url, normalizedOrigin)) {
+      continue;
+    }
+    const cleanUrl = item.url.trim();
+    const key = cleanUrl.replace(/\/+$/, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    filtered.push({ ...item, url: cleanUrl });
+  }
+  return filtered;
+}
+
+export function parseInlineMarkdownLinks(text: string): InlineTextSegment[] {
+  if (!text) return [];
+  const segments: InlineTextSegment[] = [];
+  const regex = /(!?)\[([^\]\n]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    const [fullMatch, bang, label, rawUrl] = match;
+    if (bang === "!") {
+      // Leave image markdown untouched as plain text
+      continue;
+    }
+
+    if (match.index > lastIndex) {
+      segments.push({
+        type: "text",
+        value: text.slice(lastIndex, match.index),
+      });
+    }
+
+    const cleanLabel = label.trim();
+    const cleanUrl = rawUrl.trim();
+    if (cleanLabel && isSafeHttpUrl(cleanUrl)) {
+      segments.push({
+        type: "link",
+        label: cleanLabel,
+        url: cleanUrl,
+      });
+    } else {
+      // Block unsafe URL protocols (javascript:, data:, etc.) and degrade gracefully to anchor text
+      segments.push({
+        type: "text",
+        value: cleanLabel || fullMatch,
+      });
+    }
+
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({
+      type: "text",
+      value: text.slice(lastIndex),
+    });
+  }
+
+  return segments;
+}
+
+export function stripMarkdownLinks(text: string): string {
+  if (!text) return "";
+  return text.replace(
+    /(?<!!)\[([^\]\n]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)/g,
+    "$1"
+  );
+}
+
+export function extractInlineLinkUrls(text: string): string[] {
+  if (!text) return [];
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const seg of parseInlineMarkdownLinks(text)) {
+    if (seg.type !== "link") continue;
+    const norm = seg.url.replace(/\/+$/, "");
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      urls.push(seg.url);
+    }
+  }
+  return urls;
+}
+
+export function renderParagraphWithLinksToHtml(
+  paragraph: string,
+  escapeHtmlFn: (value: string) => string
+): string {
+  const segments = parseInlineMarkdownLinks(paragraph);
+  if (segments.length === 0) return "";
+  return segments
+    .map((seg) => {
+      if (seg.type === "text") {
+        return escapeHtmlFn(seg.value);
+      }
+      if (!isSafeHttpUrl(seg.url)) {
+        return escapeHtmlFn(seg.label);
+      }
+      return `<a href="${escapeHtmlFn(
+        seg.url
+      )}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(14,165,233,0.55);text-underline-offset:3px">${escapeHtmlFn(
+        seg.label
+      )}</a>`;
+    })
+    .join("");
+}
+
+export function buildContextualLinkCandidates(params: {
+  ownBlogLinks?: SitemapPostEntry[];
+  referenceFontes?: Array<{ titulo: string; url: string }>;
+  usedUrls?: string[];
+  maxBlogLinks?: number;
+  maxRefLinks?: number;
+}): ContextualLinkCandidate[] {
+  const {
+    ownBlogLinks = [],
+    referenceFontes = [],
+    usedUrls = [],
+    maxBlogLinks = 6,
+    maxRefLinks = 5,
+  } = params;
+
+  const usedSet = new Set(
+    usedUrls
+      .filter((u) => typeof u === "string" && u.trim())
+      .map((u) => u.trim().replace(/\/+$/, ""))
+  );
+  const seenSet = new Set<string>();
+  const out: ContextualLinkCandidate[] = [];
+
+  let addedBlog = 0;
+  for (const entry of ownBlogLinks) {
+    if (addedBlog >= maxBlogLinks) break;
+    if (!entry?.url || !isSafeHttpUrl(entry.url)) continue;
+    const norm = entry.url.trim().replace(/\/+$/, "");
+    if (usedSet.has(norm) || seenSet.has(norm)) continue;
+    const titulo = (entry.titleHint || extractSlugTopicFromUrl(entry.url)).trim();
+    if (!titulo) continue;
+    seenSet.add(norm);
+    addedBlog++;
+    out.push({
+      titulo: titulo.slice(0, 140),
+      url: entry.url.trim(),
+      origem: "blog",
+    });
+  }
+
+  let addedRef = 0;
+  for (const ref of referenceFontes) {
+    if (addedRef >= maxRefLinks) break;
+    if (!ref?.url || !isSafeHttpUrl(ref.url)) continue;
+    const norm = ref.url.trim().replace(/\/+$/, "");
+    if (usedSet.has(norm) || seenSet.has(norm)) continue;
+    const titulo = (ref.titulo || extractSlugTopicFromUrl(ref.url) || ref.url).trim();
+    seenSet.add(norm);
+    addedRef++;
+    out.push({
+      titulo: titulo.slice(0, 140),
+      url: ref.url.trim(),
+      origem: "referencia",
+    });
+  }
+
+  return out;
+}
 
 export function normalizeTopicKey(topic: string): string {
   return topic

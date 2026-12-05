@@ -301,7 +301,7 @@ export default function SitemapIdeasModal({
     const targetUrl = (overrideUrl ?? urlInput).trim();
     if (!targetUrl) {
       setErro(
-        "Informe o endereço do blog ou do arquivo /sitemap.xml (ex.: https://www.maeemflor.site/sitemap.xml)."
+        "Adicione o link do seu blog aqui para eu conhecer o seu site (ex.: https://www.maeemflor.site)."
       );
       return;
     }
@@ -337,7 +337,7 @@ export default function SitemapIdeasModal({
       const data = await res.json();
       if (!res.ok) {
         throw new Error(
-          data.erro || "Não foi possível analisar o sitemap informado."
+          data.erro || "Não foi possível ler as páginas deste site."
         );
       }
 
@@ -543,15 +543,10 @@ export default function SitemapIdeasModal({
                 id="sitemap-ideas-title"
                 className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-lg"
               >
-                Descobrir Novos Temas pelo Sitemap
+                Conhecer Seu Blog &amp; Gerar Novos Temas
               </h2>
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Informe o link do blog ou{" "}
-                <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-slate-800 dark:text-indigo-300">
-                  /sitemap.xml
-                </code>{" "}
-                (inclusive múltiplos sitemaps do Blogger). A IA aprende o blog e
-                sugere pautas inéditas sem repetir o histórico.
+                Adicione o link do seu site aqui para eu conhecer o seu blog, aprender os assuntos já publicados e sugerir temas inéditos sem repetir o histórico.
               </p>
             </div>
           </div>
@@ -560,7 +555,7 @@ export default function SitemapIdeasModal({
             type="button"
             disabled={loading}
             onClick={onClose}
-            aria-label="Fechar janela de temas por sitemap"
+            aria-label="Fechar janela de ideias do blog"
             className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
@@ -586,7 +581,7 @@ export default function SitemapIdeasModal({
                   setErro("");
                   setUrlInput(e.target.value);
                 }}
-                placeholder="Ex.: https://www.maeemflor.site/sitemap.xml"
+                placeholder="Ex.: https://www.maeemflor.site"
                 className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
@@ -598,7 +593,7 @@ export default function SitemapIdeasModal({
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Analisando Sitemap…</span>
+                  <span>Conhecendo o site…</span>
                 </>
               ) : currentSuggestions.length > 0 &&
                 activeSiteOrigin === deriveOriginClient(urlInput) ? (
@@ -609,7 +604,7 @@ export default function SitemapIdeasModal({
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Analisar & Sugerir Temas</span>
+                  <span>Conhecer Site &amp; Sugerir</span>
                 </>
               )}
             </button>
@@ -629,7 +624,7 @@ export default function SitemapIdeasModal({
                     type="button"
                     disabled={loading}
                     onClick={() => {
-                      setUrlInput(site.sitemapUrl);
+                      setUrlInput(site.siteOrigin);
                       setActiveSiteOrigin(site.siteOrigin);
                     }}
                     className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium transition-colors ${
@@ -697,7 +692,7 @@ export default function SitemapIdeasModal({
             <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <div>
-                <p className="font-semibold">Erro ao processar sitemap</p>
+                <p className="font-semibold">Erro ao ler o seu site</p>
                 <p className="mt-0.5 leading-relaxed">{erro}</p>
               </div>
             </div>
@@ -709,12 +704,11 @@ export default function SitemapIdeasModal({
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-indigo-100 bg-indigo-50/40 px-6 py-10 text-center dark:border-indigo-900/40 dark:bg-indigo-950/20">
                   <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
                   <p className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Lendo sitemaps e estudando os posts existentes…
+                    Conhecendo o seu site e estudando os posts existentes…
                   </p>
                   <p className="mt-1 max-w-md text-xs text-slate-600 dark:text-slate-400">
-                    Estamos percorrendo o índice principal e sub-sitemaps (como
-                    páginas do Blogger), verificando seu histórico anterior e
-                    criando pautas inéditas com Gemini.
+                    Estamos percorrendo automaticamente os artigos publicados no blog,
+                    verificando o histórico anterior e criando pautas inéditas para o seu público.
                   </p>
                 </div>
               )}
@@ -728,14 +722,14 @@ export default function SitemapIdeasModal({
                           {siteTitle || activeSiteOrigin}
                         </h3>
                         <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                          {totalUrlsFound} URLs mapeadas
+                          {totalUrlsFound} artigos conhecidos
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-md bg-indigo-100 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
                           <Layers className="h-3 w-3" />
                           {sitemapsScanned.length}{" "}
                           {sitemapsScanned.length === 1
-                            ? "sitemap lido"
-                            : "sitemaps lidos"}
+                            ? "índice lido"
+                            : "índices lidos"}
                         </span>
                         {totalUrlsFound > 0 && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
@@ -770,7 +764,7 @@ export default function SitemapIdeasModal({
                     </div>
                   )}
 
-                  {/* Multi-sitemap list & sample URLs toggles */}
+                  {/* Site indexes & sample URLs toggles */}
                   <div className="mt-3 flex flex-wrap gap-3 text-[11px]">
                     {sitemapsScanned.length > 0 && (
                       <button
@@ -784,7 +778,7 @@ export default function SitemapIdeasModal({
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
                         <span>
-                          Ver {sitemapsScanned.length} arquivo(s) de sitemap
+                          Ver {sitemapsScanned.length} página(s) de índice do site
                         </span>
                       </button>
                     )}
@@ -928,23 +922,18 @@ export default function SitemapIdeasModal({
                   <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-10 text-center dark:border-slate-700 dark:bg-slate-800/30">
                     <BookOpen className="mx-auto h-9 w-9 text-indigo-500 dark:text-indigo-400" />
                     <h3 className="mt-3 text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Mapeie qualquer blog pelo sitemap
+                      Adicione seu link aqui para eu conhecer o seu site
                     </h3>
                     <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      Cole o link do seu blog ou{" "}
+                      Cole o endereço do seu blog (como{" "}
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        https://www.maeemflor.site/sitemap.xml
-                      </span>{" "}
-                      acima. Suportamos sitemaps únicos e índices com múltiplos
-                      sub-sitemaps (como{" "}
-                      <code className="rounded bg-slate-200/80 px-1 py-0.5 text-[11px] dark:bg-slate-700">
-                        sitemap.xml?page=1
-                      </code>
-                      ,{" "}
-                      <code className="rounded bg-slate-200/80 px-1 py-0.5 text-[11px] dark:bg-slate-700">
-                        page=2
-                      </code>{" "}
-                      do Blogger e índices do WordPress).
+                        https://www.maeemflor.site
+                      </span>
+                      ) acima. O sistema analisa automaticamente os artigos que você já publicou, sugere pautas inéditas e guarda links do próprio site para colocar em{" "}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        Leia também
+                      </span>
+                      .
                     </p>
                   </div>
                 )}

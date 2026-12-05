@@ -13,6 +13,15 @@ import {
   selectDiverseSitemapSample,
   splitReferenceAndLeiaTambemFontes,
 } from "@/lib/sitemap-analyzer";
+import {
+  buildContextualLinkCandidates,
+  extractInlineLinkUrls,
+  filterOwnBlogLinks,
+  isUrlFromBlogOrigin,
+  parseInlineMarkdownLinks,
+  renderParagraphWithLinksToHtml,
+  stripMarkdownLinks,
+} from "@/lib/sitemap-links";
 
 describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
   test("normalizes direct sitemap URL and bare blog domain into ordered candidates", () => {
@@ -219,7 +228,7 @@ describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
     );
   });
 
-  test("splits Leia também internal links from reference fontes and places Leia também before Fontes consultadas", () => {
+  test("splits Leia também own-blog links, renders inline contextual links discreetly, and omits bottom Fontes consultadas list", () => {
     const mixed = [
       {
         titulo: "Guia do próprio blog",
@@ -237,7 +246,57 @@ describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
     assert.equal(leiaTambem.length, 1);
     assert.equal(referencias.length, 1);
 
-    // Check ArticleStudioApp HTML export and ArticleWorkspace render Leia também strictly before Fontes consultadas
+    // Own-blog domain filtering strictly allows only same-blog URLs for Leia também
+    const onlyOwnBlog = filterOwnBlogLinks(
+      [
+        { url: "https://www.maeemflor.site/post-1.html", titulo: "Post 1" },
+        { url: "https://maeemflor.site/post-2.html", titulo: "Post 2" },
+        { url: "https://terceiros.com/outro-artigo", titulo: "Externo" },
+        { url: "javascript:alert(1)", titulo: "XSS" },
+      ],
+      "https://www.maeemflor.site"
+    );
+    assert.equal(onlyOwnBlog.length, 2);
+    assert.equal(
+      isUrlFromBlogOrigin("https://terceiros.com/x", "https://www.maeemflor.site"),
+      false
+    );
+
+    // Inline contextual links parse safely, block unsafe schemes, and render minimalist underlined links
+    const paragraph =
+      "Ao planejar [a rotina de sono do recém-nascido](https://www.maeemflor.site/sono) evite [texto suspeito](javascript:alert(1)).";
+    const parsed = parseInlineMarkdownLinks(paragraph);
+    assert.equal(parsed.some((s) => s.type === "link" && s.url === "https://www.maeemflor.site/sono"), true);
+    assert.equal(parsed.some((s) => s.type === "link" && s.url.startsWith("javascript:")), false);
+    assert.equal(
+      stripMarkdownLinks(paragraph),
+      "Ao planejar a rotina de sono do recém-nascido evite texto suspeito."
+    );
+    assert.deepEqual(extractInlineLinkUrls(paragraph), [
+      "https://www.maeemflor.site/sono",
+    ]);
+
+    const escape = (s: string) =>
+      s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const renderedHtml = renderParagraphWithLinksToHtml(paragraph, escape);
+    assert.ok(renderedHtml.includes('href="https://www.maeemflor.site/sono"'));
+    assert.ok(!renderedHtml.includes("javascript:alert"));
+
+    // Contextual candidates deduplicate URLs already linked in prior sections
+    const candidates = buildContextualLinkCandidates({
+      ownBlogLinks: [
+        { url: "https://www.maeemflor.site/sono", titleHint: "Rotina de sono" },
+        { url: "https://www.maeemflor.site/enxoval", titleHint: "Enxoval" },
+      ],
+      referenceFontes: [
+        { url: "https://pubmed.ncbi.nlm.nih.gov/12345", titulo: "Estudo" },
+      ],
+      usedUrls: ["https://www.maeemflor.site/sono"],
+    });
+    assert.equal(candidates.length, 2);
+    assert.ok(!candidates.some((c) => c.url.endsWith("/sono")));
+
+    // Export HTML and ArticleWorkspace must omit bottom Fontes consultadas / primary-secondary lists
     const studioSource = fs.readFileSync(
       path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
       "utf8"
@@ -247,15 +306,36 @@ describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
       "utf8"
     );
 
-    assert.ok(studioSource.includes("${corpo}${leiaTambemHtml}${fontesHtml}"));
+    assert.ok(studioSource.includes("${corpo}${leiaTambemHtml}</body>"));
+    assert.ok(!studioSource.includes("fontesHtml"));
+    assert.ok(!workspaceSource.includes("## Fontes consultadas"));
+    assert.ok(workspaceSource.includes("## Leia também"));
+    assert.ok(workspaceSource.includes('aria-label="Leia também"'));
+  });
 
-    const copyLeiaIdx = workspaceSource.indexOf("## Leia também");
-    const copyFontesIdx = workspaceSource.indexOf("## Fontes consultadas");
-    assert.ok(copyLeiaIdx > 0 && copyFontesIdx > copyLeiaIdx);
+  test("UI components ask for blog link across flows, mark Recomendado, and omit technical sitemap wording", () => {
+    const configForm = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleConfigForm.tsx"),
+      "utf8"
+    );
+    const modalSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "SitemapIdeasModal.tsx"),
+      "utf8"
+    );
+    const voiceSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "VoiceNarrationModal.tsx"),
+      "utf8"
+    );
 
-    const wsLeiaIdx = workspaceSource.indexOf('aria-label="Leia também"');
-    const wsFontesIdx = workspaceSource.indexOf("Fontes consultadas", copyFontesIdx + 20);
-    assert.ok(wsLeiaIdx > 0 && wsFontesIdx > wsLeiaIdx);
+    assert.ok(configForm.includes("Recomendado"));
+    assert.ok(configForm.includes("Link do seu blog"));
+    assert.ok(voiceSource.includes("Link do seu blog"));
+    assert.ok(modalSource.includes("Adicione o link do seu site aqui"));
+
+    // Ensure no user-facing technical sitemap wording appears in UI labels/copy
+    assert.doesNotMatch(configForm, /\/sitemap\.xml|pelo Sitemap|Analise.*sitemap/i);
+    assert.doesNotMatch(modalSource, /Analisando Sitemap|pelo sitemap|arquivo\(s\) de sitemap|Erro ao processar sitemap/i);
+    assert.doesNotMatch(voiceSource, /sitemap/i);
   });
 });
 

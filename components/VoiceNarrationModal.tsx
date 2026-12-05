@@ -19,6 +19,7 @@ import {
   AlertCircle,
   Plus,
   Link2,
+  Globe,
 } from "lucide-react";
 import MicMascotScene from "@/components/mascot/MicMascotScene";
 import {
@@ -42,6 +43,7 @@ export type VoiceNarrationApplyPayload = {
   pesquisaWeb: ModoPesquisa;
   narracao: string;
   links?: string[];
+  blogUrl?: string;
   autoGenerate: boolean;
 };
 
@@ -56,6 +58,7 @@ type VoiceNarrationModalProps = {
   initialPesquisaWeb: ModoPesquisa;
   initialNarracao: string;
   initialLinks?: string[];
+  initialBlogUrl?: string;
   planoGeracao: PlanoGeracao;
   onRecordingStateChange?: (recording: boolean) => void;
   onClose: () => void;
@@ -95,6 +98,7 @@ export default function VoiceNarrationModal({
   initialPesquisaWeb,
   initialNarracao,
   initialLinks = [],
+  initialBlogUrl = "",
   planoGeracao,
   onRecordingStateChange,
   onClose,
@@ -119,6 +123,7 @@ export default function VoiceNarrationModal({
   const [idioma, setIdioma] = useState(initialIdioma);
   const [incluirImagens, setIncluirImagens] = useState(initialIncluirImagens);
   const [primeiraPessoa, setPrimeiraPessoa] = useState(initialPrimeiraPessoa);
+  const [blogUrl, setBlogUrl] = useState(initialBlogUrl);
   const [linksText, setLinksText] = useState(initialLinks.join("\n"));
 
   // Reviewed / organized narration outputs
@@ -498,6 +503,7 @@ export default function VoiceNarrationModal({
       pesquisaWeb,
       narracao: narracaoOrganizada.trim(),
       links: parsedLinks,
+      blogUrl: blogUrl.trim(),
       autoGenerate,
     });
   }
@@ -674,21 +680,40 @@ export default function VoiceNarrationModal({
                   </select>
                 </div>
 
-                {/* Primary reference links inside voice modal */}
+                {/* Blog URL for knowing site & Leia também */}
+                <div>
+                  <label
+                    htmlFor="voice-blog-url"
+                    className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                    <span>Link do seu blog (opcional)</span>
+                  </label>
+                  <input
+                    id="voice-blog-url"
+                    type="text"
+                    value={blogUrl}
+                    onChange={(e) => setBlogUrl(e.target.value)}
+                    placeholder="Adicione seu link aqui para eu conhecer o seu site e sugerir Leia também"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  />
+                </div>
+
+                {/* Reference links inside voice modal */}
                 <div>
                   <label
                     htmlFor="voice-links"
                     className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200"
                   >
                     <Link2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>Links de referência — Fonte primária (opcional)</span>
+                    <span>Links de referência (opcional)</span>
                   </label>
                   <textarea
                     id="voice-links"
                     rows={2}
                     value={linksText}
                     onChange={(e) => setLinksText(e.target.value)}
-                    placeholder="Cole até 5 links (um por linha). O Mulébi lê estes links primeiro como fonte primária."
+                    placeholder="Cole até 5 links de apoio (um por linha) para contextualizar discretamente no texto."
                     className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>

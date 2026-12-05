@@ -19,7 +19,6 @@ import {
   Loader2,
   BookOpen,
   ExternalLink,
-  SearchCheck,
   Info,
   Link2,
 } from "lucide-react";
@@ -27,7 +26,12 @@ import { motion } from "motion/react";
 import BrandLogo from "@/components/BrandLogo";
 import RobotScene from "@/components/mascot/RobotScene";
 import WritingMascotScene from "@/components/mascot/WritingMascotScene";
-import { splitReferenceAndLeiaTambemFontes } from "@/lib/sitemap-links";
+import {
+  extractInlineLinkUrls,
+  parseInlineMarkdownLinks,
+  splitReferenceAndLeiaTambemFontes,
+  stripMarkdownLinks,
+} from "@/lib/sitemap-links";
 import type { FontePesquisa, Secao, WorkspaceTab } from "@/lib/types";
 
 type ArticleWorkspaceProps = {
@@ -76,7 +80,27 @@ const EXEMPLOS_RAPIDOS = [
 
 function contarPalavrasTexto(texto?: string) {
   if (!texto) return 0;
-  return texto.trim().split(/\s+/).filter(Boolean).length;
+  return stripMarkdownLinks(texto).trim().split(/\s+/).filter(Boolean).length;
+}
+
+function renderParagraphWithContextualLinks(paragrafo: string) {
+  const segments = parseInlineMarkdownLinks(paragrafo);
+  if (segments.length === 0) return paragrafo;
+  return segments.map((seg, idx) =>
+    seg.type === "link" ? (
+      <a
+        key={`${idx}-${seg.url}`}
+        href={seg.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-inherit underline decoration-sky-500/55 decoration-[1.5px] underline-offset-[3px] transition-colors hover:text-sky-700 hover:decoration-sky-600 dark:hover:text-sky-300 dark:hover:decoration-sky-400"
+      >
+        {seg.label}
+      </a>
+    ) : (
+      <span key={idx}>{seg.value}</span>
+    )
+  );
 }
 
 export type SourceBadgeProps = {
@@ -88,77 +112,17 @@ export type SourceBadgeProps = {
 export function SourceBadge({
   primaryCount,
   secondaryCount,
-  variant = "badges",
 }: SourceBadgeProps) {
-  if (primaryCount <= 0 && secondaryCount <= 0) return null;
-
-  if (variant === "inline") {
-    return (
-      <span
-        aria-label={`Atribuição de fontes: ${primaryCount} primária(s) e ${secondaryCount} secundária(s)`}
-        className="inline-flex flex-wrap items-center gap-1.5 font-medium tabular-nums"
-      >
-        {primaryCount > 0 && (
-          <span
-            title="Links fornecidos por si (fonte primária)"
-            className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"
-          >
-            <Link2 className="h-3.5 w-3.5" />
-            <span>
-              {primaryCount} {primaryCount === 1 ? "primária" : "primárias"}
-            </span>
-          </span>
-        )}
-        {primaryCount > 0 && secondaryCount > 0 && (
-          <span className="text-slate-400" aria-hidden="true">
-            ·
-          </span>
-        )}
-        {secondaryCount > 0 && (
-          <span
-            title="Fontes complementares pesquisadas na web"
-            className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300"
-          >
-            <SearchCheck className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-            <span>
-              {secondaryCount}{" "}
-              {secondarySourcesLabel(secondaryCount)}
-            </span>
-          </span>
-        )}
-      </span>
-    );
-  }
-
+  const total = Math.max(0, primaryCount) + Math.max(0, secondaryCount);
+  if (total <= 0) return null;
   return (
-    <div
-      aria-label={`Atribuição de fontes: ${primaryCount} primária(s) e ${secondaryCount} secundária(s)`}
-      className="flex flex-wrap items-center gap-2 text-[11px] font-semibold tabular-nums"
-    >
-      <span
-        title="Links fornecidos por si como fonte primária"
-        className="inline-flex items-center gap-1 rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300"
-      >
-        <Link2 className="h-3 w-3" />
-        <span>
-          {primaryCount} {primaryCount === 1 ? "primária" : "primárias"}
-        </span>
+    <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-400 tabular-nums">
+      <Link2 className="h-3.5 w-3.5" />
+      <span>
+        {total} {total === 1 ? "link contextual" : "links contextuais"}
       </span>
-      <span
-        title="Páginas complementares da pesquisa na web"
-        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-      >
-        <SearchCheck className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
-        <span>
-          {secondaryCount} {secondarySourcesLabel(secondaryCount)}
-        </span>
-      </span>
-    </div>
+    </span>
   );
-}
-
-function secondarySourcesLabel(count: number) {
-  return count === 1 ? "secundária" : "secundárias";
 }
 
 export default function ArticleWorkspace({
@@ -201,10 +165,10 @@ export default function ArticleWorkspace({
   const activeWritingIndex = ocupado ? secoes.findIndex((s) => !s.texto) : -1;
   const { leiaTambem: leiaTambemLinks, referencias: referenceFontes } =
     splitReferenceAndLeiaTambemFontes(fontes);
-  const primarySourcesCount = referenceFontes.filter(
-    (f) => f.tipo === "primaria"
-  ).length;
-  const secondarySourcesCount = referenceFontes.length - primarySourcesCount;
+  const inlineContextualCount = secoes.reduce(
+    (acc, s) => acc + extractInlineLinkUrls(s.texto ?? "").length,
+    0
+  );
 
   async function copiarTexto() {
     if (!temConteudo) return;
@@ -217,11 +181,6 @@ export default function ArticleWorkspace({
       leiaTambemLinks.length > 0
         ? `\n## Leia também\n\n${leiaTambemLinks
             .map((l) => `- [${l.titulo}](${l.url})`)
-            .join("\n")}`
-        : "",
-      referenceFontes.length > 0
-        ? `\n## Fontes consultadas\n\n${referenceFontes
-            .map((f, idx) => `${idx + 1}. [${f.titulo}](${f.url})`)
             .join("\n")}`
         : "",
     ];
@@ -238,7 +197,7 @@ export default function ArticleWorkspace({
   const textoCompleto = [
     titulo,
     descricao,
-    ...secoes.map((s) => `${s.titulo} ${s.texto ?? ""}`),
+    ...secoes.map((s) => `${s.titulo} ${stripMarkdownLinks(s.texto ?? "")}`),
   ]
     .join(" ")
     .toLowerCase();
@@ -543,21 +502,21 @@ export default function ArticleWorkspace({
               <span>
                 {primeiraPessoa ? "Primeira pessoa" : "Terceira pessoa"}
               </span>
-              {(pesquisaUsada || referenceFontes.length > 0) && (
+              {(pesquisaUsada ||
+                inlineContextualCount > 0 ||
+                referenceFontes.length > 0) && (
                 <>
                   <span aria-hidden="true">·</span>
-                  {referenceFontes.length > 0 ? (
-                    <SourceBadge
-                      primaryCount={primarySourcesCount}
-                      secondaryCount={secondarySourcesCount}
-                      variant="inline"
-                    />
-                  ) : (
-                    <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-400">
-                      <SearchCheck className="h-3.5 w-3.5" />
-                      Pesquisa web
-                    </span>
-                  )}
+                  <span className="inline-flex items-center gap-1 font-medium text-indigo-700 dark:text-indigo-400 tabular-nums">
+                    <Link2 className="h-3.5 w-3.5" />
+                    {inlineContextualCount > 0
+                      ? `${inlineContextualCount} ${
+                          inlineContextualCount === 1
+                            ? "link contextual"
+                            : "links contextuais"
+                        }`
+                      : "Pesquisa web"}
+                  </span>
                 </>
               )}
               {leiaTambemLinks.length > 0 && (
@@ -641,7 +600,7 @@ export default function ArticleWorkspace({
                   {sec.texto ? (
                     <div className="space-y-4 font-serif text-[17px] leading-[1.78] text-slate-800 dark:text-slate-200">
                       {sec.texto.split(/\n\s*\n/).map((paragrafo, pIdx) => (
-                        <p key={pIdx}>{paragrafo}</p>
+                        <p key={pIdx}>{renderParagraphWithContextualLinks(paragrafo)}</p>
                       ))}
                     </div>
                   ) : i === activeWritingIndex ? (
@@ -746,55 +705,6 @@ export default function ArticleWorkspace({
                     );
                   })}
                 </ul>
-              </aside>
-            )}
-
-            {referenceFontes.length > 0 && (
-              <aside className="mt-8 border-t border-slate-200 pt-6 dark:border-slate-800">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Fontes consultadas
-                  </h3>
-                  <SourceBadge
-                    primaryCount={primarySourcesCount}
-                    secondaryCount={secondarySourcesCount}
-                  />
-                </div>
-                <ol className="mt-3 space-y-2.5 text-xs text-slate-600 dark:text-slate-400">
-                  {referenceFontes.map((fonte, idx) => {
-                    const safeHref = /^https?:\/\//i.test(fonte.url)
-                      ? fonte.url
-                      : "#";
-                    const isPrimaria = fonte.tipo === "primaria";
-                    return (
-                      <li key={fonte.url} className="flex flex-wrap items-start gap-2">
-                        <span className="font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                          {idx + 1}.
-                        </span>
-                        {fonte.tipo && (
-                          <span
-                            className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              isPrimaria
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300"
-                                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                            }`}
-                          >
-                            {isPrimaria ? "Fonte primária" : "Apoio secundário"}
-                          </span>
-                        )}
-                        <a
-                          href={safeHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-indigo-700 hover:underline dark:text-indigo-400 break-all"
-                        >
-                          <span>{fonte.titulo}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0" />
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ol>
               </aside>
             )}
           </motion.article>

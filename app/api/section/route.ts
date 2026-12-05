@@ -7,7 +7,14 @@ import {
   attachGuestQuotaCookie,
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
+import { isSafeHttpUrl } from "@/lib/sitemap-links";
 import { getEstiloImagemConfig } from "@/lib/types";
+
+type RawContextualLink = {
+  titulo?: string;
+  url?: string;
+  origem?: string;
+};
 
 export async function POST(req: Request) {
   try {
@@ -26,6 +33,8 @@ export async function POST(req: Request) {
       contextoPrimario = "",
       narracao = "",
       estiloImagem,
+      linksContextuais = [],
+      linksJaUsados = [],
       plano: rawPlano,
       sessionKey,
     } = await req.json();
@@ -56,6 +65,51 @@ export async function POST(req: Request) {
     const primarioLimpo =
       typeof contextoPrimario === "string" ? contextoPrimario.trim() : "";
 
+    const usedUrlsSet = new Set(
+      Array.isArray(linksJaUsados)
+        ? linksJaUsados
+            .filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+            .map((u) => u.trim().replace(/\/+$/, ""))
+        : []
+    );
+
+    const validContextualLinks = Array.isArray(linksContextuais)
+      ? (linksContextuais as RawContextualLink[])
+          .filter(
+            (item) =>
+              item &&
+              typeof item.url === "string" &&
+              isSafeHttpUrl(item.url) &&
+              !usedUrlsSet.has(item.url.trim().replace(/\/+$/, ""))
+          )
+          .slice(0, 12)
+          .map((item) => ({
+            titulo:
+              typeof item.titulo === "string" && item.titulo.trim()
+                ? item.titulo.trim().slice(0, 140)
+                : item.url!.trim(),
+            url: item.url!.trim(),
+            origem: item.origem === "blog" ? "artigo do próprio blog" : "referência",
+          }))
+      : [];
+
+    const linkingInstructions =
+      validContextualLinks.length > 0
+        ? `\nLINKAGEM CONTEXTUAL ORGÂNICA E DISCRETA (SEO):
+Links disponíveis para citar apenas onde fizer sentido natural nesta secção:
+${validContextualLinks
+  .map((l, idx) => `${idx + 1}. "${l.titulo}" (${l.origem}) -> ${l.url}`)
+  .join("\n")}
+
+Regras de ouro para a linkagem contextual:
+- Insere o link diretamente em Markdown por cima da frase que contextualiza aquele assunto, no formato [frase âncora descritiva](URL_EXATA).
+- O texto âncora DEVE ser descritivo e fluir naturalmente na leitura (ex.: "como mostramos ao organizar [a rotina de sono do recém-nascido](URL)"), explicando ao leitor o que encontrará na página ligada. NUNCA uses textos genéricos como "clique aqui", "veja mais", "leia aqui" ou URLs soltas no texto.
+- Numa frase ou secção pode existir 1 ou 2 links contextuais, OU NENHUM — nunca forces um link se o tema da secção não pedir naturalmente, e não interrompas a fluidez da leitura.
+- Dá preferência a links do próprio blog quando aprofundarem ou complementarem um conceito citado no parágrafo.
+- NUNCA escrevas expressões como "fonte primária", "apoio secundário", "fontes consultadas" nem cries listas de links no final da secção; os links ficam apenas de forma minimalista e discreta dentro dos parágrafos.
+- Usa APENAS URLs exatas da lista acima (nunca inventes links).`
+        : `\nNota de estilo: NUNCA escrevas expressões como "fonte primária", "apoio secundário" ou listas de bibliografia dentro do texto corrido.`;
+
     const extras = [
       descricao ? `Enquadramento geral: ${descricao}.` : "",
       `Tom desejado: ${tom}.`,
@@ -69,11 +123,12 @@ export async function POST(req: Request) {
         ? `\nNarração explicada pelo utilizador (incorpora, melhora e aprofunda os detalhes, ideias, exemplos e história relevantes para esta secção, transformando a fala numa escrita rica e profissional sem perder a essência):\n"""\n${narracaoLimpa}\n"""`
         : "",
       primarioLimpo
-        ? `\nFONTES PRIMÁRIAS FORNECIDAS PELO UTILIZADOR (PRIORIDADE MÁXIMA):\nEstes dados são a obra/referência original enviada pelo utilizador. Ancora esta secção prioritariamente nos factos, argumentos, exemplos e informações presentes nestas fontes primárias, sem jamais ignorá-las:\n${primarioLimpo}`
+        ? `\nBASE DE INFORMAÇÃO FORNECIDA PELO UTILIZADOR (PRIORIDADE MÁXIMA):\nAncora esta secção prioritariamente nos factos, argumentos, exemplos e informações presentes neste material:\n${primarioLimpo}`
         : "",
       contextoPesquisa
-        ? `\nInformação pesquisada (prioriza sempre as fontes primárias do utilizador e usa as fontes secundárias da web apenas como apoio contextual, sem inventar estatísticas):\n${contextoPesquisa}`
+        ? `\nInformação pesquisada de apoio (usa apenas factos reais como suporte contextual, sem inventar estatísticas):\n${contextoPesquisa}`
         : "",
+      linkingInstructions,
     ]
       .filter(Boolean)
       .join("\n");

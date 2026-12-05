@@ -73,6 +73,11 @@ type ArticleConfigFormProps = {
   onClearNarracao: () => void;
   onAbrirSitemapIdeas: () => void;
   sitemapSiteOrigin?: string;
+  blogUrl?: string;
+  onChangeBlogUrl?: (val: string) => void;
+  onConhecerBlog?: () => void;
+  conhecendoBlog?: boolean;
+  erroBlogUrl?: string;
   leiaTambemLinks?: FontePesquisa[];
   onRemoverLeiaTambemLink?: (url: string) => void;
   onSortearLeiaTambem?: () => void;
@@ -119,6 +124,11 @@ export default function ArticleConfigForm({
   onClearNarracao,
   onAbrirSitemapIdeas,
   sitemapSiteOrigin = "",
+  blogUrl = "",
+  onChangeBlogUrl,
+  onConhecerBlog,
+  conhecendoBlog = false,
+  erroBlogUrl = "",
   leiaTambemLinks = [],
   onRemoverLeiaTambemLink,
   onSortearLeiaTambem,
@@ -323,15 +333,20 @@ export default function ArticleConfigForm({
           )}
         </div>
 
-        {/* Descoberta de Novos Temas por Sitemap */}
+        {/* Descoberta de Novos Temas pelo Blog (Recomendado) */}
         <div className="rounded-xl border border-sky-200/80 bg-gradient-to-r from-[#F0F9FF] via-[#EFF6FF] to-[#EEF2FF] p-3 dark:border-sky-500/30 dark:from-[#0C223D] dark:via-[#111E3E] dark:to-[#171A40]">
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-white">
-                Ideias de pauta pelo Sitemap
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  Criar a partir do seu blog
+                </p>
+                <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  Recomendado
+                </span>
+              </div>
               <p className="mt-0.5 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-                Analise <code className="font-semibold text-sky-700 dark:text-sky-300">/sitemap.xml</code> do blog (inclusive Blogger múltiplo) e receba novos temas sem repetir o histórico.
+                Adicione seu link aqui para eu conhecer o seu site, sugerir temas inéditos e ligar os posts com Leia também.
               </p>
             </div>
             <button
@@ -341,71 +356,9 @@ export default function ArticleConfigForm({
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-sky-300/80 bg-white px-3 py-2 text-xs font-semibold text-sky-800 shadow-2xs transition-colors hover:bg-sky-50 disabled:opacity-50 dark:border-sky-700 dark:bg-slate-900 dark:text-sky-200 dark:hover:bg-slate-800"
             >
               <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span>Analisar Blog</span>
+              <span>Conhecer Blog</span>
             </button>
           </div>
-          {leiaTambemLinks.length > 0 && (
-            <div className="mt-2.5 space-y-1.5 rounded-lg border border-sky-200/80 bg-white/90 p-2.5 text-[11px] dark:border-sky-500/30 dark:bg-slate-900/90">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-sky-900 dark:text-sky-200">
-                  Leia também ({leiaTambemLinks.length}{" "}
-                  {leiaTambemLinks.length === 1 ? "link" : "links"} do próprio site
-                  {sitemapSiteOrigin
-                    ? ` · ${sitemapSiteOrigin.replace(/^https?:\/\//i, "")}`
-                    : ""}
-                  )
-                </span>
-                <div className="flex items-center gap-2">
-                  {onSortearLeiaTambem && (
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={onSortearLeiaTambem}
-                      className="font-semibold text-sky-700 hover:underline disabled:opacity-50 dark:text-sky-300"
-                    >
-                      Sortear outros
-                    </button>
-                  )}
-                  {onLimparLeiaTambem && (
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={onLimparLeiaTambem}
-                      className="font-semibold text-rose-600 hover:underline disabled:opacity-50 dark:text-rose-400"
-                    >
-                      Limpar
-                    </button>
-                  )}
-                </div>
-              </div>
-              <ul className="space-y-1">
-                {leiaTambemLinks.map((item) => (
-                  <li
-                    key={item.url}
-                    className="flex items-center justify-between gap-1.5 rounded-md bg-sky-50/70 px-2 py-1 dark:bg-sky-950/40"
-                  >
-                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                      {item.titulo}
-                    </span>
-                    {onRemoverLeiaTambemLink && (
-                      <button
-                        type="button"
-                        disabled={ocupado}
-                        onClick={() => onRemoverLeiaTambemLink(item.url)}
-                        aria-label={`Remover ${item.titulo} de Leia também`}
-                        className="shrink-0 text-slate-400 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-                Serão inseridos no final do post antes das fontes de referência.
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Tema ou Título Principal */}
@@ -466,7 +419,127 @@ export default function ArticleConfigForm({
           )}
         </div>
 
-        {/* Links de Referência (Fonte Primária) */}
+        {/* Link do Seu Blog (Para conhecer o site e gerar Leia também) */}
+        <div className="rounded-xl border border-sky-200/80 bg-sky-50/35 p-3 dark:border-sky-800/50 dark:bg-sky-950/20">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label
+              htmlFor="campo-link-blog"
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100"
+            >
+              <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Link do seu blog</span>
+              <span className="font-normal text-slate-400 dark:text-slate-500">
+                (opcional)
+              </span>
+            </label>
+          </div>
+          <p className="mb-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+            Adicione seu link aqui para eu conhecer o seu site, ligar frases aos seus posts e preencher &ldquo;Leia também&rdquo; no final do artigo.
+          </p>
+          <div className="flex gap-1.5">
+            <input
+              id="campo-link-blog"
+              type="url"
+              value={blogUrl}
+              disabled={ocupado || conhecendoBlog}
+              onChange={(e) => onChangeBlogUrl?.(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && blogUrl.trim() && onConhecerBlog) {
+                  e.preventDefault();
+                  onConhecerBlog();
+                }
+              }}
+              placeholder="https://www.seublog.com"
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/15 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+            />
+            {onConhecerBlog && (
+              <button
+                type="button"
+                disabled={ocupado || conhecendoBlog || !blogUrl.trim()}
+                onClick={onConhecerBlog}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-700 disabled:opacity-45"
+              >
+                {conhecendoBlog ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Lendo…</span>
+                  </>
+                ) : (
+                  <span>Conhecer site</span>
+                )}
+              </button>
+            )}
+          </div>
+          {erroBlogUrl && (
+            <p className="mt-1.5 text-[11px] text-rose-600 dark:text-rose-400">
+              {erroBlogUrl}
+            </p>
+          )}
+          {leiaTambemLinks.length > 0 && (
+            <div className="mt-2.5 space-y-1.5 rounded-lg border border-sky-200/80 bg-white/90 p-2.5 text-[11px] dark:border-sky-500/30 dark:bg-slate-900/90">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-sky-900 dark:text-sky-200">
+                  Leia também ({leiaTambemLinks.length}{" "}
+                  {leiaTambemLinks.length === 1 ? "link" : "links"} do próprio site
+                  {sitemapSiteOrigin
+                    ? ` · ${sitemapSiteOrigin.replace(/^https?:\/\//i, "")}`
+                    : ""}
+                  )
+                </span>
+                <div className="flex items-center gap-2">
+                  {onSortearLeiaTambem && (
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={onSortearLeiaTambem}
+                      className="font-semibold text-sky-700 hover:underline disabled:opacity-50 dark:text-sky-300"
+                    >
+                      Sortear outros
+                    </button>
+                  )}
+                  {onLimparLeiaTambem && (
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={onLimparLeiaTambem}
+                      className="font-semibold text-rose-600 hover:underline disabled:opacity-50 dark:text-rose-400"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              </div>
+              <ul className="space-y-1">
+                {leiaTambemLinks.map((item) => (
+                  <li
+                    key={item.url}
+                    className="flex items-center justify-between gap-1.5 rounded-md bg-sky-50/70 px-2 py-1 dark:bg-sky-950/40"
+                  >
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {item.titulo}
+                    </span>
+                    {onRemoverLeiaTambemLink && (
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => onRemoverLeiaTambemLink(item.url)}
+                        aria-label={`Remover ${item.titulo} de Leia também`}
+                        className="shrink-0 text-slate-400 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                Estes artigos do seu site aparecerão no final do post em &ldquo;Leia também&rdquo;.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Links de Referência */}
         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-800/50 dark:bg-emerald-950/20">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <label
@@ -475,8 +548,8 @@ export default function ArticleConfigForm({
             >
               <Link2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Links de referência</span>
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                Fonte primária
+              <span className="font-normal text-slate-400 dark:text-slate-500">
+                (opcional)
               </span>
             </label>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">
@@ -484,7 +557,7 @@ export default function ArticleConfigForm({
             </span>
           </div>
           <p className="mb-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-            Se enviar links, o sistema acede e raspa primeiro o conteúdo deles como fonte primária. Outras páginas da web entram apenas como apoio secundário.
+            Se enviar links, o sistema consulta essas páginas primeiro e insere referências discretamente por cima das frases relevantes.
           </p>
           <div className="flex gap-1.5">
             <input
@@ -502,7 +575,7 @@ export default function ArticleConfigForm({
                   adicionarLinks(novoLink);
                 }
               }}
-              placeholder="https://seu-link.com/trabalho-original"
+              placeholder="https://seu-link.com/artigo-de-apoio"
               className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             <button

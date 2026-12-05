@@ -374,7 +374,7 @@ export async function POST(req: Request) {
     const rawUrl = typeof body.url === "string" ? body.url.trim() : "";
     if (!rawUrl || rawUrl.length > 500) {
       return NextResponse.json(
-        { erro: "Informe um link válido do blog ou do arquivo /sitemap.xml." },
+        { erro: "Adicione um link válido do seu blog ou site." },
         { status: 400 }
       );
     }
@@ -411,7 +411,7 @@ export async function POST(req: Request) {
         {
           erro:
             (err as Error).message ||
-            "Não foi possível acessar ou interpretar o sitemap informado.",
+            "Não foi possível conhecer as páginas do site informado.",
         },
         { status: 422 }
       );
@@ -556,7 +556,7 @@ export async function POST(req: Request) {
       {
         erro:
           (err as Error).message ||
-          "Erro inesperado ao analisar o sitemap e gerar sugestões.",
+          "Erro inesperado ao conhecer o seu blog e gerar sugestões.",
       },
       { status: 500 }
     );

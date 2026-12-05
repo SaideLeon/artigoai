@@ -107,7 +107,7 @@ export function normalizeBlogSiteAndSitemapInput(rawInput: string): {
 } {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    throw new Error("Informe o link do blog ou do arquivo /sitemap.xml.");
+    throw new Error("Adicione o link do seu site ou blog.");
   }
 
   const withScheme = /^https?:\/\//i.test(trimmed)
@@ -118,7 +118,7 @@ export function normalizeBlogSiteAndSitemapInput(rawInput: string): {
   try {
     parsed = new URL(withScheme);
   } catch {
-    throw new Error("Link inválido. Informe uma URL válida como https://exemplo.com/sitemap.xml.");
+    throw new Error("Link inválido. Informe um endereço válido como https://www.seusite.com.");
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
@@ -500,8 +500,8 @@ export async function discoverBlogSitemapData(
   if (!rootParsed) {
     throw new Error(
       lastErrorMessage
-        ? `Não foi possível ler o sitemap deste site (${lastErrorMessage}). Verifique se o endereço possui /sitemap.xml acessível publicamente.`
-        : "Não foi possível localizar um arquivo /sitemap.xml válido neste endereço."
+        ? `Não foi possível ler as páginas deste site (${lastErrorMessage}). Verifique se o blog está acessível publicamente.`
+        : "Não foi possível localizar os artigos publicados neste endereço."
     );
   }
 

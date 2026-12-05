@@ -18,11 +18,20 @@ import VoiceNarrationModal, {
 } from "@/components/VoiceNarrationModal";
 import SitemapIdeasModal, {
   readStoredSitemapPool,
+  writeStoredSitemapPool,
   type SitemapTopicApplyPayload,
 } from "@/components/SitemapIdeasModal";
 import {
+  buildContextualLinkCandidates,
+  extractInlineLinkUrls,
+  filterOwnBlogLinks,
+  isSafeHttpUrl,
+  normalizeBlogOriginInput,
   pickRelatedSitemapLinks,
+  renderParagraphWithLinksToHtml,
   splitReferenceAndLeiaTambemFontes,
+  stripMarkdownLinks,
+  type SitemapPostEntry,
 } from "@/lib/sitemap-links";
 import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
 import { useAuth } from "@/components/AuthProvider";
@@ -161,7 +170,12 @@ function escapeHtml(text: string) {
 
 function contarPalavras(secoes: Secao[]) {
   return secoes.reduce(
-    (n, s) => n + (s.texto?.trim().split(/\s+/).filter(Boolean).length ?? 0),
+    (n, s) =>
+      n +
+      (stripMarkdownLinks(s.texto ?? "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length ?? 0),
     0
   );
 }
@@ -186,18 +200,18 @@ export function buildArtigoHtmlDocument(
         }${(s.texto ?? "")
           .split(/\n\s*\n/)
           .filter(Boolean)
-          .map((p) => `<p>${escapeHtml(p)}</p>`)
+          .map((p) => `<p>${renderParagraphWithLinksToHtml(p, escapeHtml)}</p>`)
           .join("")}</section>`
     )
     .join("");
 
-  const { leiaTambem, referencias } = splitReferenceAndLeiaTambemFontes(fontes);
+  const { leiaTambem } = splitReferenceAndLeiaTambemFontes(fontes);
 
   const leiaTambemHtml =
     leiaTambem.length > 0
       ? `<section style="margin-top:2.5rem;padding:1.25rem;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd"><h3 style="margin:0 0 0.6rem;font-size:1.05rem;color:#0f172a">Leia também</h3><ul style="margin:0;padding-left:1.2rem;font-size:0.95rem;color:#0369a1">${leiaTambem
           .map((item) => {
-            const safeUrl = /^https?:\/\//i.test(item.url) ? item.url : "#";
+            const safeUrl = isSafeHttpUrl(item.url) ? item.url : "#";
             return `<li style="margin-bottom:0.4rem"><a href="${escapeHtml(
               safeUrl
             )}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;font-weight:600;text-decoration:none">${escapeHtml(
@@ -205,26 +219,6 @@ export function buildArtigoHtmlDocument(
             )}</a></li>`;
           })
           .join("")}</ul></section>`
-      : "";
-
-  const fontesHtml =
-    referencias.length > 0
-      ? `<section style="margin-top:2.2rem;padding-top:1.25rem;border-top:1px solid #e2e8f0"><h3 style="font-size:1rem">Fontes consultadas</h3><ol style="font-size:0.9rem;color:#475569">${referencias
-          .map((f) => {
-            const safeUrl = /^https?:\/\//i.test(f.url) ? f.url : "#";
-            const badge =
-              f.tipo === "primaria"
-                ? "<strong>[Fonte primária]</strong> "
-                : f.tipo === "secundaria"
-                ? "[Apoio secundário] "
-                : "";
-            return `<li>${badge}<a href="${escapeHtml(
-              safeUrl
-            )}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-              f.titulo
-            )}</a></li>`;
-          })
-          .join("")}</ol></section>`
       : "";
 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
@@ -235,7 +229,7 @@ export function buildArtigoHtmlDocument(
     descricao
       ? `<p style="font-size:1.1rem;color:#475569">${escapeHtml(descricao)}</p>`
       : ""
-  }${corpo}${leiaTambemHtml}${fontesHtml}</body></html>`;
+  }${corpo}${leiaTambemHtml}</body></html>`;
 }
 
 function downloadArtigoHtml(
@@ -323,6 +317,9 @@ export default function ArticleStudioApp() {
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
   const [sitemapSiteOrigin, setSitemapSiteOrigin] = useState("");
+  const [blogUrl, setBlogUrl] = useState("");
+  const [conhecendoBlog, setConhecendoBlog] = useState(false);
+  const [erroBlogUrl, setErroBlogUrl] = useState("");
   const [leiaTambemLinks, setLeiaTambemLinks] = useState<FontePesquisa[]>([]);
   const [leiaTambemSeed, setLeiaTambemSeed] = useState(0);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -986,6 +983,119 @@ export default function ArticleStudioApp() {
     }
   }
 
+  async function carregarLinksDoBlog(
+    rawSiteUrl: string,
+    opts?: {
+      temaHint?: string;
+      descHint?: string;
+      tagsHint?: string[];
+      signal?: AbortSignal;
+      forceRefresh?: boolean;
+    }
+  ): Promise<{
+    siteOrigin: string;
+    pool: SitemapPostEntry[];
+    related: FontePesquisa[];
+  }> {
+    const cleanInput = rawSiteUrl.trim();
+    const normOrigin = normalizeBlogOriginInput(cleanInput);
+    if (!cleanInput || !normOrigin) {
+      return { siteOrigin: "", pool: [], related: [] };
+    }
+
+    let resolvedOrigin = normOrigin;
+    let pool = opts?.forceRefresh ? [] : readStoredSitemapPool(normOrigin);
+
+    if (pool.length === 0) {
+      const res = await fetch(
+        `/api/sitemap-topics?discoverLinksFor=${encodeURIComponent(cleanInput)}`,
+        { signal: opts?.signal }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          siteOrigin?: string;
+          siteLinksPool?: SitemapPostEntry[];
+        };
+        if (data.siteOrigin) {
+          resolvedOrigin =
+            normalizeBlogOriginInput(data.siteOrigin) || normOrigin;
+        }
+        if (Array.isArray(data.siteLinksPool)) {
+          pool = filterOwnBlogLinks(data.siteLinksPool, resolvedOrigin);
+          if (pool.length > 0) {
+            writeStoredSitemapPool(resolvedOrigin, pool);
+          }
+        }
+      }
+    } else {
+      pool = filterOwnBlogLinks(pool, resolvedOrigin);
+    }
+
+    const relatedEntries = pickRelatedSitemapLinks({
+      entries: pool,
+      tema: opts?.temaHint ?? tema,
+      descricao: opts?.descHint ?? descricao,
+      palavrasChave: opts?.tagsHint ?? palavrasChave,
+      count: 4,
+      seedOffset: leiaTambemSeed,
+    });
+
+    const related: FontePesquisa[] = filterOwnBlogLinks(
+      relatedEntries.map((entry) => ({
+        titulo: entry.titleHint,
+        url: entry.url,
+        tipo: "leia_tambem" as const,
+      })),
+      resolvedOrigin
+    );
+
+    return { siteOrigin: resolvedOrigin, pool, related };
+  }
+
+  async function handleConhecerBlogInput(overrideUrl?: string) {
+    const alvo = (overrideUrl ?? blogUrl).trim();
+    setErroBlogUrl("");
+    if (!alvo) {
+      setErroBlogUrl("Adicione o link do seu blog para eu conhecer o site.");
+      return;
+    }
+    const normOrigin = normalizeBlogOriginInput(alvo);
+    if (!normOrigin) {
+      setErroBlogUrl(
+        "Link inválido. Informe um endereço válido como https://www.seusite.com."
+      );
+      return;
+    }
+    setConhecendoBlog(true);
+    try {
+      const discovered = await carregarLinksDoBlog(alvo, { forceRefresh: true });
+      if (discovered.pool.length === 0) {
+        setErroBlogUrl(
+          "Não foi possível encontrar artigos publicados neste endereço."
+        );
+        return;
+      }
+      setSitemapSiteOrigin(discovered.siteOrigin);
+      setBlogUrl(discovered.siteOrigin);
+      setLeiaTambemSeed(0);
+      setLeiaTambemLinks(discovered.related);
+      setFontes((prev) => [
+        ...discovered.related,
+        ...prev.filter((f) => f.tipo !== "leia_tambem"),
+      ]);
+      setEstado(
+        `Site conhecido: ${discovered.pool.length} artigos de ${discovered.siteOrigin.replace(
+          /^https?:\/\//i,
+          ""
+        )} prontos para linkagem e "Leia também".`
+      );
+    } catch {
+      setErroBlogUrl("Erro ao conectar com este endereço. Verifique o link.");
+    } finally {
+      setConhecendoBlog(false);
+    }
+  }
+
   async function gerarArtigo(overrides?: Partial<VoiceNarrationApplyPayload>) {
     const linksEfetivos = overrides?.links ?? linksReferencia;
     let temaEfetivo = (overrides?.tema ?? tema).trim();
@@ -996,6 +1106,7 @@ export default function ArticleStudioApp() {
     setOcupado(true);
     setErroGeral("");
     setErroSugestao("");
+    setErroBlogUrl("");
     setSecoes([]);
     setTitulo("");
     setFontes([]);
@@ -1020,12 +1131,17 @@ export default function ArticleStudioApp() {
       const incluirImagensEfetivo =
         overrides?.incluirImagens ?? incluirImagens;
       const narracaoEfetiva = (overrides?.narracao ?? narracaoContexto).trim();
+      const blogUrlEfetivo = (
+        overrides?.blogUrl ??
+        blogUrl ??
+        sitemapSiteOrigin
+      ).trim();
 
       if (!descEfetiva && tagsEfetivas.length === 0 && !narracaoEfetiva) {
         try {
           setEstado(
             linksEfetivos.length > 0
-              ? "A ler os seus links primários e a sugerir configurações…"
+              ? "A ler os seus links de referência e a sugerir configurações…"
               : "A sugerir descrição, palavras-chave e estilo com IA…"
           );
           const sug = await postJson<SuggestApiResponse>(
@@ -1085,7 +1201,47 @@ export default function ArticleStudioApp() {
         setTema(temaEfetivo);
       }
 
-      const leiaTambemEfetivos = leiaTambemLinks;
+      // Resolve own-blog links strictly when user supplied their blog link
+      const ownBlogOrigin = normalizeBlogOriginInput(blogUrlEfetivo);
+      let ownBlogPool: SitemapPostEntry[] = [];
+      let leiaTambemEfetivos: FontePesquisa[] = [];
+
+      if (ownBlogOrigin) {
+        try {
+          const cachedMatchesOrigin =
+            normalizeBlogOriginInput(sitemapSiteOrigin) === ownBlogOrigin;
+          const existingFilteredLeia = cachedMatchesOrigin
+            ? filterOwnBlogLinks(leiaTambemLinks, ownBlogOrigin)
+            : [];
+
+          setEstado("A conhecer os artigos do seu site para linkagem contextual…");
+          const discovered = await carregarLinksDoBlog(blogUrlEfetivo, {
+            temaHint: temaEfetivo,
+            descHint: descEfetiva,
+            tagsHint: tagsEfetivas,
+            signal: controller.signal,
+          });
+          ownBlogPool = discovered.pool;
+
+          if (existingFilteredLeia.length > 0) {
+            leiaTambemEfetivos = existingFilteredLeia;
+          } else {
+            leiaTambemEfetivos = discovered.related;
+          }
+
+          if (discovered.siteOrigin) {
+            setSitemapSiteOrigin(discovered.siteOrigin);
+          }
+          if (leiaTambemEfetivos.length > 0) {
+            setLeiaTambemLinks(leiaTambemEfetivos);
+          }
+        } catch (blogErr) {
+          if ((blogErr as Error).name === "AbortError") throw blogErr;
+        }
+      } else {
+        leiaTambemEfetivos = [];
+      }
+
       let contextoPesquisa = "";
       let contextoPrimario = "";
       let fontesPesquisadas: FontePesquisa[] = [];
@@ -1094,7 +1250,7 @@ export default function ArticleStudioApp() {
       if (pesquisaEfetiva !== "desativada" || linksEfetivos.length > 0) {
         setEstado(
           linksEfetivos.length > 0
-            ? "A aceder e raspar os seus links como fonte primária e consultar apoio na web…"
+            ? "A consultar os seus links de referência e apoio na web…"
             : narracaoEfetiva
             ? "A pesquisar fontes na web para conciliar com a sua narração…"
             : "A avaliar e pesquisar fontes atualizadas na web…"
@@ -1126,7 +1282,7 @@ export default function ArticleStudioApp() {
       const fontesCombinadas: FontePesquisa[] = [];
       for (const item of [...leiaTambemEfetivos, ...fontesPesquisadas]) {
         const cleanUrl = item.url?.trim();
-        if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) continue;
+        if (!cleanUrl || !isSafeHttpUrl(cleanUrl)) continue;
         const norm = cleanUrl.replace(/\/+$/, "");
         if (seenFontesUrls.has(norm)) continue;
         seenFontesUrls.add(norm);
@@ -1167,10 +1323,19 @@ export default function ArticleStudioApp() {
 
       const alvoPorSecao = Math.ceil(faixaEfetiva.alvoPalavras / lista.length);
       let resumo = "";
+      const usedContextualUrls: string[] = [];
 
       for (let i = 0; i < lista.length; i++) {
         if (controller.signal.aborted) break;
         setEstado(`A escrever a secção ${i + 1} de ${lista.length}…`);
+
+        const linksContextuais = buildContextualLinkCandidates({
+          ownBlogLinks: ownBlogPool,
+          referenceFontes: fontesPesquisadas,
+          usedUrls: usedContextualUrls,
+          maxBlogLinks: 6,
+          maxRefLinks: 5,
+        });
 
         const { texto, prompt, quota: secQuota } = await postJson<SectionApiResponse>(
           "/api/section",
@@ -1189,6 +1354,8 @@ export default function ArticleStudioApp() {
             contextoPrimario,
             narracao: narracaoEfetiva,
             estiloImagem,
+            linksContextuais,
+            linksJaUsados: usedContextualUrls,
             plano: planoGeracao,
             sessionKey: generationSessionKey,
           },
@@ -1198,9 +1365,15 @@ export default function ArticleStudioApp() {
           syncQuotaFromApi(secQuota);
         }
 
+        for (const newUrl of extractInlineLinkUrls(texto)) {
+          if (!usedContextualUrls.includes(newUrl)) {
+            usedContextualUrls.push(newUrl);
+          }
+        }
+
         lista = lista.map((s, j) => (j === i ? { ...s, texto, prompt } : s));
         atualizarSecao(i, { texto, prompt });
-        resumo += `- ${lista[i].titulo}: ${texto.slice(0, 200)}…\n`;
+        resumo += `- ${lista[i].titulo}: ${stripMarkdownLinks(texto).slice(0, 200)}…\n`;
 
         if (incluirImagensEfetivo && !controller.signal.aborted) {
           setEstado(`A gerar a imagem da secção ${i + 1} de ${lista.length}…`);
@@ -1393,12 +1566,16 @@ export default function ArticleStudioApp() {
     setLeiaTambemLinks(leiaTambem);
     if (leiaTambem[0]?.url) {
       try {
-        setSitemapSiteOrigin(new URL(leiaTambem[0].url).origin);
+        const origin = new URL(leiaTambem[0].url).origin;
+        setSitemapSiteOrigin(origin);
+        setBlogUrl(origin);
       } catch {
         setSitemapSiteOrigin("");
+        setBlogUrl("");
       }
     } else {
       setSitemapSiteOrigin("");
+      setBlogUrl("");
     }
     setSecoes(artigo.secoes);
     setArtigoAtualId(artigo.id);
@@ -1470,11 +1647,19 @@ export default function ArticleStudioApp() {
     if (Array.isArray(payload.links)) {
       setLinksReferencia(payload.links);
     }
+    const nextBlog = (payload.blogUrl ?? "").trim();
+    setBlogUrl(nextBlog);
+    if (!nextBlog) {
+      setSitemapSiteOrigin("");
+      setLeiaTambemLinks([]);
+    }
     setVoiceModalOpen(false);
     setIsRecordingVoice(false);
 
     if (payload.autoGenerate) {
       void gerarArtigo(payload);
+    } else if (nextBlog) {
+      void handleConhecerBlogInput(nextBlog);
     }
   }
 
@@ -1580,6 +1765,21 @@ export default function ArticleStudioApp() {
                   onClearNarracao={() => setNarracaoContexto("")}
                   onAbrirSitemapIdeas={() => setSitemapModalOpen(true)}
                   sitemapSiteOrigin={sitemapSiteOrigin}
+                  blogUrl={blogUrl}
+                  onChangeBlogUrl={(val) => {
+                    setBlogUrl(val);
+                    setErroBlogUrl("");
+                    const norm = normalizeBlogOriginInput(val);
+                    if (!val.trim()) {
+                      setSitemapSiteOrigin("");
+                      setLeiaTambemLinks([]);
+                    } else if (norm && norm !== sitemapSiteOrigin) {
+                      setLeiaTambemLinks([]);
+                    }
+                  }}
+                  onConhecerBlog={() => void handleConhecerBlogInput()}
+                  conhecendoBlog={conhecendoBlog}
+                  erroBlogUrl={erroBlogUrl}
                   leiaTambemLinks={leiaTambemLinks}
                   onRemoverLeiaTambemLink={(urlToRemove) => {
                     setLeiaTambemLinks((prev) =>
@@ -1617,6 +1817,7 @@ export default function ArticleStudioApp() {
                   onLimparLeiaTambem={() => {
                     setLeiaTambemLinks([]);
                     setSitemapSiteOrigin("");
+                    setBlogUrl("");
                     setFontes((prev) =>
                       prev.filter((f) => f.tipo !== "leia_tambem")
                     );
@@ -1772,6 +1973,7 @@ export default function ArticleStudioApp() {
         initialPesquisaWeb={pesquisaWeb}
         initialNarracao={narracaoContexto}
         initialLinks={linksReferencia}
+        initialBlogUrl={blogUrl || sitemapSiteOrigin}
         planoGeracao={planoGeracao}
         onRecordingStateChange={setIsRecordingVoice}
         onClose={() => {
@@ -1792,13 +1994,18 @@ export default function ArticleStudioApp() {
           setDescricao(payload.descricao);
           setPalavrasChave(payload.palavrasChave);
           setSitemapSiteOrigin(payload.siteOrigin);
+          setBlogUrl(payload.siteOrigin);
+          setErroBlogUrl("");
           setLeiaTambemSeed(0);
           setLeiaTambemLinks(
-            payload.relatedLinks.map((link) => ({
-              titulo: link.titleHint,
-              url: link.url,
-              tipo: "leia_tambem" as const,
-            }))
+            filterOwnBlogLinks(
+              payload.relatedLinks.map((link) => ({
+                titulo: link.titleHint,
+                url: link.url,
+                tipo: "leia_tambem" as const,
+              })),
+              payload.siteOrigin
+            )
           );
           setDescricaoSugerida(true);
           setErroSugestao("");
@@ -1808,10 +2015,10 @@ export default function ArticleStudioApp() {
                   /^https?:\/\//i,
                   ""
                 )} aplicados.`
-              : `Tema aplicado a partir do sitemap de ${payload.siteOrigin.replace(
+              : `Tema aplicado a partir do seu blog (${payload.siteOrigin.replace(
                   /^https?:\/\//i,
                   ""
-                )}.`
+                )}).`
           );
         }}
       />
