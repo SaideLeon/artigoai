@@ -7,15 +7,39 @@ import { encrypt } from "@/lib/crypto";
 
 const STATE_COOKIE_NAME = "blogger_state";
 
+function cleanEnv(value: string | undefined): string {
+  return (value ?? "").trim().replace(/^["']|["']$/g, "");
+}
+
 function isHttpsRequest(req: NextRequest): boolean {
-  const hostname = req.nextUrl.hostname;
+  const forwardedProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim();
+  const hostname =
+    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    req.headers.get("host")?.trim() ||
+    req.nextUrl.hostname;
   return (
-    req.headers.get("x-forwarded-proto") === "https" ||
+    forwardedProto === "https" ||
     req.nextUrl.protocol === "https:" ||
     (process.env.NODE_ENV === "production" &&
-      hostname !== "localhost" &&
-      hostname !== "127.0.0.1")
+      !hostname.startsWith("localhost") &&
+      !hostname.startsWith("127.0.0.1"))
   );
+}
+
+function getPublicOrigin(req: NextRequest): string {
+  const forwardedHost = req.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const host = forwardedHost || req.headers.get("host")?.trim();
+  const isHttps = isHttpsRequest(req);
+  if (host) {
+    return `${isHttps ? "https" : "http"}://${host}`;
+  }
+  return req.nextUrl.origin;
 }
 
 function statesMatch(a: string | null, b: string | undefined): boolean {
@@ -31,30 +55,55 @@ function clearStateCookie(res: NextResponse, req: NextRequest) {
   res.cookies.set(STATE_COOKIE_NAME, "", {
     httpOnly: true,
     secure: isHttps,
-    sameSite: isHttps ? "none" : "lax",
+    sameSite: "lax",
     path: "/",
     maxAge: 0,
   });
 }
 
 export async function GET(req: NextRequest) {
-  const fail = () => {
-    const res = NextResponse.redirect(new URL("/studio?blogger=erro", req.url));
+  const origin = getPublicOrigin(req);
+  const fail = (reason: string) => {
+    const res = NextResponse.redirect(
+      new URL(
+        `/studio?blogger=erro&reason=${encodeURIComponent(reason)}`,
+        origin
+      )
+    );
     clearStateCookie(res, req);
     return res;
   };
 
   try {
     const url = new URL(req.url);
-    const code = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
-    const cookieState = req.cookies.get(STATE_COOKIE_NAME)?.value;
-
-    if (!code || !statesMatch(state, cookieState)) {
-      return fail();
+    const oauthError = url.searchParams.get("error");
+    if (oauthError) {
+      console.error("[Blogger callback] Google OAuth error:", oauthError);
+      if (oauthError === "access_denied") return fail("google_denied");
+      if (oauthError === "org_internal") return fail("google_org_internal");
+      if (oauthError === "redirect_uri_mismatch") {
+        return fail("token_redirect_uri_mismatch");
+      }
+      return fail("google_oauth");
     }
 
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
     const cookieStore = await cookies();
+    const cookieState =
+      cookieStore.get(STATE_COOKIE_NAME)?.value ??
+      req.cookies.get(STATE_COOKIE_NAME)?.value;
+
+    if (!code) {
+      return fail("missing_code");
+    }
+    if (!cookieState) {
+      return fail("state_missing");
+    }
+    if (!statesMatch(state, cookieState)) {
+      return fail("state_mismatch");
+    }
+
     const supabase = createClient(cookieStore);
     const {
       data: { user },
@@ -62,17 +111,17 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (authErr || !user) {
-      return fail();
+      return fail("auth");
     }
 
-    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+    const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
+    const clientSecret = cleanEnv(process.env.GOOGLE_CLIENT_SECRET);
     const redirectUri =
-      process.env.BLOGGER_REDIRECT_URI?.trim() ||
-      new URL("/api/blogger/callback", req.url).toString();
+      cleanEnv(process.env.BLOGGER_REDIRECT_URI) ||
+      new URL("/api/blogger/callback", origin).toString();
 
     if (!clientId || !clientSecret) {
-      return fail();
+      return fail("env_oauth");
     }
 
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -88,7 +137,32 @@ export async function GET(req: NextRequest) {
     });
 
     if (!tokenRes.ok) {
-      return fail();
+      let tokenErrCode = "token_exchange";
+      try {
+        const errPayload = (await tokenRes.json()) as {
+          error?: unknown;
+          error_description?: unknown;
+        };
+        const gErr = typeof errPayload.error === "string" ? errPayload.error : "";
+        console.error(
+          "[Blogger callback] token exchange failed:",
+          tokenRes.status,
+          gErr,
+          typeof errPayload.error_description === "string"
+            ? errPayload.error_description
+            : ""
+        );
+        if (gErr === "redirect_uri_mismatch") {
+          tokenErrCode = "token_redirect_uri_mismatch";
+        } else if (gErr === "invalid_client") {
+          tokenErrCode = "token_invalid_client";
+        } else if (gErr === "invalid_grant") {
+          tokenErrCode = "token_invalid_grant";
+        }
+      } catch {
+        console.error("[Blogger callback] token exchange HTTP", tokenRes.status);
+      }
+      return fail(tokenErrCode);
     }
 
     const tok = (await tokenRes.json()) as {
@@ -96,13 +170,40 @@ export async function GET(req: NextRequest) {
       refresh_token?: unknown;
     };
 
-    if (
-      typeof tok?.refresh_token !== "string" ||
-      !tok.refresh_token ||
-      typeof tok?.access_token !== "string" ||
-      !tok.access_token
-    ) {
-      return fail();
+    if (typeof tok?.access_token !== "string" || !tok.access_token) {
+      return fail("token_exchange");
+    }
+
+    let refreshTokenEnc: string | null = null;
+    if (typeof tok?.refresh_token === "string" && tok.refresh_token) {
+      try {
+        refreshTokenEnc = encrypt(tok.refresh_token);
+      } catch (err) {
+        console.error("[Blogger callback] encrypt error:", (err as Error)?.message);
+        return fail("env_encryption");
+      }
+    } else {
+      // Caso o Google não reenvie refresh_token numa reconexão, tenta manter o existente
+      try {
+        const { data: existing } = await admin
+          .from("blogger_connections")
+          .select("refresh_token_enc")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (
+          existing &&
+          typeof existing.refresh_token_enc === "string" &&
+          existing.refresh_token_enc
+        ) {
+          refreshTokenEnc = existing.refresh_token_enc;
+        }
+      } catch {
+        // Ignora e segue para retornar erro específico abaixo
+      }
+    }
+
+    if (!refreshTokenEnc) {
+      return fail("no_refresh_token");
     }
 
     let blogId: string | null = null;
@@ -126,28 +227,55 @@ export async function GET(req: NextRequest) {
       if (typeof firstBlog?.name === "string" && firstBlog.name) {
         blogName = firstBlog.name;
       }
+    } else {
+      console.warn(
+        "[Blogger callback] /users/self/blogs returned HTTP",
+        blogsRes.status
+      );
     }
 
-    const { error: upsertError } = await admin
-      .from("blogger_connections")
-      .upsert(
-        {
-          user_id: user.id,
-          refresh_token_enc: encrypt(tok.refresh_token),
-          blog_id: blogId,
-          blog_name: blogName,
-        },
-        { onConflict: "user_id" }
-      );
+    let upsertError: { code?: string; message?: string } | null = null;
+    try {
+      const result = await admin
+        .from("blogger_connections")
+        .upsert(
+          {
+            user_id: user.id,
+            refresh_token_enc: refreshTokenEnc,
+            blog_id: blogId,
+            blog_name: blogName,
+          },
+          { onConflict: "user_id" }
+        );
+      upsertError = result.error;
+    } catch (err) {
+      console.error("[Blogger callback] admin client error:", (err as Error)?.message);
+      return fail("env_supabase_admin");
+    }
 
     if (upsertError) {
-      return fail();
+      console.error(
+        "[Blogger callback] DB upsert error:",
+        upsertError.code,
+        upsertError.message
+      );
+      const msg = `${upsertError.code ?? ""} ${upsertError.message ?? ""}`.toLowerCase();
+      if (
+        upsertError.code === "42P01" ||
+        upsertError.code === "PGRST205" ||
+        msg.includes("does not exist") ||
+        msg.includes("schema cache")
+      ) {
+        return fail("db_table_missing");
+      }
+      return fail("db_upsert");
     }
 
-    const okRes = NextResponse.redirect(new URL("/studio?blogger=ok", req.url));
+    const okRes = NextResponse.redirect(new URL("/studio?blogger=ok", origin));
     clearStateCookie(okRes, req);
     return okRes;
-  } catch {
-    return fail();
+  } catch (err) {
+    console.error("[Blogger callback] unexpected error:", (err as Error)?.message ?? err);
+    return fail("erro_interno");
   }
 }

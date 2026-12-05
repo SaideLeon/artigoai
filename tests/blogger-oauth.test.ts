@@ -31,6 +31,10 @@ describe("Google Blogger OAuth e Publicação Automática", () => {
       const tampered = Buffer.from(enc1, "base64");
       tampered[tampered.length - 1] ^= 0xff;
       assert.throws(() => decrypt(tampered.toString("base64")));
+
+      // Também aceita 32 bytes em hex (64 caracteres) com aspas acidentais
+      process.env.TOKEN_ENCRYPTION_KEY = `"${randomBytes(32).toString("hex")}"`;
+      assert.equal(decrypt(encrypt(secretToken)), secretToken);
     } finally {
       if (prev === undefined) {
         delete process.env.TOKEN_ENCRYPTION_KEY;
@@ -95,12 +99,14 @@ describe("Google Blogger OAuth e Publicação Automática", () => {
     assert.ok(connectSrc.includes("https://www.googleapis.com/auth/blogger"));
     assert.ok(connectSrc.includes('access_type: "offline"'));
     assert.ok(connectSrc.includes("blogger_state"));
+    assert.ok(connectSrc.includes('sameSite: "lax"'));
 
     assert.ok(callbackSrc.includes("@/utils/supabase/server"));
     assert.ok(callbackSrc.includes("timingSafeEqual"));
     assert.ok(callbackSrc.includes("supabase.auth.getUser()"));
     assert.ok(callbackSrc.includes("encrypt(tok.refresh_token)"));
     assert.ok(callbackSrc.includes('from("blogger_connections")'));
+    assert.ok(callbackSrc.includes("token_redirect_uri_mismatch"));
 
     assert.ok(statusSrc.includes("supabase.auth.getUser()"));
     assert.ok(statusSrc.includes("isSameOriginRequest"));

@@ -1,13 +1,15 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
 
 function getEncryptionKey(): Buffer {
-  const raw = process.env.TOKEN_ENCRYPTION_KEY?.trim();
+  const raw = process.env.TOKEN_ENCRYPTION_KEY?.trim().replace(/^["']|["']$/g, "");
   if (!raw) {
     throw new Error(
       "Chave de cifragem não configurada: defina TOKEN_ENCRYPTION_KEY."
     );
   }
-  const keyBuf = Buffer.from(raw, "base64");
+  const keyBuf = /^[0-9a-fA-F]{64}$/.test(raw)
+    ? Buffer.from(raw, "hex")
+    : Buffer.from(raw, "base64");
   if (keyBuf.length !== 32) {
     throw new Error(
       "TOKEN_ENCRYPTION_KEY inválida: deve conter 32 bytes em base64 (ex.: openssl rand -base64 32)."

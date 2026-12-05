@@ -228,6 +228,7 @@ function BloggerPublishModalInner({
               </div>
               <a
                 href="/api/blogger/connect"
+                target="_top"
                 className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-orange-700"
               >
                 <Globe className="h-4 w-4" />

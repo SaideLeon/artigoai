@@ -622,8 +622,41 @@ export default function ArticleStudioApp() {
           window.history.replaceState({}, "", "/studio");
           void refreshBloggerStatus(true);
         } else if (bloggerState === "erro") {
+          const reason = params.get("reason") || "";
+          const reasonMessages: Record<string, string> = {
+            auth: "Não foi possível conectar o Google Blogger: sua sessão não foi reconhecida no servidor. Verifique se entrou no mesmo domínio (criador.artificializar.site) e tente novamente.",
+            state_missing:
+              "O cookie de segurança OAuth não chegou no retorno do Google. Confira se a variável BLOGGER_REDIRECT_URI aponta exatamente para https://criador.artificializar.site/api/blogger/callback e se cookies estão ativos.",
+            state_mismatch:
+              "Validação de estado OAuth inválida no retorno do Google. Tente iniciar a conexão novamente a partir de /studio.",
+            env_oauth:
+              "Variáveis GOOGLE_CLIENT_ID ou GOOGLE_CLIENT_SECRET não configuradas na Vercel.",
+            env_encryption:
+              "Variável TOKEN_ENCRYPTION_KEY ausente ou inválida na Vercel (gere 32 bytes em base64 com: openssl rand -base64 32).",
+            env_supabase_admin:
+              "Variável SUPABASE_SERVICE_ROLE_KEY não configurada na Vercel.",
+            token_redirect_uri_mismatch:
+              "URL de redirecionamento divergente no Google Cloud (redirect_uri_mismatch). Confirme que o URI autorizado no OAuth e a variável BLOGGER_REDIRECT_URI são exatamente https://criador.artificializar.site/api/blogger/callback.",
+            token_invalid_client:
+              "Credenciais GOOGLE_CLIENT_ID ou GOOGLE_CLIENT_SECRET rejeitadas pelo Google (invalid_client). Verifique se copiou sem espaços extras.",
+            token_invalid_grant:
+              "Código de autorização OAuth expirado ou já utilizado. Clique em Conectar Google Blogger novamente.",
+            token_exchange:
+              "O Google recusou a troca do código OAuth por token. Confira o ID do cliente, segredo e URI de redirecionamento no Google Cloud.",
+            google_denied:
+              "Permissão recusada ou cancelada na tela de consentimento do Google.",
+            google_org_internal:
+              "O aplicativo OAuth no Google Cloud está em modo de teste ou interno — adicione sua conta em 'Usuários de teste' na Tela de permissão OAuth ou publique o app.",
+            db_table_missing:
+              "A tabela blogger_connections ainda não existe no Supabase. Execute o SQL de criação da tabela no Supabase SQL Editor.",
+            db_upsert:
+              "Não foi possível gravar a conexão na tabela blogger_connections do Supabase.",
+            no_refresh_token:
+              "O Google não retornou um refresh_token permanente. Remova o acesso anterior deste app nas configurações da sua Conta Google e reconecte.",
+          };
           setErroGeral(
-            "Não foi possível conectar o Google Blogger. Verifique se você está autenticado e tente novamente."
+            reasonMessages[reason] ||
+              "Não foi possível conectar o Google Blogger. Verifique se você está autenticado e tente novamente."
           );
           window.history.replaceState({}, "", "/studio");
         } else if (caktoState === "cancel") {

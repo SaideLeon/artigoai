@@ -212,8 +212,12 @@ export async function normalizeBloggerImagesInHtml(
 export async function refreshBloggerAccessToken(
   refreshToken: string
 ): Promise<string> {
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const clientId = (process.env.GOOGLE_CLIENT_ID ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
 
   if (!clientId || !clientSecret) {
     throw new BloggerTokenError(
