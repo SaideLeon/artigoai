@@ -24,4 +24,5 @@
 --   17. 17_user_image_style.sql            -> Preferência padrão de estilo/design das imagens dos artigos
 --   18. 18_unlimited_access.sql            -> Uso ilimitado para administradores e utilizadores selecionados
 --   19. 19_sitemap_topic_history.sql       -> Histórico de temas sugeridos por sitemap para evitar repetições
+--   20. 20_blogger_connections.sql         -> Conexões OAuth com Google Blogger (refresh token cifrado)
 -- =============================================================================

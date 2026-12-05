@@ -484,12 +484,21 @@ export default function ArticleStudioApp() {
           params.get("assinar") || params.get("comprar") || params.get("pacote");
         const cicloParam = params.get("ciclo");
         const caktoState = params.get("cakto");
+        const bloggerState = params.get("blogger");
 
         if (cicloParam === "yearly") {
           setInitialBillingCycle("yearly");
         }
 
-        if (caktoState === "cancel") {
+        if (bloggerState === "ok") {
+          setEstado("Conta do Google Blogger conectada com sucesso!");
+          window.history.replaceState({}, "", "/studio");
+        } else if (bloggerState === "erro") {
+          setErroGeral(
+            "Não foi possível conectar o Google Blogger. Verifique se você está autenticado e tente novamente."
+          );
+          window.history.replaceState({}, "", "/studio");
+        } else if (caktoState === "cancel") {
           setEstado(
             "Pagamento cancelado na Cakto. Você pode continuar no Plano Grátis ou escolher outro plano via Pix ou Cartão."
           );
