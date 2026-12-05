@@ -17,8 +17,13 @@ import VoiceNarrationModal, {
   type VoiceNarrationApplyPayload,
 } from "@/components/VoiceNarrationModal";
 import SitemapIdeasModal, {
+  readStoredSitemapPool,
   type SitemapTopicApplyPayload,
 } from "@/components/SitemapIdeasModal";
+import {
+  pickRelatedSitemapLinks,
+  splitReferenceAndLeiaTambemFontes,
+} from "@/lib/sitemap-links";
 import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
 import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
@@ -161,12 +166,12 @@ function contarPalavras(secoes: Secao[]) {
   );
 }
 
-function downloadArtigoHtml(
+export function buildArtigoHtmlDocument(
   titulo: string,
   descricao: string,
   secoes: Secao[],
   fontes: FontePesquisa[] = []
-) {
+): string {
   const corpo = secoes
     .map(
       (s, idx) =>
@@ -186,9 +191,25 @@ function downloadArtigoHtml(
     )
     .join("");
 
+  const { leiaTambem, referencias } = splitReferenceAndLeiaTambemFontes(fontes);
+
+  const leiaTambemHtml =
+    leiaTambem.length > 0
+      ? `<section style="margin-top:2.5rem;padding:1.25rem;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd"><h3 style="margin:0 0 0.6rem;font-size:1.05rem;color:#0f172a">Leia também</h3><ul style="margin:0;padding-left:1.2rem;font-size:0.95rem;color:#0369a1">${leiaTambem
+          .map((item) => {
+            const safeUrl = /^https?:\/\//i.test(item.url) ? item.url : "#";
+            return `<li style="margin-bottom:0.4rem"><a href="${escapeHtml(
+              safeUrl
+            )}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;font-weight:600;text-decoration:none">${escapeHtml(
+              item.titulo
+            )}</a></li>`;
+          })
+          .join("")}</ul></section>`
+      : "";
+
   const fontesHtml =
-    fontes.length > 0
-      ? `<section style="margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid #e2e8f0"><h3 style="font-size:1rem">Fontes consultadas</h3><ol style="font-size:0.9rem;color:#475569">${fontes
+    referencias.length > 0
+      ? `<section style="margin-top:2.2rem;padding-top:1.25rem;border-top:1px solid #e2e8f0"><h3 style="font-size:1rem">Fontes consultadas</h3><ol style="font-size:0.9rem;color:#475569">${referencias
           .map((f) => {
             const safeUrl = /^https?:\/\//i.test(f.url) ? f.url : "#";
             const badge =
@@ -206,7 +227,7 @@ function downloadArtigoHtml(
           .join("")}</ol></section>`
       : "";
 
-  const html = `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
     titulo
   )}</title></head><body style="max-width:760px;margin:2.5rem auto;padding:0 1.25rem;font-family:Georgia,serif;line-height:1.78;color:#1e293b"><h1>${escapeHtml(
     titulo
@@ -214,7 +235,16 @@ function downloadArtigoHtml(
     descricao
       ? `<p style="font-size:1.1rem;color:#475569">${escapeHtml(descricao)}</p>`
       : ""
-  }${corpo}${fontesHtml}</body></html>`;
+  }${corpo}${leiaTambemHtml}${fontesHtml}</body></html>`;
+}
+
+function downloadArtigoHtml(
+  titulo: string,
+  descricao: string,
+  secoes: Secao[],
+  fontes: FontePesquisa[] = []
+) {
+  const html = buildArtigoHtmlDocument(titulo, descricao, secoes, fontes);
 
   const slug =
     titulo
@@ -292,6 +322,9 @@ export default function ArticleStudioApp() {
   const [linksReferencia, setLinksReferencia] = useState<string[]>([]);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [sitemapModalOpen, setSitemapModalOpen] = useState(false);
+  const [sitemapSiteOrigin, setSitemapSiteOrigin] = useState("");
+  const [leiaTambemLinks, setLeiaTambemLinks] = useState<FontePesquisa[]>([]);
+  const [leiaTambemSeed, setLeiaTambemSeed] = useState(0);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
   // Library & settings state
@@ -1052,6 +1085,7 @@ export default function ArticleStudioApp() {
         setTema(temaEfetivo);
       }
 
+      const leiaTambemEfetivos = leiaTambemLinks;
       let contextoPesquisa = "";
       let contextoPrimario = "";
       let fontesPesquisadas: FontePesquisa[] = [];
@@ -1086,8 +1120,19 @@ export default function ArticleStudioApp() {
         contextoPrimario = resPesquisa.contextoPrimario ?? "";
         fontesPesquisadas = resPesquisa.fontes ?? [];
         setPesquisaUsada(usouPesquisa);
-        setFontes(fontesPesquisadas);
       }
+
+      const seenFontesUrls = new Set<string>();
+      const fontesCombinadas: FontePesquisa[] = [];
+      for (const item of [...leiaTambemEfetivos, ...fontesPesquisadas]) {
+        const cleanUrl = item.url?.trim();
+        if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) continue;
+        const norm = cleanUrl.replace(/\/+$/, "");
+        if (seenFontesUrls.has(norm)) continue;
+        seenFontesUrls.add(norm);
+        fontesCombinadas.push(item);
+      }
+      setFontes(fontesCombinadas);
 
       setEstado(
         narracaoEfetiva
@@ -1197,7 +1242,7 @@ export default function ArticleStudioApp() {
           faixaPalavras: faixaEfetiva.id,
           primeiraPessoa: primeiraPessoaEfetiva,
           pesquisaUsada: usouPesquisa,
-          fontes: fontesPesquisadas,
+          fontes: fontesCombinadas,
           secoes: secoesParaLocal,
           criadoEm: new Date().toISOString(),
           favorito: false,
@@ -1341,7 +1386,20 @@ export default function ArticleStudioApp() {
     setFaixaPalavras(artigo.faixaPalavras);
     setPrimeiraPessoa(Boolean(artigo.primeiraPessoa));
     setPesquisaUsada(Boolean(artigo.pesquisaUsada));
+    const { leiaTambem } = splitReferenceAndLeiaTambemFontes(
+      artigo.fontes ?? []
+    );
     setFontes(artigo.fontes ?? []);
+    setLeiaTambemLinks(leiaTambem);
+    if (leiaTambem[0]?.url) {
+      try {
+        setSitemapSiteOrigin(new URL(leiaTambem[0].url).origin);
+      } catch {
+        setSitemapSiteOrigin("");
+      }
+    } else {
+      setSitemapSiteOrigin("");
+    }
     setSecoes(artigo.secoes);
     setArtigoAtualId(artigo.id);
     artigoAtualIdRef.current = artigo.id;
@@ -1521,6 +1579,48 @@ export default function ArticleStudioApp() {
                   onAbrirNarracao={() => setVoiceModalOpen(true)}
                   onClearNarracao={() => setNarracaoContexto("")}
                   onAbrirSitemapIdeas={() => setSitemapModalOpen(true)}
+                  sitemapSiteOrigin={sitemapSiteOrigin}
+                  leiaTambemLinks={leiaTambemLinks}
+                  onRemoverLeiaTambemLink={(urlToRemove) => {
+                    setLeiaTambemLinks((prev) =>
+                      prev.filter((l) => l.url !== urlToRemove)
+                    );
+                    setFontes((prev) =>
+                      prev.filter(
+                        (f) => !(f.tipo === "leia_tambem" && f.url === urlToRemove)
+                      )
+                    );
+                  }}
+                  onSortearLeiaTambem={() => {
+                    const pool = readStoredSitemapPool(sitemapSiteOrigin);
+                    if (pool.length === 0) return;
+                    const nextSeed = leiaTambemSeed + 1;
+                    setLeiaTambemSeed(nextSeed);
+                    const picked = pickRelatedSitemapLinks({
+                      entries: pool,
+                      tema,
+                      descricao,
+                      palavrasChave,
+                      count: 4,
+                      seedOffset: nextSeed,
+                    }).map((l) => ({
+                      titulo: l.titleHint,
+                      url: l.url,
+                      tipo: "leia_tambem" as const,
+                    }));
+                    setLeiaTambemLinks(picked);
+                    setFontes((prev) => [
+                      ...picked,
+                      ...prev.filter((f) => f.tipo !== "leia_tambem"),
+                    ]);
+                  }}
+                  onLimparLeiaTambem={() => {
+                    setLeiaTambemLinks([]);
+                    setSitemapSiteOrigin("");
+                    setFontes((prev) =>
+                      prev.filter((f) => f.tipo !== "leia_tambem")
+                    );
+                  }}
                   linksReferencia={linksReferencia}
                   onChangeLinksReferencia={setLinksReferencia}
                 />
@@ -1691,10 +1791,27 @@ export default function ArticleStudioApp() {
           setTema(payload.tema);
           setDescricao(payload.descricao);
           setPalavrasChave(payload.palavrasChave);
+          setSitemapSiteOrigin(payload.siteOrigin);
+          setLeiaTambemSeed(0);
+          setLeiaTambemLinks(
+            payload.relatedLinks.map((link) => ({
+              titulo: link.titleHint,
+              url: link.url,
+              tipo: "leia_tambem" as const,
+            }))
+          );
           setDescricaoSugerida(true);
           setErroSugestao("");
           setEstado(
-            `Tema aplicado a partir do sitemap de ${payload.siteOrigin.replace(/^https?:\/\//i, "")}.`
+            payload.relatedLinks.length > 0
+              ? `Tema e ${payload.relatedLinks.length} links "Leia também" de ${payload.siteOrigin.replace(
+                  /^https?:\/\//i,
+                  ""
+                )} aplicados.`
+              : `Tema aplicado a partir do sitemap de ${payload.siteOrigin.replace(
+                  /^https?:\/\//i,
+                  ""
+                )}.`
           );
         }}
       />

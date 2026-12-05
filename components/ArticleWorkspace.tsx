@@ -27,6 +27,7 @@ import { motion } from "motion/react";
 import BrandLogo from "@/components/BrandLogo";
 import RobotScene from "@/components/mascot/RobotScene";
 import WritingMascotScene from "@/components/mascot/WritingMascotScene";
+import { splitReferenceAndLeiaTambemFontes } from "@/lib/sitemap-links";
 import type { FontePesquisa, Secao, WorkspaceTab } from "@/lib/types";
 
 type ArticleWorkspaceProps = {
@@ -198,8 +199,12 @@ export default function ArticleWorkspace({
   const primeiraImagem = secoes.find((s) => s.img)?.img;
   const temConteudo = Boolean(titulo || secoes.length > 0);
   const activeWritingIndex = ocupado ? secoes.findIndex((s) => !s.texto) : -1;
-  const primarySourcesCount = fontes.filter((f) => f.tipo === "primaria").length;
-  const secondarySourcesCount = fontes.length - primarySourcesCount;
+  const { leiaTambem: leiaTambemLinks, referencias: referenceFontes } =
+    splitReferenceAndLeiaTambemFontes(fontes);
+  const primarySourcesCount = referenceFontes.filter(
+    (f) => f.tipo === "primaria"
+  ).length;
+  const secondarySourcesCount = referenceFontes.length - primarySourcesCount;
 
   async function copiarTexto() {
     if (!temConteudo) return;
@@ -209,6 +214,16 @@ export default function ArticleWorkspace({
       ...secoes.map(
         (s, idx) => `\n## ${idx + 1}. ${s.titulo}\n\n${s.texto ?? ""}`
       ),
+      leiaTambemLinks.length > 0
+        ? `\n## Leia também\n\n${leiaTambemLinks
+            .map((l) => `- [${l.titulo}](${l.url})`)
+            .join("\n")}`
+        : "",
+      referenceFontes.length > 0
+        ? `\n## Fontes consultadas\n\n${referenceFontes
+            .map((f, idx) => `${idx + 1}. [${f.titulo}](${f.url})`)
+            .join("\n")}`
+        : "",
     ];
     try {
       await navigator.clipboard.writeText(partes.join("\n").trim());
@@ -528,10 +543,10 @@ export default function ArticleWorkspace({
               <span>
                 {primeiraPessoa ? "Primeira pessoa" : "Terceira pessoa"}
               </span>
-              {(pesquisaUsada || fontes.length > 0) && (
+              {(pesquisaUsada || referenceFontes.length > 0) && (
                 <>
                   <span aria-hidden="true">·</span>
-                  {fontes.length > 0 ? (
+                  {referenceFontes.length > 0 ? (
                     <SourceBadge
                       primaryCount={primarySourcesCount}
                       secondaryCount={secondarySourcesCount}
@@ -543,6 +558,15 @@ export default function ArticleWorkspace({
                       Pesquisa web
                     </span>
                   )}
+                </>
+              )}
+              {leiaTambemLinks.length > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400 tabular-nums">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    {leiaTambemLinks.length} Leia também
+                  </span>
                 </>
               )}
             </div>
@@ -684,8 +708,49 @@ export default function ArticleWorkspace({
               ))}
             </div>
 
-            {fontes.length > 0 && (
-              <aside className="mt-10 border-t border-slate-200 pt-6 dark:border-slate-800">
+            {leiaTambemLinks.length > 0 && (
+              <aside
+                aria-label="Leia também"
+                className="mt-10 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-5 dark:border-sky-800/50 dark:bg-sky-950/20"
+              >
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-sky-700 dark:text-sky-400" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Leia também
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Outros conteúdos relacionados disponíveis no próprio blog:
+                </p>
+                <ul className="mt-3 space-y-2 text-sm">
+                  {leiaTambemLinks.map((item) => {
+                    const safeHref = /^https?:\/\//i.test(item.url)
+                      ? item.url
+                      : "#";
+                    return (
+                      <li key={item.url} className="flex items-start gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-600 dark:bg-sky-400"
+                        />
+                        <a
+                          href={safeHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-semibold text-sky-800 hover:underline dark:text-sky-300"
+                        >
+                          <span>{item.titulo}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </aside>
+            )}
+
+            {referenceFontes.length > 0 && (
+              <aside className="mt-8 border-t border-slate-200 pt-6 dark:border-slate-800">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     Fontes consultadas
@@ -696,7 +761,7 @@ export default function ArticleWorkspace({
                   />
                 </div>
                 <ol className="mt-3 space-y-2.5 text-xs text-slate-600 dark:text-slate-400">
-                  {fontes.map((fonte, idx) => {
+                  {referenceFontes.map((fonte, idx) => {
                     const safeHref = /^https?:\/\//i.test(fonte.url)
                       ? fonte.url
                       : "#";

@@ -350,6 +350,11 @@ function sanitizeFontesForCloud(fontes: FontePesquisa[] = []): FontePesquisa[] {
   return fontes.slice(0, 30).map((f) => ({
     titulo: clampStr(f.titulo, 240),
     url: clampStr(f.url, 1024),
+    ...(f.tipo === "primaria" ||
+    f.tipo === "secundaria" ||
+    f.tipo === "leia_tambem"
+      ? { tipo: f.tipo }
+      : {}),
   }));
 }
 

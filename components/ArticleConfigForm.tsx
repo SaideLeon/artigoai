@@ -30,6 +30,7 @@ import {
   IDIOMAS,
   type EstiloImagemId,
   type FaixaPalavrasId,
+  type FontePesquisa,
   type ModoPesquisa,
   type PlanoGeracao,
 } from "@/lib/types";
@@ -71,6 +72,11 @@ type ArticleConfigFormProps = {
   onAbrirNarracao: () => void;
   onClearNarracao: () => void;
   onAbrirSitemapIdeas: () => void;
+  sitemapSiteOrigin?: string;
+  leiaTambemLinks?: FontePesquisa[];
+  onRemoverLeiaTambemLink?: (url: string) => void;
+  onSortearLeiaTambem?: () => void;
+  onLimparLeiaTambem?: () => void;
   linksReferencia: string[];
   onChangeLinksReferencia: (links: string[]) => void;
 };
@@ -112,6 +118,11 @@ export default function ArticleConfigForm({
   onAbrirNarracao,
   onClearNarracao,
   onAbrirSitemapIdeas,
+  sitemapSiteOrigin = "",
+  leiaTambemLinks = [],
+  onRemoverLeiaTambemLink,
+  onSortearLeiaTambem,
+  onLimparLeiaTambem,
   linksReferencia,
   onChangeLinksReferencia,
 }: ArticleConfigFormProps) {
@@ -333,6 +344,68 @@ export default function ArticleConfigForm({
               <span>Analisar Blog</span>
             </button>
           </div>
+          {leiaTambemLinks.length > 0 && (
+            <div className="mt-2.5 space-y-1.5 rounded-lg border border-sky-200/80 bg-white/90 p-2.5 text-[11px] dark:border-sky-500/30 dark:bg-slate-900/90">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-sky-900 dark:text-sky-200">
+                  Leia também ({leiaTambemLinks.length}{" "}
+                  {leiaTambemLinks.length === 1 ? "link" : "links"} do próprio site
+                  {sitemapSiteOrigin
+                    ? ` · ${sitemapSiteOrigin.replace(/^https?:\/\//i, "")}`
+                    : ""}
+                  )
+                </span>
+                <div className="flex items-center gap-2">
+                  {onSortearLeiaTambem && (
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={onSortearLeiaTambem}
+                      className="font-semibold text-sky-700 hover:underline disabled:opacity-50 dark:text-sky-300"
+                    >
+                      Sortear outros
+                    </button>
+                  )}
+                  {onLimparLeiaTambem && (
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={onLimparLeiaTambem}
+                      className="font-semibold text-rose-600 hover:underline disabled:opacity-50 dark:text-rose-400"
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              </div>
+              <ul className="space-y-1">
+                {leiaTambemLinks.map((item) => (
+                  <li
+                    key={item.url}
+                    className="flex items-center justify-between gap-1.5 rounded-md bg-sky-50/70 px-2 py-1 dark:bg-sky-950/40"
+                  >
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {item.titulo}
+                    </span>
+                    {onRemoverLeiaTambemLink && (
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() => onRemoverLeiaTambemLink(item.url)}
+                        aria-label={`Remover ${item.titulo} de Leia também`}
+                        className="shrink-0 text-slate-400 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                Serão inseridos no final do post antes das fontes de referência.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Tema ou Título Principal */}

@@ -9,7 +9,9 @@ import {
   normalizeBlogSiteAndSitemapInput,
   normalizeTopicKey,
   parseSitemapXml,
+  pickRelatedSitemapLinks,
   selectDiverseSitemapSample,
+  splitReferenceAndLeiaTambemFontes,
 } from "@/lib/sitemap-analyzer";
 
 describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
@@ -175,6 +177,86 @@ describe("Sitemap Analyzer & Multi-Sitemap (Blogger)", () => {
     assert.equal(sample.length, 60);
     assert.equal(sample[0].titleHint, "Post 0");
   });
+
+  test("selects relevant Leia também links from stored sitemap pool without repeating current topic", () => {
+    const entries = [
+      {
+        url: "https://www.maeemflor.site/2025/02/cuidados-pos-parto-natural.html",
+        titleHint: "Cuidados pós-parto natural",
+      },
+      {
+        url: "https://www.maeemflor.site/2025/01/amamentacao-primeiros-dias.html",
+        titleHint: "Amamentação nos primeiros dias",
+      },
+      {
+        url: "https://www.maeemflor.site/2024/12/rotina-de-sono-do-recem-nascido.html",
+        titleHint: "Rotina de sono do recém-nascido",
+      },
+      {
+        url: "https://www.maeemflor.site/2024/10/decoracao-quarto-montessori.html",
+        titleHint: "Decoração de quarto Montessori",
+      },
+      {
+        url: "https://www.maeemflor.site/2024/09/alimentacao-puerperio-saudavel.html",
+        titleHint: "Alimentação saudável no puerpério",
+      },
+    ];
+
+    const picked = pickRelatedSitemapLinks({
+      entries,
+      tema: "Cuidados pós-parto natural",
+      palavrasChave: ["puerpério", "amamentação", "sono"],
+      count: 3,
+    });
+
+    assert.equal(picked.length, 3);
+    assert.ok(
+      !picked.some((p) => p.titleHint === "Cuidados pós-parto natural")
+    );
+    assert.ok(
+      picked.some((p) => p.url.includes("amamentacao-primeiros-dias")) ||
+        picked.some((p) => p.url.includes("alimentacao-puerperio-saudavel"))
+    );
+  });
+
+  test("splits Leia também internal links from reference fontes and places Leia também before Fontes consultadas", () => {
+    const mixed = [
+      {
+        titulo: "Guia do próprio blog",
+        url: "https://www.maeemflor.site/2025/01/guia-blog.html",
+        tipo: "leia_tambem" as const,
+      },
+      {
+        titulo: "Artigo científico externo",
+        url: "https://pubmed.ncbi.nlm.nih.gov/12345",
+        tipo: "secundaria" as const,
+      },
+    ];
+
+    const { leiaTambem, referencias } = splitReferenceAndLeiaTambemFontes(mixed);
+    assert.equal(leiaTambem.length, 1);
+    assert.equal(referencias.length, 1);
+
+    // Check ArticleStudioApp HTML export and ArticleWorkspace render Leia também strictly before Fontes consultadas
+    const studioSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
+      "utf8"
+    );
+    const workspaceSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ArticleWorkspace.tsx"),
+      "utf8"
+    );
+
+    assert.ok(studioSource.includes("${corpo}${leiaTambemHtml}${fontesHtml}"));
+
+    const copyLeiaIdx = workspaceSource.indexOf("## Leia também");
+    const copyFontesIdx = workspaceSource.indexOf("## Fontes consultadas");
+    assert.ok(copyLeiaIdx > 0 && copyFontesIdx > copyLeiaIdx);
+
+    const wsLeiaIdx = workspaceSource.indexOf('aria-label="Leia também"');
+    const wsFontesIdx = workspaceSource.indexOf("Fontes consultadas", copyFontesIdx + 20);
+    assert.ok(wsLeiaIdx > 0 && wsFontesIdx > wsLeiaIdx);
+  });
 });
 
 describe("Sitemap Topic History SQL & API Security", () => {
@@ -192,7 +274,7 @@ describe("Sitemap Topic History SQL & API Security", () => {
     assert.ok(sql.includes("create or replace function public.set_updated_at()"));
   });
 
-  test("API route enforces quota, SSRF guard via discoverBlogSitemapData, and schema output", () => {
+  test("API route enforces quota, SSRF guard via discoverBlogSitemapData, returns siteLinksPool, and preserves tipo in supabase-service", () => {
     const routePath = path.join(
       process.cwd(),
       "app",
@@ -206,5 +288,12 @@ describe("Sitemap Topic History SQL & API Security", () => {
     assert.ok(source.includes("isTopicDuplicate"));
     assert.ok(source.includes("blog_topic_suggestions"));
     assert.ok(source.includes("getAuthenticatedServerContext"));
+    assert.ok(source.includes("siteLinksPool"));
+
+    const supaService = fs.readFileSync(
+      path.join(process.cwd(), "lib", "supabase-service.ts"),
+      "utf8"
+    );
+    assert.ok(supaService.includes('"leia_tambem"'));
   });
 });

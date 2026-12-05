@@ -272,6 +272,24 @@ Responda APENAS com JSON válido seguindo o schema.`;
 
 export async function GET(req: Request) {
   try {
+    const { searchParams } = new URL(req.url);
+    const discoverLinksFor = (searchParams.get("discoverLinksFor") ?? "").trim();
+
+    if (discoverLinksFor) {
+      try {
+        const discovery = await discoverBlogSitemapData(discoverLinksFor);
+        return NextResponse.json({
+          siteOrigin: discovery.siteOrigin,
+          siteLinksPool: selectDiverseSitemapSample(discovery.postUrls, 200),
+        });
+      } catch {
+        return NextResponse.json({
+          siteOrigin: discoverLinksFor,
+          siteLinksPool: [],
+        });
+      }
+    }
+
     const authCtx = await getAuthenticatedServerContext();
     if (!authCtx) {
       return NextResponse.json({
@@ -282,7 +300,6 @@ export async function GET(req: Request) {
       });
     }
 
-    const { searchParams } = new URL(req.url);
     const rawSiteOrigin = (searchParams.get("siteOrigin") ?? "").trim();
 
     let query = authCtx.supabase
@@ -527,6 +544,7 @@ export async function POST(req: Request) {
       sitemapsScanned: discovery.sitemapsScanned,
       totalUrlsFound: discovery.totalUrlsFound,
       existingSample: discovery.postUrls.slice(0, 12),
+      siteLinksPool: selectDiverseSitemapSample(discovery.postUrls, 200),
       blogSummary: generation.resumoBlog,
       suggestions: savedSuggestions,
       cloudSaved,

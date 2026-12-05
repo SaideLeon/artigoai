@@ -20,6 +20,10 @@ import {
   X,
 } from "lucide-react";
 import type { PlanoGeracao } from "@/lib/types";
+import {
+  pickRelatedSitemapLinks,
+  type SitemapPostEntry,
+} from "@/lib/sitemap-links";
 import type {
   SavedBlogTopicSuggestion,
   TopicSuggestionStatus,
@@ -30,6 +34,7 @@ export type SitemapTopicApplyPayload = {
   descricao: string;
   palavrasChave: string[];
   siteOrigin: string;
+  relatedLinks: SitemapPostEntry[];
 };
 
 type ExistingSampleEntry = {
@@ -49,6 +54,48 @@ type SitemapIdeasModalProps = {
 
 const STORAGE_SITEMAP_HISTORY = "artigen_sitemap_topic_history_v1";
 const STORAGE_LAST_SITEMAP_URL = "artigen_last_sitemap_url_v1";
+const STORAGE_SITEMAP_LINKS_POOL = "artigen_sitemap_links_pool_v1";
+
+type StoredSitemapLinksMap = Record<string, SitemapPostEntry[]>;
+
+export function readStoredSitemapPool(siteOrigin: string): SitemapPostEntry[] {
+  if (typeof window === "undefined" || !siteOrigin) return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_SITEMAP_LINKS_POOL);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as StoredSitemapLinksMap;
+    const list = parsed?.[siteOrigin];
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeStoredSitemapPool(
+  siteOrigin: string,
+  entries: SitemapPostEntry[]
+) {
+  if (typeof window === "undefined" || !siteOrigin || !Array.isArray(entries)) {
+    return;
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_SITEMAP_LINKS_POOL);
+    const current: StoredSitemapLinksMap = raw ? JSON.parse(raw) : {};
+    const valid = entries
+      .filter((e) => e?.url && /^https?:\/\//i.test(e.url))
+      .slice(0, 200);
+    const next: StoredSitemapLinksMap = { ...current, [siteOrigin]: valid };
+    const keys = Object.keys(next);
+    if (keys.length > 12) {
+      for (const k of keys.slice(0, keys.length - 12)) {
+        delete next[k];
+      }
+    }
+    localStorage.setItem(STORAGE_SITEMAP_LINKS_POOL, JSON.stringify(next));
+  } catch {
+    // Ignora quota cheia
+  }
+}
 
 function normalizeLocalKey(text: string): string {
   return text
@@ -300,7 +347,17 @@ export default function SitemapIdeasModal({
         ? data.suggestions
         : [];
 
-      setActiveSiteOrigin(data.siteOrigin || candidateOrigin);
+      const resolvedOrigin = data.siteOrigin || candidateOrigin;
+      const poolEntries: SitemapPostEntry[] = Array.isArray(data.siteLinksPool)
+        ? data.siteLinksPool
+        : Array.isArray(data.existingSample)
+        ? data.existingSample
+        : [];
+      if (resolvedOrigin && poolEntries.length > 0) {
+        writeStoredSitemapPool(resolvedOrigin, poolEntries);
+      }
+
+      setActiveSiteOrigin(resolvedOrigin);
       setSiteTitle(data.siteTitle || "");
       setSiteDescription(data.siteDescription || "");
       setSitemapsScanned(
@@ -417,13 +474,50 @@ export default function SitemapIdeasModal({
     }
   }
 
-  function handleUsarTema(item: SavedBlogTopicSuggestion) {
+  async function handleUsarTema(item: SavedBlogTopicSuggestion) {
     void atualizarStatusTema(item, "used");
+
+    let pool = readStoredSitemapPool(item.siteOrigin);
+    if (pool.length === 0 && item.siteOrigin === activeSiteOrigin && existingSample.length > 0) {
+      pool = existingSample;
+    }
+
+    if (pool.length === 0 && item.siteOrigin) {
+      try {
+        const res = await fetch(
+          `/api/sitemap-topics?discoverLinksFor=${encodeURIComponent(
+            item.sitemapUrl || item.siteOrigin
+          )}`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            siteOrigin?: string;
+            siteLinksPool?: SitemapPostEntry[];
+          };
+          if (Array.isArray(data.siteLinksPool) && data.siteLinksPool.length > 0) {
+            pool = data.siteLinksPool;
+            writeStoredSitemapPool(data.siteOrigin || item.siteOrigin, pool);
+          }
+        }
+      } catch {
+        // Fallback silencioso
+      }
+    }
+
+    const relatedLinks = pickRelatedSitemapLinks({
+      entries: pool,
+      tema: item.topic,
+      descricao: item.description,
+      palavrasChave: item.keywords,
+      count: 4,
+    });
+
     onApplyTopic({
       tema: item.topic.slice(0, 100),
       descricao: item.description.slice(0, 300),
       palavrasChave: item.keywords.slice(0, 6),
       siteOrigin: item.siteOrigin,
+      relatedLinks,
     });
     onClose();
   }
@@ -643,6 +737,12 @@ export default function SitemapIdeasModal({
                             ? "sitemap lido"
                             : "sitemaps lidos"}
                         </span>
+                        {totalUrlsFound > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
+                            <BookOpen className="h-3 w-3" />
+                            Links guardados p/ Leia também
+                          </span>
+                        )}
                       </div>
                       {siteDescription && (
                         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -810,7 +910,7 @@ export default function SitemapIdeasModal({
 
                         <button
                           type="button"
-                          onClick={() => handleUsarTema(item)}
+                          onClick={() => void handleUsarTema(item)}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
                         >
                           <span>Usar no Estúdio</span>
@@ -933,7 +1033,7 @@ export default function SitemapIdeasModal({
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleUsarTema(item)}
+                          onClick={() => void handleUsarTema(item)}
                           className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                         >
                           <span>Usar</span>

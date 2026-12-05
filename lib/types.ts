@@ -163,7 +163,7 @@ export function getEstiloImagemConfig(value?: unknown): EstiloImagemOpcao {
 export type FontePesquisa = {
   titulo: string;
   url: string;
-  tipo?: "primaria" | "secundaria";
+  tipo?: "primaria" | "secundaria" | "leia_tambem";
 };
 
 export const IDIOMAS = [
