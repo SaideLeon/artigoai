@@ -191,8 +191,13 @@ function contarPalavras(secoes: Secao[]) {
 
 export function buildArtigoHtmlSections(
   secoes: Secao[],
-  fontes: FontePesquisa[] = []
+  fontes: FontePesquisa[] = [],
+  options?: { minimalistTheme?: boolean }
 ): string {
+  const minimalistTheme = Boolean(options?.minimalistTheme);
+  const imgStyle =
+    "display:block;max-width:100%;width:auto;height:auto;max-height:420px;margin:1rem auto;border-radius:8px;object-fit:contain";
+
   const corpo = secoes
     .map((s, idx) => {
       const cleanSecTitulo = cleanHeadingAsterisks(s.titulo);
@@ -206,7 +211,7 @@ export function buildArtigoHtmlSections(
         safeImgSrc
           ? `<img src="${safeImgSrc}" alt="${escapeHtml(
               cleanSecTitulo
-            )}" style="width:100%;border-radius:12px;margin:1rem 0">`
+            )}" style="${imgStyle}">`
           : ""
       }${convertAsterisksToHtmlBold(s.texto ?? "")
         .split(/\n\s*\n/)
@@ -220,16 +225,27 @@ export function buildArtigoHtmlSections(
 
   const leiaTambemHtml =
     leiaTambem.length > 0
-      ? `<section style="margin-top:2.5rem;padding:1.25rem;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd"><h3 style="margin:0 0 0.6rem;font-size:1.05rem;color:#0f172a">Leia também</h3><ul style="margin:0;padding-left:1.2rem;font-size:0.95rem;color:#0369a1">${leiaTambem
-          .map((item) => {
-            const safeUrl = isSafeHttpUrl(item.url) ? item.url : "#";
-            return `<li style="margin-bottom:0.4rem"><a href="${escapeHtml(
-              safeUrl
-            )}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;font-weight:600;text-decoration:none">${escapeHtml(
-              cleanHeadingAsterisks(item.titulo)
-            )}</a></li>`;
-          })
-          .join("")}</ul></section>`
+      ? minimalistTheme
+        ? `<section style="margin-top:2rem;padding:0.9rem 1.15rem;border-left:3px solid currentColor"><h3 style="margin:0 0 0.5rem;font-size:1.05rem">Leia também</h3><ul style="margin:0;padding-left:1.2rem">${leiaTambem
+            .map((item) => {
+              const safeUrl = isSafeHttpUrl(item.url) ? item.url : "#";
+              return `<li style="margin-bottom:0.35rem"><a href="${escapeHtml(
+                safeUrl
+              )}" target="_blank" rel="noopener noreferrer">${escapeHtml(
+                cleanHeadingAsterisks(item.titulo)
+              )}</a></li>`;
+            })
+            .join("")}</ul></section>`
+        : `<section style="margin-top:2.5rem;padding:1.25rem;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd"><h3 style="margin:0 0 0.6rem;font-size:1.05rem;color:#0f172a">Leia também</h3><ul style="margin:0;padding-left:1.2rem;font-size:0.95rem;color:#0369a1">${leiaTambem
+            .map((item) => {
+              const safeUrl = isSafeHttpUrl(item.url) ? item.url : "#";
+              return `<li style="margin-bottom:0.4rem"><a href="${escapeHtml(
+                safeUrl
+              )}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;font-weight:600;text-decoration:none">${escapeHtml(
+                cleanHeadingAsterisks(item.titulo)
+              )}</a></li>`;
+            })
+            .join("")}</ul></section>`
       : "";
 
   return `${corpo}${leiaTambemHtml}`;
@@ -266,12 +282,14 @@ export function buildArtigoBloggerHtml(
 ): string {
   const cleanDescricao = convertAsterisksToHtmlBold(descricao ?? "").trim();
   const leadHtml = cleanDescricao
-    ? `<p style="font-size:1.08rem;color:#475569;margin-bottom:1.5rem">${renderParagraphRichToHtml(
+    ? `<p style="margin-bottom:1.25rem">${renderParagraphRichToHtml(
         cleanDescricao,
         escapeHtml
       )}</p>`
     : "";
-  return `${leadHtml}${buildArtigoHtmlSections(secoes, fontes)}`;
+  return `${leadHtml}${buildArtigoHtmlSections(secoes, fontes, {
+    minimalistTheme: true,
+  })}`;
 }
 
 function downloadArtigoHtml(

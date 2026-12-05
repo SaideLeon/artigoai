@@ -4,6 +4,7 @@ import { createClient } from "@/utils/supabase/server";
 import { admin } from "@/lib/supabase/admin";
 import { decrypt } from "@/lib/crypto";
 import {
+  applyMinimalBloggerImageCss,
   BloggerTokenError,
   fetchUserBloggerBlogs,
   isSameOriginRequest,
@@ -138,10 +139,8 @@ export async function POST(req: NextRequest) {
     }
 
     const sanitizedHtml = sanitizeBloggerHtmlContent(rawContent);
-    const normalizedHtml = await normalizeBloggerImagesInHtml(
-      sanitizedHtml,
-      user.id,
-      articleId
+    const normalizedHtml = applyMinimalBloggerImageCss(
+      await normalizeBloggerImagesInHtml(sanitizedHtml, user.id, articleId)
     );
 
     const publishedPost = await publishPostToBlogger({

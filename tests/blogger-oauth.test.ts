@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { decrypt, encrypt } from "@/lib/crypto";
 
 import {
+  applyMinimalBloggerImageCss,
   isValidBloggerBlogId,
   normalizeBloggerImagesInHtml,
   sanitizeBloggerHtmlContent,
@@ -190,5 +191,44 @@ describe("Google Blogger OAuth e Publicação Automática", () => {
     assert.ok(studioSrc.includes("/api/blogger/status"));
     assert.ok(studioSrc.includes("buildArtigoBloggerHtml"));
     assert.ok(studioSrc.includes("runtimeBlogger.autoPublish"));
+  });
+
+  test("CSS minimalista para Blogger limita imagens grandes sem interferir no tema do blog", async () => {
+    const sized = applyMinimalBloggerImageCss(
+      '<section><img src="https://cdn.site/foto.png" alt="Capa" width="1024" height="1024" style="width:100%" /></section>'
+    );
+    assert.ok(sized.includes("max-width:100%"));
+    assert.ok(sized.includes("max-height:420px"));
+    assert.ok(sized.includes("width:auto;height:auto"));
+    assert.ok(sized.includes("object-fit:contain"));
+    assert.equal(/\swidth="1024"/i.test(sized), false);
+    assert.equal(/\sheight="1024"/i.test(sized), false);
+    assert.equal(/<style/i.test(sized), false);
+
+    const { buildArtigoBloggerHtml } = await import("@/components/ArticleStudioApp");
+    const html = buildArtigoBloggerHtml(
+      "Resumo inicial",
+      [
+        {
+          titulo: "Primeira secção",
+          objetivo: "Explicar",
+          texto: "Parágrafo de exemplo.",
+          img: "https://cdn.site/sec-1.png",
+        },
+      ],
+      [
+        {
+          titulo: "Outro post do blog",
+          url: "https://meublog.site/outro-post",
+          tipo: "leia_tambem",
+        },
+      ]
+    );
+
+    assert.ok(html.includes("max-height:420px"));
+    assert.ok(html.includes("border-left:3px solid currentColor"));
+    assert.equal(html.includes("color:#475569"), false);
+    assert.equal(html.includes("background:#f0f9ff"), false);
+    assert.equal(html.includes("<style"), false);
   });
 });

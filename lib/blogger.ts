@@ -59,6 +59,20 @@ export function sanitizeBloggerLabels(raw: unknown): string[] {
   return cleaned;
 }
 
+export const BLOGGER_MINIMAL_IMAGE_STYLE =
+  "display:block;max-width:100%;width:auto;height:auto;max-height:420px;margin:1rem auto;border-radius:8px;object-fit:contain";
+
+export function applyMinimalBloggerImageCss(html: string): string {
+  return String(html ?? "").replace(/<img\b([^>]*)>/gi, (_full, rawAttrs: string) => {
+    let attrs = rawAttrs
+      .replace(/\s+(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\s+style\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    const selfClosing = /\/\s*$/.test(attrs);
+    attrs = attrs.replace(/\/\s*$/, "").trimEnd();
+    return `<img${attrs} style="${BLOGGER_MINIMAL_IMAGE_STYLE}"${selfClosing ? " /" : ""}>`;
+  });
+}
+
 export function sanitizeBloggerHtmlContent(html: string): string {
   return String(html ?? "")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
