@@ -20,9 +20,15 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.doesNotMatch(landingSource, /Qualidade padrão/i);
   });
 
-  test("LandingPage cobre entradas por título, 5 links primários, voz, SEO, estilos e parceiros", () => {
+  test("LandingPage cobre entradas por título, 5 links primários, voz, link do blog, links contextuais, HTML duplo e parceiros", () => {
     assert.ok(landingSource.includes("Links Primários"));
     assert.ok(landingSource.includes("Narração por Voz"));
+    assert.ok(landingSource.includes("Sugestões pelo Link do Blog"));
+    assert.ok(landingSource.includes("Leia também"));
+    assert.ok(landingSource.includes("links contextuais"));
+    assert.ok(landingSource.includes("HTML completo"));
+    assert.ok(landingSource.includes("&lt;section&gt;"));
+    assert.doesNotMatch(landingSource, /sitemap/i);
     assert.ok(landingSource.includes("Auditoria SEO"));
     assert.ok(landingSource.includes("Pré-visualização e Regeneração de Imagens"));
     assert.ok(landingSource.includes("Programa de Parceiros"));
@@ -55,6 +61,7 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.ok(features.some((f) => f.includes("Narração por voz")));
     assert.ok(features.some((f) => f.includes("Fonte Primária")));
     assert.ok(features.some((f) => f.includes("6 estilos")));
+    assert.ok(features.some((f) => f.includes("HTML completo")));
 
     const offersWrap = software.offers as { offers: Array<{ name: string }> };
     assert.equal(offersWrap.offers.length, 1 + SUBSCRIPTION_PLANS.length);

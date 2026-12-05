@@ -52,11 +52,11 @@ export const DEFAULT_TWITTER: NonNullable<Metadata["twitter"]> = {
 export const LANDING_FAQS = [
   {
     q: "Quais formas existem para começar um artigo no Mulebi?",
-    a: "Você pode começar de três jeitos: digitando apenas o título (com sugestão automática de descrição, palavras-chave e tom), colando até 5 URLs de referência como fonte primária, ou gravando/enviando um áudio para o estúdio transcrever e organizar suas ideias antes de gerar.",
+    a: "Você pode começar de quatro jeitos: digitando apenas o título (com sugestão automática de descrição, palavras-chave e tom), colando até 5 URLs de referência como fonte primária, gravando/enviando um áudio para o estúdio organizar suas ideias, ou informando o link do seu blog para descobrir pautas inéditas sem repetir temas já publicados.",
   },
   {
     q: "Como funciona a pesquisa web e a prioridade para meus links?",
-    a: "Quando você informa até 5 URLs próprias, o estúdio extrai o conteúdo real dessas páginas e as trata como Fonte Primária. A pesquisa web em tempo real entra apenas como Apoio Secundário para complementar fatos recentes, exibindo todas as referências ao final.",
+    a: "Quando você informa até 5 URLs próprias, o estúdio extrai o conteúdo real dessas páginas e as trata como Fonte Primária. A pesquisa web em tempo real entra como Apoio Secundário, inserindo links contextuais discretos diretamente nas frases do artigo e montando o bloco \"Leia também\" exclusivamente com artigos do seu próprio site.",
   },
   {
     q: "Posso escolher o estilo das imagens e editá-las depois?",
@@ -64,7 +64,7 @@ export const LANDING_FAQS = [
   },
   {
     q: "Posso alternar entre primeira e terceira pessoa e exportar para meu blog?",
-    a: "Sim. Você escolhe escrita em primeira ou terceira pessoa, acompanha a auditoria SEO de 5 critérios com cobertura de palavras-chave e pode copiar o texto em Markdown ou baixar um arquivo HTML limpo com imagens e fontes consultadas.",
+    a: "Sim. Você escolhe escrita em primeira ou terceira pessoa, acompanha a auditoria SEO de 5 critérios com cobertura de palavras-chave, obtém destaques semânticos em <strong> limpos e conta com 2 opções para baixar e 2 para copiar: HTML completo autônomo ou apenas o bloco <section> pronto para colar no Blogger, WordPress ou qualquer CMS.",
   },
   {
     q: "Preciso criar conta ou cadastrar cartão para testar?",
@@ -142,10 +142,10 @@ export function buildStructuredDataJsonLd() {
         featureList: [
           "Geração de artigos longos para blogs seção a seção em 5 idiomas",
           "Narração por voz com transcrição e organização automática de pauta",
-          "Leitura de até 5 links de referência como Fonte Primária",
-          "Pesquisa web automática em tempo real com fontes citadas",
+          "Leitura de até 5 links de referência como Fonte Primária e descoberta de pautas inéditas pelo endereço do blog",
+          "Pesquisa web em tempo real com links contextuais discretos e bloco Leia também do próprio site",
           "6 estilos de ilustração 1K por seção com pré-visualização e regeneração no Editor",
-          "Auditoria SEO em 5 critérios e exportação em HTML limpo para CMS e blogs",
+          "Auditoria SEO em 5 critérios, 2 opções para baixar e 2 para copiar (HTML completo ou apenas seções <section>)",
         ],
         offers: {
           "@type": "AggregateOffer",

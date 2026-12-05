@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  Globe,
   Image as ImageIcon,
   Laptop,
   Link2,
@@ -159,16 +160,22 @@ const ENTRY_MODES = [
     titulo: "Explique Falando (Voz)",
     desc: "Grave no microfone com o Mulébi ou envie áudio de até 24 MB. O estúdio transcreve e organiza sua fala em título SEO, tags e roteiro fiel às suas ideias.",
   },
+  {
+    num: "04",
+    icon: Globe,
+    titulo: "Sugestões pelo Link do Blog",
+    desc: "Informe o endereço do seu blog para descobrir pautas inéditas com histórico anti-repetição e já habilitar o bloco Leia também com links do seu próprio site.",
+  },
 ] as const;
 
 const WORKFLOW_STEPS = [
   {
     num: "01",
     short: "Configure",
-    titulo: "Entre por título, links ou voz",
-    desc: "Escolha o tema, adicione até 5 links primários ou grave sua explicação no microfone. Defina idioma, tom, extensão (4 a 8 secções) e um dos 6 estilos visuais.",
+    titulo: "Entre por título, links, voz ou link do blog",
+    desc: "Escolha o tema, descubra pautas inéditas pelo endereço do seu blog, adicione até 5 links primários ou grave sua explicação no microfone com idioma, tom e estilo visual.",
     detalhe:
-      "Você pode ajustar palavras-chave, alternar entre primeira ou terceira pessoa e escolher se a pesquisa web atua no modo automático, sempre ativo ou desativado.",
+      "Ao informar o link do seu blog, o estúdio evita repetir artigos já publicados e prepara referências internas do seu próprio domínio para enriquecer o novo post.",
   },
   {
     num: "02",
@@ -181,10 +188,10 @@ const WORKFLOW_STEPS = [
   {
     num: "03",
     short: "Publique",
-    titulo: "Edite, audite SEO e exporte HTML",
-    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de baixar o HTML limpo.",
+    titulo: "Edite, audite SEO e copie ou baixe o HTML",
+    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de copiar ou baixar o HTML limpo.",
     detalhe:
-      "Ajuste textos e prompts visuais ao vivo, confira a cobertura das palavras-chave e exporte um arquivo HTML autônomo com imagens e fontes citadas no rodapé.",
+      "Conte com links contextuais discretos no texto, bloco Leia também com artigos do seu site e 4 opções de saída: baixar ou copiar o HTML completo ou apenas as secções <section>.",
   },
 ] as const;
 
@@ -543,22 +550,22 @@ export default function LandingPage() {
 
               <p className="max-w-xl text-base sm:text-lg leading-relaxed text-slate-600 dark:text-slate-300">
                 Crie artigos completos a partir de um título, cole até 5 links
-                como fonte primária ou explique sua pauta falando no microfone.
-                O estúdio pesquisa na web, ilustra cada secção em 6 estilos e
-                exporta em HTML limpo.
+                como fonte primária, descubra temas inéditos pelo link do seu
+                blog ou explique falando no microfone. O estúdio pesquisa na web,
+                ilustra cada secção em 6 estilos e entrega em HTML limpo.
               </p>
 
               <ul className="space-y-2.5 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200">
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
-                    3 formas de começar: título, até 5 URLs primárias ou voz
+                    4 formas de começar: título, até 5 URLs primárias, voz ou link do seu blog
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
-                    Pesquisa web em tempo real com distinção de Fonte Primária
+                    Links contextuais discretos no texto e bloco &ldquo;Leia também&rdquo; do próprio site
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
@@ -570,7 +577,7 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>
-                    Auditoria SEO em 5 critérios, biblioteca e exportação HTML
+                    Auditoria SEO em 5 critérios, HTML completo ou apenas secções &lt;section&gt;
                   </span>
                 </li>
               </ul>
@@ -762,7 +769,7 @@ export default function LandingPage() {
         >
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-[clamp(1.75rem,2.8vw,2.35rem)] font-bold tracking-tight text-slate-950 dark:text-white text-balance">
-              Três jeitos de começar. Um estúdio completo até a publicação.
+              Quatro jeitos de começar. Um estúdio completo até a publicação.
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
               Produza artigos de {FAIXAS_PALAVRAS[0].id.replace("-", " a ")} até{" "}
@@ -771,12 +778,12 @@ export default function LandingPage() {
                 " a "
               )}{" "}
               palavras em {TONS_TEXTO.length} tons editoriais com controle total
-              de fontes, imagens e SEO.
+              de fontes, linkagem interna, imagens e SEO.
             </p>
           </div>
 
-          {/* 3 Creation Modes Strip */}
-          <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
+          {/* 4 Creation Modes Strip */}
+          <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
             {ENTRY_MODES.map((mode) => {
               const Icon = mode.icon;
               return (
@@ -815,14 +822,15 @@ export default function LandingPage() {
                   <Search className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Pesquisa Web em Tempo Real + Prioridade para Links Primários
+                  Pesquisa Web, Links Primários e &ldquo;Leia também&rdquo; do Próprio Site
                 </h3>
                 <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                   Cada artigo é redigido secção a secção com resumo cumulativo
-                  para não repetir argumentos. Quando você informa URLs de
-                  referência, o servidor raspa essas páginas com segurança e as
-                  marca como Fonte Primária — evitando alucinações e listando
-                  todas as fontes clicáveis no fim do texto.
+                  para não repetir argumentos. URLs informadas atuam como Fonte
+                  Primária, as referências são inseridas como links contextuais
+                  discretos sobre frases naturais do texto e o bloco &ldquo;Leia
+                  também&rdquo; no rodapé recomenda exclusivamente artigos do seu
+                  próprio blog.
                 </p>
               </div>
               <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -836,6 +844,8 @@ export default function LandingPage() {
                 <span>Desativada</span>
                 <span aria-hidden="true">·</span>
                 <span>Até 5 URLs primárias</span>
+                <span aria-hidden="true">·</span>
+                <span>Linkagem interna</span>
               </div>
             </div>
 
@@ -926,16 +936,17 @@ export default function LandingPage() {
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
                   <span>06</span>
                   <span aria-hidden="true">·</span>
-                  <span>Prévia, Editor e Exportação em HTML Limpo</span>
+                  <span>Prévia, Editor e Exportação HTML Flexível</span>
                 </div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Copie em Markdown ou baixe o arquivo HTML autônomo pronto
-                  para publicar
+                  2 modos para baixar e 2 para copiar: HTML completo ou apenas secções &lt;section&gt;
                 </h3>
                 <p className="max-w-3xl text-sm text-slate-600 dark:text-slate-400">
-                  Adicione novas secções no Editor, acompanhe palavras ao vivo e
-                  exporte um arquivo HTML com capa, subtítulos H2, imagens
-                  embutidas e secção final de Fontes Consultadas.
+                  Exporte texto com negrito semântico em &lt;strong&gt; livre de
+                  asteriscos soltos. Baixe ou copie o arquivo HTML completo
+                  autônomo, ou leve apenas o bloco &lt;section&gt; com capa,
+                  subtítulos H2, imagens e bloco &ldquo;Leia também&rdquo; pronto
+                  para colar no Blogger, WordPress ou qualquer CMS.
                 </p>
               </div>
               <Link
@@ -1058,8 +1069,9 @@ export default function LandingPage() {
                     Como Funciona na Prática?
                   </h2>
                   <p className="mt-2 text-base text-slate-600 dark:text-slate-400">
-                    Em apenas 3 passos, leve sua ideia — por texto, links ou
-                    áudio — até o artigo pronto para publicar.
+                    Em apenas 3 passos, leve sua ideia — por texto, links,
+                    áudio ou endereço do seu blog — até o artigo pronto para
+                    publicar.
                   </p>
                 </div>
 
@@ -1571,7 +1583,7 @@ export default function LandingPage() {
             </h2>
             <p className="mt-2.5 text-base text-slate-600 dark:text-slate-400">
               Tudo o que você precisa saber sobre geração por voz, links
-              primários, imagens e SEO no Mulebi.
+              primários, pautas pelo link do blog, imagens e exportação HTML no Mulebi.
             </p>
           </div>
 
@@ -1786,7 +1798,7 @@ export default function LandingPage() {
                   </h2>
                   <p className="mt-1 text-sm text-slate-300">
                     Teste gratuitamente no estúdio com 2 artigos e 14 imagens
-                    por mês — por título, links primários ou voz.
+                    por mês — por título, links primários, link do blog ou voz.
                   </p>
                 </div>
               </div>
