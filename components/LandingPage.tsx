@@ -188,10 +188,10 @@ const WORKFLOW_STEPS = [
   {
     num: "03",
     short: "Publique",
-    titulo: "Edite, audite SEO e copie ou baixe o HTML",
-    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de copiar ou baixar o HTML limpo.",
+    titulo: "Edite, audite SEO, copie o HTML ou publique no Blogger",
+    desc: "Alterne entre Prévia, Editor (com pré-visualização e regeneração de imagem) e Auditoria SEO em 5 critérios antes de copiar o HTML ou publicar no Google Blogger.",
     detalhe:
-      "Conte com links contextuais discretos no texto, bloco Leia também com artigos do seu site e 4 opções de saída: baixar ou copiar o HTML completo ou apenas as secções <section>.",
+      "Conte com links contextuais discretos no texto, bloco Leia também com artigos do seu site, publicação em 1 clique ou automática no Google Blogger e 4 opções de saída: baixar ou copiar o HTML completo ou apenas as secções <section>.",
   },
 ] as const;
 

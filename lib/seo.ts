@@ -63,8 +63,8 @@ export const LANDING_FAQS = [
     a: "Sim. Todos os planos — incluindo o Grátis — oferecem 6 estilos visuais em qualidade 1K (Ilustração Editorial, Fotografia Realista, Realismo Cinematográfico, 3D Minimalista, Aquarela e Minimalista Geométrico). No Editor, você visualiza cada imagem, ajusta o prompt visual e regenera individualmente.",
   },
   {
-    q: "Posso alternar entre primeira e terceira pessoa e exportar para meu blog?",
-    a: "Sim. Você escolhe escrita em primeira ou terceira pessoa, acompanha a auditoria SEO de 5 critérios com cobertura de palavras-chave, obtém destaques semânticos em <strong> limpos e conta com 2 opções para baixar e 2 para copiar: HTML completo autônomo ou apenas o bloco <section> pronto para colar no Blogger, WordPress ou qualquer CMS.",
+    q: "Posso alternar entre primeira e terceira pessoa e exportar ou publicar no meu blog?",
+    a: "Sim. Você escolhe escrita em primeira ou terceira pessoa, acompanha a auditoria SEO de 5 critérios com cobertura de palavras-chave, obtém destaques semânticos em <strong> limpos, conta com 2 opções para baixar e 2 para copiar (HTML completo ou apenas o bloco <section>) e pode conectar sua conta do Google Blogger para publicar em 1 clique ou automaticamente após gerar.",
   },
   {
     q: "Preciso criar conta ou cadastrar cartão para testar?",
@@ -145,7 +145,7 @@ export function buildStructuredDataJsonLd() {
           "Leitura de até 5 links de referência como Fonte Primária e descoberta de pautas inéditas pelo endereço do blog",
           "Pesquisa web em tempo real com links contextuais discretos e bloco Leia também do próprio site",
           "6 estilos de ilustração 1K por seção com pré-visualização e regeneração no Editor",
-          "Auditoria SEO em 5 critérios, 2 opções para baixar e 2 para copiar (HTML completo ou apenas seções <section>)",
+          "Auditoria SEO em 5 critérios, 2 opções para baixar e 2 para copiar (HTML completo ou apenas seções <section>) e publicação direta ou automática no Google Blogger",
         ],
         offers: {
           "@type": "AggregateOffer",

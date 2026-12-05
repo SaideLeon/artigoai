@@ -8,7 +8,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/seo";
 const PAGE_PATH = "/termos-de-uso";
 const PAGE_TITLE = "Termos de Uso e Condições de Serviço";
 const PAGE_DESCRIPTION =
-  "Conheça as regras de utilização, propriedade intelectual, assinaturas via Cakto (Pix e Cartão) e responsabilidades no gerador de artigos Mulebi.";
+  "Conheça as regras de utilização, propriedade intelectual, integração opcional com o Google Blogger, assinaturas via Cakto (Pix e Cartão) e responsabilidades no gerador de artigos Mulebi.";
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 const SECTIONS: LegalSectionAnchor[] = [
   { id: "aceitacao", title: "1. Aceitação e elegibilidade" },
   { id: "servicos", title: "2. Descrição dos serviços" },
-  { id: "conta", title: "3. Conta e segurança de acesso" },
+  { id: "conta", title: "3. Conta, Google OAuth e Blogger" },
   { id: "propriedade", title: "4. Propriedade intelectual e autoria" },
   { id: "uso-aceitavel", title: "5. Regras de uso aceitável" },
   { id: "pagamentos", title: "6. Planos, assinaturas e pagamentos" },
@@ -47,7 +47,7 @@ export default function TermosDeUsoPage() {
       badge="Documento Legal"
       title={PAGE_TITLE}
       subtitle={PAGE_DESCRIPTION}
-      lastUpdated="22 de novembro de 2026"
+      lastUpdated="5 de dezembro de 2026"
       sections={SECTIONS}
     >
       <section id="aceitacao" className="scroll-mt-24 space-y-3">
@@ -58,9 +58,9 @@ export default function TermosDeUsoPage() {
           Ao acessar ou utilizar a plataforma <strong>Mulebi</strong> (
           <code>criador.artificializar.site</code>), incluindo a página inicial,
           o estúdio de criação (<code>/studio</code>), a narração por voz com o
-          mascote <strong>Mulébi</strong> e os recursos de pesquisa e
-          exportação, você concorda integralmente com estes Termos de Uso e com a
-          nossa{" "}
+          mascote <strong>Mulébi</strong>, a integração opcional com o Google
+          Blogger e os recursos de pesquisa e exportação, você concorda
+          integralmente com estes Termos de Uso e com a nossa{" "}
           <Link
             href="/privacidade"
             className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
@@ -85,8 +85,11 @@ export default function TermosDeUsoPage() {
           O Mulebi oferece ferramentas editoriais assistidas por Inteligência
           Artificial para estruturar esboços, realizar pesquisa web em tempo
           real com citação de fontes primárias e secundárias, transcrever
-          narrações por voz, redigir seções de blog, gerar imagens editoriais e
-          exportar artigos completos em HTML limpo.
+          narrações por voz, sugerir pautas a partir do endereço do seu blog,
+          redigir seções, gerar imagens editoriais, exportar artigos em HTML
+          limpo (completo ou apenas seções <code>&lt;section&gt;</code>) e
+          publicar diretamente — em 1 clique ou automaticamente — no{" "}
+          <strong>Google Blogger</strong>.
         </p>
         <p>
           Os recursos gratuitos e pagos possuem limites mensais distintos de
@@ -97,7 +100,7 @@ export default function TermosDeUsoPage() {
 
       <section id="conta" className="scroll-mt-24 space-y-3">
         <h2 className="text-xl font-bold text-slate-950 dark:text-white">
-          3. Conta e segurança de acesso
+          3. Conta, segurança de acesso e Google Blogger
         </h2>
         <p>
           A autenticação na nuvem é realizada exclusivamente via{" "}
@@ -105,6 +108,15 @@ export default function TermosDeUsoPage() {
           exigindo criação ou armazenamento de senhas diretamente nos servidores
           do Mulebi. Você é responsável por manter a segurança da sua conta
           Google e por toda atividade executada em seu perfil.
+        </p>
+        <p>
+          A conexão com o <strong>Google Blogger</strong> é opcional e exige sua
+          autorização explícita na tela de consentimento do Google (escopo{" "}
+          <code>https://www.googleapis.com/auth/blogger</code>). Você pode
+          escolher o blog de destino, publicar como rascunho ou postagem
+          pública, ativar ou desativar o envio automático após a geração e
+          revogar a permissão a qualquer momento em <strong>Configurações</strong>{" "}
+          ou na janela de publicação do Blogger.
         </p>
       </section>
 
@@ -116,9 +128,10 @@ export default function TermosDeUsoPage() {
           <li>
             <strong>Seu conteúdo:</strong> você mantém integralmente os direitos
             sobre suas ideias, narrações de áudio, textos originais, links de
-            fontes primárias fornecidos e sobre os artigos finais gerados e
-            exportados a partir do seu estúdio, podendo publicá-los em blogs
-            pessoais, portais comerciais ou projetos de clientes.
+            fontes primárias fornecidos e sobre os artigos finais gerados,
+            exportados ou publicados a partir do seu estúdio, podendo
+            utilizá-los em blogs pessoais, portais comerciais ou projetos de
+            clientes.
           </li>
           <li>
             <strong>Plataforma e marca Mulebi:</strong> o código-fonte,
@@ -136,9 +149,10 @@ export default function TermosDeUsoPage() {
         <p>Não é permitido utilizar o Mulebi para:</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            Produzir ou distribuir desinformação deliberada, discurso de ódio,
-            difamação, conteúdo ilegal ou que viole direitos autorais de
-            terceiros.
+            Produzir, exportar ou publicar automaticamente spam, desinformação
+            deliberada, discurso de ódio, difamação, conteúdo ilegal ou que
+            viole direitos autorais de terceiros ou políticas de plataformas
+            conectadas (incluindo o Google Blogger).
           </li>
           <li>
             Realizar engenharia reversa, raspagem abusiva das APIs, contornar
@@ -186,7 +200,8 @@ export default function TermosDeUsoPage() {
           consultas web em tempo real, ferramentas baseadas em Inteligência
           Artificial podem gerar imprecisões pontuais. Cabe ao autor ou editor
           revisar dados factuais, estatísticas e citações antes da publicação
-          definitiva, especialmente em temas médicos, jurídicos ou financeiros.
+          definitiva (ou configurar o envio automático para salvar como rascunho),
+          especialmente em temas médicos, jurídicos ou financeiros.
         </p>
       </section>
 
@@ -200,7 +215,14 @@ export default function TermosDeUsoPage() {
           revisão no topo desta página. Este instrumento é regido pelas leis da{" "}
           <strong>República Federativa do Brasil</strong>, em conformidade com o
           Marco Civil da Internet (Lei nº 12.965/2014), o Código de Defesa do
-          Consumidor e a LGPD.
+          Consumidor e a LGPD. Contato oficial:{" "}
+          <a
+            href="mailto:contato@artificializar.site"
+            className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+          >
+            contato@artificializar.site
+          </a>
+          .
         </p>
       </section>
     </LegalPageLayout>

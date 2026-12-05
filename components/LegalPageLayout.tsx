@@ -102,7 +102,7 @@ export default function LegalPageLayout({
         inLanguage: "pt-BR",
         isPartOf: { "@id": `${SITE_URL}/#website` },
         about: { "@id": `${SITE_URL}/#organization` },
-        dateModified: "2026-11-22",
+        dateModified: "2026-12-05",
       },
       {
         "@type": "BreadcrumbList",

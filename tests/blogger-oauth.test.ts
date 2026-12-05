@@ -231,4 +231,40 @@ describe("Google Blogger OAuth e Publicação Automática", () => {
     assert.equal(html.includes("background:#f0f9ff"), false);
     assert.equal(html.includes("<style"), false);
   });
+
+  test("páginas públicas atendem links de Branding e verificação OAuth do Google", () => {
+    const privacySrc = readFileSync(
+      path.join(process.cwd(), "app", "privacidade", "page.tsx"),
+      "utf8"
+    );
+    const termsSrc = readFileSync(
+      path.join(process.cwd(), "app", "termos-de-uso", "page.tsx"),
+      "utf8"
+    );
+    const landingSrc = readFileSync(
+      path.join(process.cwd(), "components", "LandingPage.tsx"),
+      "utf8"
+    );
+    const sitemapSrc = readFileSync(
+      path.join(process.cwd(), "app", "sitemap.ts"),
+      "utf8"
+    );
+
+    assert.ok(landingSrc.includes('href="/privacidade"'));
+    assert.ok(landingSrc.includes('href="/termos-de-uso"'));
+    assert.ok(landingSrc.includes("Google Blogger"));
+
+    assert.ok(sitemapSrc.includes("/privacidade"));
+    assert.ok(sitemapSrc.includes("/termos-de-uso"));
+
+    assert.ok(privacySrc.includes("https://www.googleapis.com/auth/blogger"));
+    assert.ok(privacySrc.includes("Google API Services User Data Policy"));
+    assert.ok(privacySrc.includes("Limited Use"));
+    assert.ok(privacySrc.includes("https://myaccount.google.com/permissions"));
+    assert.ok(privacySrc.includes("contato@artificializar.site"));
+
+    assert.ok(termsSrc.includes("https://www.googleapis.com/auth/blogger"));
+    assert.ok(termsSrc.includes("Google Blogger"));
+    assert.ok(termsSrc.includes("contato@artificializar.site"));
+  });
 });
