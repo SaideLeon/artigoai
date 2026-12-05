@@ -653,10 +653,15 @@ export default function ArticleStudioApp() {
               "Não foi possível gravar a conexão na tabela blogger_connections do Supabase.",
             no_refresh_token:
               "O Google não retornou um refresh_token permanente. Remova o acesso anterior deste app nas configurações da sua Conta Google e reconecte.",
+            missing_code:
+              "O Google retornou sem o código de autorização OAuth (código: missing_code).",
+            erro_interno:
+              "Erro interno no servidor ao processar a conexão com o Google Blogger (código: erro_interno).",
           };
+          const safeReason = reason.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
           setErroGeral(
             reasonMessages[reason] ||
-              "Não foi possível conectar o Google Blogger. Verifique se você está autenticado e tente novamente."
+              `Não foi possível conectar o Google Blogger (código: ${safeReason || "sem código"}).`
           );
           window.history.replaceState({}, "", "/studio");
         } else if (caktoState === "cancel") {

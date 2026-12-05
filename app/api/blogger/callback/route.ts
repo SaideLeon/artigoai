@@ -84,7 +84,10 @@ export async function GET(req: NextRequest) {
       if (oauthError === "redirect_uri_mismatch") {
         return fail("token_redirect_uri_mismatch");
       }
-      return fail("google_oauth");
+      const safeOauthError = oauthError
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 60);
+      return fail(`google_${safeOauthError || "oauth"}`);
     }
 
     const code = url.searchParams.get("code");
