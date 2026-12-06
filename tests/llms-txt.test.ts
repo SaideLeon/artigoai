@@ -6,8 +6,10 @@ import { ESTILOS_IMAGEM, FAIXAS_PALAVRAS, IDIOMAS, TONS_TEXTO } from "@/lib/type
 import {
   FREE_PLAN,
   MAX_IMAGES_PER_ARTICLE,
+  SUBSCRIPTION_FAQS,
   SUBSCRIPTION_PLANS,
 } from "@/lib/pricing";
+import { LANDING_FAQS } from "@/lib/seo";
 import {
   GARANTIA_DIAS,
   PLAN_COMMISSION_RATES,
@@ -83,5 +85,35 @@ describe("llms.txt e LLM.txt documentação completa do sistema", () => {
     assert.ok(content.includes("Convite por Print"));
     assert.ok(content.includes("/parceiro/convite/[token]"));
     assert.ok(content.includes("/LLM.txt"));
+  });
+
+  test("espelha todas as informações da landing page, Blogger e descoberta de pautas do blog", () => {
+    assert.ok(
+      content.includes(
+        "Explique sua pauta falando no microfone para transformar em post para seu blog e ganhe dinheiro com AdSense"
+      )
+    );
+    assert.ok(content.includes("Sugestões pelo Link do Blog"));
+    assert.ok(content.includes("Google Blogger"));
+    assert.ok(content.includes("Publicação automática no Blogger"));
+    assert.ok(content.includes("1344×768"));
+    assert.ok(content.includes("2 meses grátis"));
+    assert.ok(content.includes("Plano Personalizado"));
+    assert.ok(content.includes("Ana Pereira"));
+    assert.ok(content.includes("Carlos Mendes"));
+    assert.ok(content.includes("Mariana Silva"));
+    assert.ok(content.includes("/api/sitemap-topics"));
+    assert.ok(content.includes("/api/blogger/connect"));
+    assert.ok(content.includes("/api/blogger/callback"));
+    assert.ok(content.includes("/api/blogger/status"));
+    assert.ok(content.includes("/api/blogger/publish"));
+    assert.ok(content.includes("https://www.googleapis.com/auth/blogger"));
+
+    for (const faq of LANDING_FAQS) {
+      assert.ok(content.includes(faq.q));
+    }
+    for (const faq of SUBSCRIPTION_FAQS) {
+      assert.ok(content.includes(faq.q));
+    }
   });
 });
