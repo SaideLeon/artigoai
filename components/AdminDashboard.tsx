@@ -9,6 +9,7 @@ import {
   LogIn,
   LogOut,
   Mail,
+  Palette,
   Radar,
   ShieldAlert,
   ShieldCheck,
@@ -19,6 +20,7 @@ import AdminEmailInbox from "@/components/AdminEmailInbox";
 import AdminPartnersClient from "@/components/AdminPartnersClient";
 import AdminProspectingWorkspace from "@/components/AdminProspectingWorkspace";
 import AdminScriptsWorkspace from "@/components/AdminScriptsWorkspace";
+import AdminStyleShowcaseWorkspace from "@/components/AdminStyleShowcaseWorkspace";
 import AdminUsersAccessWorkspace from "@/components/AdminUsersAccessWorkspace";
 import BrandLogo from "@/components/BrandLogo";
 import ThemeToggleButton from "@/components/ThemeToggleButton";
@@ -29,7 +31,8 @@ export type AdminHubSection =
   | "roteiros"
   | "emails"
   | "parceiros"
-  | "usuarios";
+  | "usuarios"
+  | "estilos";
 
 type AdminDashboardProps = {
   initialSection?: AdminHubSection;
@@ -96,6 +99,16 @@ const HUB_SECTIONS: HubNavItem[] = [
     activeBgClass:
       "border-violet-500/60 bg-violet-50/70 dark:border-violet-500/50 dark:bg-violet-950/35",
   },
+  {
+    id: "estilos",
+    label: "Estilos Visuais",
+    subtitle: "Gerar vitrine dos 6 estilos na Landing",
+    href: "/admin/estilos",
+    icon: Palette,
+    accentClass: "text-cyan-600 dark:text-cyan-400",
+    activeBgClass:
+      "border-cyan-500/60 bg-cyan-50/70 dark:border-cyan-500/50 dark:bg-cyan-950/35",
+  },
 ];
 
 function parseSectionParam(raw: string | null): AdminHubSection | null {
@@ -104,7 +117,8 @@ function parseSectionParam(raw: string | null): AdminHubSection | null {
     raw === "roteiros" ||
     raw === "emails" ||
     raw === "parceiros" ||
-    raw === "usuarios"
+    raw === "usuarios" ||
+    raw === "estilos"
   ) {
     return raw;
   }
@@ -127,6 +141,7 @@ export default function AdminDashboard({
   const [savedScriptsCount, setSavedScriptsCount] = useState<number>(0);
   const [openWithdrawals, setOpenWithdrawals] = useState<number>(0);
   const [unlimitedUsersCount, setUnlimitedUsersCount] = useState<number>(0);
+  const [styleShowcaseCount, setStyleShowcaseCount] = useState<number>(0);
 
   // Sync optional ?tab= query parameter when visiting /admin
   useEffect(() => {
@@ -227,6 +242,16 @@ export default function AdminDashboard({
       })
       .catch(() => {});
 
+    fetch("/api/admin/style-showcase", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { savedCount?: number } | null) => {
+        if (!active || !data) return;
+        if (typeof data.savedCount === "number") {
+          setStyleShowcaseCount(data.savedCount);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
@@ -257,6 +282,8 @@ export default function AdminDashboard({
         return openWithdrawals;
       case "usuarios":
         return unlimitedUsersCount;
+      case "estilos":
+        return styleShowcaseCount;
     }
   }
 
@@ -410,10 +437,10 @@ export default function AdminDashboard({
           </div>
         ) : (
           <div className="space-y-6">
-            {/* Unified Cohesive Hub Switcher across the 4 pillars */}
+            {/* Unified Cohesive Hub Switcher across all admin modules */}
             <nav
               aria-label="Módulos do Painel Administrativo"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
             >
               {HUB_SECTIONS.map((section) => {
                 const Icon = section.icon;
@@ -486,6 +513,11 @@ export default function AdminDashboard({
               {activeSection === "usuarios" && (
                 <AdminUsersAccessWorkspace
                   onUnlimitedCountChange={setUnlimitedUsersCount}
+                />
+              )}
+              {activeSection === "estilos" && (
+                <AdminStyleShowcaseWorkspace
+                  onSavedCountChange={setStyleShowcaseCount}
                 />
               )}
             </section>

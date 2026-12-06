@@ -20,6 +20,7 @@ import {
   ArrowUpRight,
   Clapperboard,
   LayoutDashboard,
+  Palette,
   UserCheck,
 } from "lucide-react";
 import type { NavTab, PlanoGeracao } from "@/lib/types";
@@ -260,6 +261,18 @@ export default function Sidebar({
                 <span className="flex items-center gap-3 whitespace-nowrap">
                   <UserCheck className="h-[18px] w-[18px] shrink-0 text-violet-300 group-hover:text-white" />
                   <span>Usuários & Acesso</span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+              </Link>
+
+              <Link
+                href="/admin/estilos"
+                onClick={onCloseMobile}
+                className="group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-slate-200 transition-all duration-150 hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+              >
+                <span className="flex items-center gap-3 whitespace-nowrap">
+                  <Palette className="h-[18px] w-[18px] shrink-0 text-cyan-300 group-hover:text-white" />
+                  <span>Estilos Visuais</span>
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
               </Link>

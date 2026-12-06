@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   Check,
   ChevronDown,
+  Expand,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -25,7 +26,7 @@ import CookieSettingsButton from "@/components/CookieSettingsButton";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/components/AuthProvider";
-import { ESTILOS_IMAGEM } from "@/lib/types";
+import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
 import {
   FREE_PLAN,
   SUBSCRIPTION_PLANS,
@@ -165,6 +166,61 @@ export default function LandingPage() {
   const [presetId, setPresetId] = useState<PreviewPresetId>("produtividade");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [styleShowcaseUrls, setStyleShowcaseUrls] = useState<
+    Partial<Record<EstiloImagemId, string>>
+  >({});
+  const [failedShowcaseIds, setFailedShowcaseIds] = useState<
+    Partial<Record<EstiloImagemId, boolean>>
+  >({});
+  const [previewStyleId, setPreviewStyleId] =
+    useState<EstiloImagemId | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/style-showcase", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            items?: Array<{ styleId?: EstiloImagemId; imageUrl?: string }>;
+          } | null
+        ) => {
+          if (!active || !Array.isArray(data?.items)) return;
+          const nextMap: Partial<Record<EstiloImagemId, string>> = {};
+          for (const item of data.items) {
+            if (item?.styleId && typeof item.imageUrl === "string" && item.imageUrl) {
+              nextMap[item.styleId] = item.imageUrl;
+            }
+          }
+          setStyleShowcaseUrls(nextMap);
+        }
+      )
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewStyleId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPreviewStyleId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewStyleId]);
+
+  const previewStyle = useMemo(
+    () => ESTILOS_IMAGEM.find((s) => s.id === previewStyleId) ?? null,
+    [previewStyleId]
+  );
+  const previewImageUrl =
+    previewStyleId && !failedShowcaseIds[previewStyleId]
+      ? styleShowcaseUrls[previewStyleId]
+      : undefined;
 
   const preset = PREVIEW_PRESETS[presetId];
   const allFaqs = useMemo(
@@ -399,7 +455,7 @@ export default function LandingPage() {
       </section>
 
       {/* STYLES BAND */}
-      <section className="py-20 bg-[#1E2448] text-white">
+      <section id="estilos" className="py-20 bg-[#1E2448] text-white">
         <div className="max-w-6xl mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-white/10 text-white text-xs font-bold px-3 py-1.5">
@@ -409,21 +465,92 @@ export default function LandingPage() {
             <p className="mt-3 text-slate-300">Todos os 6 estilos estão disponíveis desde o plano Grátis e geram imagens 16:9 (1344×768 px), sem texto nem marca d&apos;água.</p>
           </div>
 
-          <div className="mt-11 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            {ESTILOS_IMAGEM.map((estilo) => (
-              <div
-                key={estilo.id}
-                className="rounded-xl bg-white/[0.06] border border-white/10 p-4 text-center"
-              >
-                <div
-                  className="h-16 rounded-lg mb-3"
-                  style={{
-                    background: `linear-gradient(135deg, ${estilo.swatches[0]}, ${estilo.swatches[1]} 60%, ${estilo.swatches[2]})`,
-                  }}
-                />
-                <div className="text-xs font-semibold leading-tight">{estilo.label}</div>
-              </div>
-            ))}
+          <div className="mt-11 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {ESTILOS_IMAGEM.map((estilo) => {
+              const showcaseUrl = !failedShowcaseIds[estilo.id]
+                ? styleShowcaseUrls[estilo.id]
+                : undefined;
+
+              return (
+                <article
+                  key={estilo.id}
+                  className="group rounded-2xl bg-white/[0.06] border border-white/10 p-4 transition hover:border-white/25 hover:bg-white/[0.08]"
+                >
+                  <div
+                    className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/10"
+                    style={{
+                      background: `linear-gradient(135deg, ${estilo.swatches[0]}, ${estilo.swatches[1]} 60%, ${estilo.swatches[2]})`,
+                    }}
+                  >
+                    {showcaseUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewStyleId(estilo.id)}
+                        aria-label={`Ampliar exemplo do estilo ${estilo.label}`}
+                        className="relative block h-full w-full text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={showcaseUrl}
+                          alt={`Exemplo de imagem gerada no estilo ${estilo.label}`}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          onError={() =>
+                            setFailedShowcaseIds((prev) => ({
+                              ...prev,
+                              [estilo.id]: true,
+                            }))
+                          }
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                        <span className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-slate-950/70 px-2.5 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100 backdrop-blur-xs">
+                          <Expand className="size-3" />
+                          <span>Ampliar</span>
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="flex h-full w-full items-end justify-between bg-gradient-to-t from-slate-950/50 via-transparent to-transparent p-3">
+                        <span className="text-[11px] font-medium text-white/85">
+                          16:9 · 1344×768
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {estilo.swatches.map((hex) => (
+                            <span
+                              key={hex}
+                              className="size-3 rounded-full border border-white/50"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-3.5 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold leading-snug text-white">
+                        {estilo.label}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {estilo.descricao}
+                      </p>
+                    </div>
+                    <div
+                      className="flex shrink-0 items-center gap-1 pt-1"
+                      aria-hidden="true"
+                    >
+                      {estilo.swatches.map((hex) => (
+                        <span
+                          key={hex}
+                          className="size-2.5 rounded-full border border-white/40"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -657,6 +784,47 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      {previewStyle && previewImageUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Prévia do estilo ${previewStyle.label}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+          onClick={() => setPreviewStyleId(null)}
+        >
+          <div
+            className="w-full max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-[#121736] text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-3.5">
+              <div>
+                <h3 className="text-base font-bold">{previewStyle.label}</h3>
+                <p className="text-xs text-slate-300">
+                  {previewStyle.descricao}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewStyleId(null)}
+                aria-label="Fechar prévia do estilo"
+                className="inline-flex size-9 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-200 hover:bg-white/15"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <div className="aspect-[16/9] w-full bg-slate-950">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewImageUrl}
+                alt={`Exemplo em tamanho ampliado do estilo ${previewStyle.label}`}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
