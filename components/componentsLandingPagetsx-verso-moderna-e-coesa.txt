@@ -1,20 +1,3 @@
-components/LandingPage.tsx — nova versão
-
-Caminho no repositório: components/LandingPage.tsx (substitui o ficheiro actual).
-Dependências já existentes no projeto: lib/pricing, lib/types, lib/seo, BrandLogo, ThemeProvider, AuthProvider, CookieSettingsButton, PWAInstallButton, lucide-react, next/link.
-Nada novo precisa ser instalado.
-
-Resumo das alterações
-
-• Hero reorganizado em 2 colunas, com card de prévia do Estúdio mais limpo e CTA primário único.
-• ENTRY_MODES, WORKFLOW_STEPS, TESTIMONIALS, PREVIEW_PRESETS mantidos como estão no ficheiro original (podem ficar num ficheiro lib/landing.ts partilhado se preferires).
-• Toggle mensal/anual real para planos, usando precoMensalBrl, precoAnualBrl e equivalenteMensalAnualBrl já expostos em lib/pricing.ts.
-• FAQs combinados (LANDING_FAQS + SUBSCRIPTION_FAQS).
-• Dark mode via classes dark: do Tailwind, respeitando ThemeProvider.
-• Cenas 3D removidas desta versão para foco e performance; dá para reinserir HeroLaptop3D no espaço do card de prévia se quiseres.
-
-Código completo
-
 "use client";
 
 import { useMemo, useState } from "react";
@@ -759,16 +742,3 @@ function FooterCol({
     </div>
   );
 }
-
-Como aplicar
-
-1. Em components/LandingPage.tsx, substitua todo o conteúdo pelo código acima.
-2. Verifique se tailwind.config.js inclui a família Plus Jakarta Sans via next/font (o projeto já carrega esta fonte em app/layout.tsx); se o nome da variável CSS diferir, troque font-[family-name:var(--font-jakarta,'Plus_Jakarta_Sans')] pela sua variável real (por exemplo font-[family-name:var(--font-sans)]).
-3. O formulário de contato foi removido da landing para simplificar. Se quiser manter, mova o bloco <form> do ficheiro antigo para dentro de <footer id="contato"> ou crie uma secção dedicada antes do footer.
-4. As cenas 3D HeroLaptop3D e RobotScene não são importadas nesta versão. Para reinserir uma delas, substitua o "Preview card" do hero pelo <HeroLaptop3D /> e mantenha os estados de hover do ficheiro antigo.
-
-Próximos passos sugeridos
-
-• Correr pnpm build (ou npm run build) para confirmar que não há erros de TypeScript.
-• Verificar que useAuth continua a expor signInWithGoogle e user (está igual ao ficheiro anterior).
-• Se quiser que eu adapte também a página /planos standalone, a página /sobre ou o header dark/light com o mesmo estilo, diga qual componente envio a seguir.
