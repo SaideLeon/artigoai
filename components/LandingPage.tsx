@@ -16,7 +16,6 @@ import {
   Mic,
   Moon,
   Palette,
-  Search,
   Sparkles,
   Sun,
   X,
@@ -407,7 +406,7 @@ export default function LandingPage() {
               <Palette className="size-3.5 mr-1.5" /> 6 estilos visuais
             </span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolha a identidade visual das imagens</h2>
-            <p className="mt-3 text-slate-300">Todos os 6 estilos estão disponíveis desde o plano Grátis e geram imagens 16:9 (1344×768 px), sem texto nem marca d'água.</p>
+            <p className="mt-3 text-slate-300">Todos os 6 estilos estão disponíveis desde o plano Grátis e geram imagens 16:9 (1344×768 px), sem texto nem marca d&apos;água.</p>
           </div>
 
           <div className="mt-11 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
@@ -464,7 +463,7 @@ export default function LandingPage() {
             {TESTIMONIALS.map((t) => (
               <div key={t.nome} className="rounded-2xl bg-[#F4F6FB] dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-7">
                 <div className="text-amber-500 tracking-wider mb-3">★★★★★</div>
-                <p className="text-[15px] mb-5">"{t.citacao}"</p>
+                <p className="text-[15px] mb-5">&ldquo;{t.citacao}&rdquo;</p>
                 <div className="flex items-center gap-3">
                   <div className="size-11 rounded-full bg-gradient-to-br from-[#5B4AF4] to-[#8d7bff] text-white font-bold text-sm flex items-center justify-center">
                     {t.iniciais}
@@ -633,14 +632,21 @@ export default function LandingPage() {
               { href: "/sobre", label: "Sobre" },
               { href: "mailto:contato@artificializar.site", label: "Contato" },
             ]} />
-            <FooterCol title="Legal" links={[
-              { href: "/termos-de-uso", label: "Termos de Uso" },
-              { href: "/privacidade", label: "Privacidade (LGPD)" },
-            ]} />
+            <div>
+              <h4 className="text-white text-xs uppercase tracking-wider mb-4 font-bold">Legal</h4>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link href="/termos-de-uso" className="hover:text-white transition">Termos de Uso</Link>
+                </li>
+                <li>
+                  <Link href="/privacidade" className="hover:text-white transition">Privacidade (LGPD)</Link>
+                </li>
+              </ul>
+            </div>
           </div>
 
           <div className="border-t border-white/10 pt-6 flex flex-wrap justify-between gap-3 text-xs">
-            <span>© {new Date().getFullYear()} Mulebi · criador.artificializar.site</span>
+            <span>© 2026 Mulebi · criador.artificializar.site</span>
             <div className="flex items-center gap-3">
               <PWAInstallButton />
               <CookieSettingsButton />
@@ -735,7 +741,11 @@ function FooterCol({
       <ul className="space-y-2.5 text-sm">
         {links.map((l) => (
           <li key={l.href}>
-            <a href={l.href} className="hover:text-white transition">{l.label}</a>
+            {l.href.startsWith("/") ? (
+              <Link href={l.href} className="hover:text-white transition">{l.label}</Link>
+            ) : (
+              <a href={l.href} className="hover:text-white transition">{l.label}</a>
+            )}
           </li>
         ))}
       </ul>

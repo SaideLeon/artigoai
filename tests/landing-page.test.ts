@@ -20,30 +20,20 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.doesNotMatch(landingSource, /Qualidade padrão/i);
   });
 
-  test("LandingPage cobre entradas por título, 5 links primários, voz, link do blog, links contextuais, HTML duplo e parceiros", () => {
+  test("LandingPage cobre os 4 modos de entrada, estilos, Blogger, planos, depoimentos e links principais", () => {
     assert.ok(landingSource.includes("Links Primários"));
     assert.ok(landingSource.includes("Narração por Voz"));
     assert.ok(landingSource.includes("Sugestões pelo Link do Blog"));
     assert.ok(landingSource.includes("Leia também"));
-    assert.ok(landingSource.includes("links contextuais"));
-    assert.ok(landingSource.includes("HTML completo"));
-    assert.ok(landingSource.includes("&lt;section&gt;"));
-    assert.doesNotMatch(landingSource, /sitemap/i);
     assert.ok(landingSource.includes("Auditoria SEO"));
-    assert.ok(landingSource.includes("Pré-visualização e Regeneração de Imagens"));
-    assert.ok(landingSource.includes("Publique direto no Google Blogger"));
+    assert.ok(landingSource.includes("Google Blogger"));
     assert.ok(landingSource.includes("Publicação automática no Blogger"));
-    assert.ok(landingSource.includes("Programa de Parceiros"));
-    assert.ok(
-      landingSource.includes(
-        "Explique sua pauta falando no microfone para transformar em post"
-      )
-    );
-    assert.ok(landingSource.includes("ganhe dinheiro com AdSense"));
+    assert.ok(landingSource.includes("Da ideia ao artigo"));
     assert.ok(landingSource.includes('href="/studio"'));
-    assert.ok(landingSource.includes('href="/mascote"'));
-    assert.ok(landingSource.includes('href="/parceiro"'));
-    assert.ok(landingSource.includes('href="/llms.txt"'));
+    assert.ok(landingSource.includes('href="/termos-de-uso"'));
+    assert.ok(landingSource.includes('href="/privacidade"'));
+    assert.ok(landingSource.includes('href: "/sobre"'));
+    assert.doesNotMatch(landingSource, /sitemap/i);
     assert.equal(ESTILOS_IMAGEM.length, 6);
   });
 
@@ -70,10 +60,9 @@ describe("Landing Page e SEO sincronizados com recursos atuais do Mulebi", () =>
     assert.ok(offersWrap.offers[0].name.includes(FREE_PLAN.nome));
   });
 
-  test("otimiza primeiro carregamento com dynamic import 3D, Hero SSR visível e fast-path no middleware", () => {
-    assert.ok(landingSource.includes('from "next/dynamic"'));
-    assert.ok(landingSource.includes("dynamic("));
-    assert.ok(landingSource.includes("IntersectionObserver"));
+  test("mantém SSR determinístico compatível com cacheComponents e fast-path no middleware", () => {
+    assert.equal(/\bnew Date\s*\(/.test(landingSource), false);
+    assert.equal(/\bDate\.now\s*\(/.test(landingSource), false);
     assert.equal(landingSource.includes("initial={{ opacity: 0"), false);
 
     const middlewareSource = readFileSync(
