@@ -213,15 +213,18 @@ export default function ArticleWorkspace({
   onAplicarSugestao,
 }: ArticleWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("previa");
-  const [copiado, setCopiado] = useState(false);
-  const [copiadoHtml, setCopiadoHtml] = useState(false);
-  const [copyHtmlMenuOpen, setCopyHtmlMenuOpen] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<"text" | "html" | null>(
+    null
+  );
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
-  const copyHtmlMenuRef = useRef<HTMLDivElement | null>(null);
+  const [publishMenuOpen, setPublishMenuOpen] = useState(false);
+  const copyMenuRef = useRef<HTMLDivElement | null>(null);
   const downloadMenuRef = useRef<HTMLDivElement | null>(null);
+  const publishMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!downloadMenuOpen && !copyHtmlMenuOpen) return;
+    if (!downloadMenuOpen && !copyMenuOpen && !publishMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (
@@ -232,17 +235,25 @@ export default function ArticleWorkspace({
         setDownloadMenuOpen(false);
       }
       if (
-        copyHtmlMenuOpen &&
-        copyHtmlMenuRef.current &&
-        !copyHtmlMenuRef.current.contains(target)
+        copyMenuOpen &&
+        copyMenuRef.current &&
+        !copyMenuRef.current.contains(target)
       ) {
-        setCopyHtmlMenuOpen(false);
+        setCopyMenuOpen(false);
+      }
+      if (
+        publishMenuOpen &&
+        publishMenuRef.current &&
+        !publishMenuRef.current.contains(target)
+      ) {
+        setPublishMenuOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDownloadMenuOpen(false);
-        setCopyHtmlMenuOpen(false);
+        setCopyMenuOpen(false);
+        setPublishMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -251,7 +262,7 @@ export default function ArticleWorkspace({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [downloadMenuOpen, copyHtmlMenuOpen]);
+  }, [downloadMenuOpen, copyMenuOpen, publishMenuOpen]);
 
   const totalPalavras = secoes.reduce(
     (acc, s) => acc + contarPalavrasTexto(s.texto),
@@ -291,8 +302,8 @@ export default function ArticleWorkspace({
     ];
     try {
       await navigator.clipboard.writeText(partes.join("\n").trim());
-      setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
+      setCopyFeedback("text");
+      setTimeout(() => setCopyFeedback(null), 2000);
     } catch {
       // Fallback silencioso se clipboard API não estiver disponível
     }
@@ -360,12 +371,12 @@ export default function ArticleWorkspace({
       className="flex max-h-[78vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 xl:h-full xl:max-h-none"
     >
       {/* Top Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 px-4 py-3 sm:px-5 sm:py-3.5 dark:border-slate-800">
         {/* Segmented tabs */}
         <div
           role="tablist"
           aria-label="Modo de visualização do artigo"
-          className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
+          className="inline-flex max-w-full items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800"
         >
           {(
             [
@@ -383,7 +394,7 @@ export default function ArticleWorkspace({
                 role="tab"
                 aria-selected={ativo}
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                   ativo
                     ? "bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -397,7 +408,7 @@ export default function ArticleWorkspace({
         </div>
 
         {/* Action buttons */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {temArtigoSalvo && (
             <button
               type="button"
@@ -408,7 +419,7 @@ export default function ArticleWorkspace({
               title={
                 favorito ? "Remover dos favoritos" : "Adicionar aos favoritos"
               }
-              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-indigo-600 ${
                 favorito
                   ? "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-400"
                   : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-rose-400"
@@ -420,74 +431,75 @@ export default function ArticleWorkspace({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={copiarTexto}
-            disabled={!temConteudo}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-          >
-            {copiado ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-emerald-700 dark:text-emerald-300">
-                  Copiado!
-                </span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Copiar Texto</span>
-              </>
-            )}
-          </button>
-
-          <div ref={copyHtmlMenuRef} className="relative shrink-0">
+          {/* Unified Copy menu (Texto + HTML completo + Secções) */}
+          <div ref={copyMenuRef} className="relative">
             <button
               type="button"
               onClick={() => {
                 setDownloadMenuOpen(false);
-                setCopyHtmlMenuOpen((prev) => !prev);
+                setPublishMenuOpen(false);
+                setCopyMenuOpen((prev) => !prev);
               }}
               disabled={!temConteudo || ocupado}
               aria-haspopup="menu"
-              aria-expanded={copyHtmlMenuOpen}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+              aria-expanded={copyMenuOpen}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-indigo-600"
             >
-              {copiadoHtml ? (
+              {copyFeedback ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-emerald-700 dark:text-emerald-300">
-                    HTML copiado!
+                    {copyFeedback === "html" ? "HTML copiado!" : "Copiado!"}
                   </span>
                 </>
               ) : (
                 <>
-                  <Code2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                  <span>Copiar HTML</span>
+                  <Copy className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Copiar</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
-                      copyHtmlMenuOpen ? "rotate-180" : ""
+                      copyMenuOpen ? "rotate-180" : ""
                     }`}
                   />
                 </>
               )}
             </button>
 
-            {copyHtmlMenuOpen && temConteudo && !ocupado && (
+            {copyMenuOpen && temConteudo && !ocupado && (
               <div
                 role="menu"
-                aria-label="Opções para copiar o HTML"
-                className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                aria-label="Opções de cópia do artigo"
+                className="absolute left-0 sm:left-auto sm:right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 <button
                   type="button"
                   role="menuitem"
                   onClick={async () => {
-                    setCopyHtmlMenuOpen(false);
+                    setCopyMenuOpen(false);
+                    await copiarTexto();
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  <Copy className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Copiar Texto (Markdown)
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Título, secções e links em texto simples para qualquer editor.
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setCopyMenuOpen(false);
                     const ok = await onCopiarHtml("full");
                     if (ok !== false) {
-                      setCopiadoHtml(true);
-                      setTimeout(() => setCopiadoHtml(false), 2000);
+                      setCopyFeedback("html");
+                      setTimeout(() => setCopyFeedback(null), 2000);
                     }
                   }}
                   className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -507,11 +519,11 @@ export default function ArticleWorkspace({
                   type="button"
                   role="menuitem"
                   onClick={async () => {
-                    setCopyHtmlMenuOpen(false);
+                    setCopyMenuOpen(false);
                     const ok = await onCopiarHtml("sections");
                     if (ok !== false) {
-                      setCopiadoHtml(true);
-                      setTimeout(() => setCopiadoHtml(false), 2000);
+                      setCopyFeedback("html");
+                      setTimeout(() => setCopyFeedback(null), 2000);
                     }
                   }}
                   className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -530,22 +542,24 @@ export default function ArticleWorkspace({
             )}
           </div>
 
-          <div ref={downloadMenuRef} className="relative shrink-0">
+          {/* Download HTML dropdown */}
+          <div ref={downloadMenuRef} className="relative">
             <button
               type="button"
               onClick={() => {
-                setCopyHtmlMenuOpen(false);
+                setCopyMenuOpen(false);
+                setPublishMenuOpen(false);
                 setDownloadMenuOpen((prev) => !prev);
               }}
               disabled={!temConteudo || ocupado}
               aria-haspopup="menu"
               aria-expanded={downloadMenuOpen}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-indigo-600"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>Baixar HTML</span>
               <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
                   downloadMenuOpen ? "rotate-180" : ""
                 }`}
               />
@@ -555,7 +569,7 @@ export default function ArticleWorkspace({
               <div
                 role="menu"
                 aria-label="Opções de download do HTML"
-                className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                className="absolute left-1/2 top-full z-30 mt-2 w-72 max-w-[calc(100vw-3rem)] -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl sm:left-auto sm:right-0 sm:translate-x-0 dark:border-slate-700 dark:bg-slate-900"
               >
                 <button
                   type="button"
@@ -600,84 +614,129 @@ export default function ArticleWorkspace({
             )}
           </div>
 
-          {onPublicarBlogger && (
-            <button
-              type="button"
-              onClick={() => {
-                setCopyHtmlMenuOpen(false);
-                setDownloadMenuOpen(false);
-                onPublicarBlogger();
-              }}
-              disabled={!temConteudo || ocupado || bloggerPublishing}
-              title={
-                bloggerConnected
-                  ? bloggerAutoPublish
-                    ? "Blogger conectado (publicação automática ativa)"
-                    : "Publicar artigo no Google Blogger"
-                  : "Conectar e publicar no Google Blogger"
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 ${
-                bloggerConnected
-                  ? "border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 dark:border-orange-800/70 dark:bg-orange-950/40 dark:text-orange-300 dark:hover:bg-orange-950/60"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              }`}
-            >
-              {bloggerPublishing ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600 dark:text-orange-400" />
-                  <span>A publicar…</span>
-                </>
-              ) : (
-                <>
-                  {bloggerConnected ? (
-                    <Send className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
-                  ) : (
-                    <Globe className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
-                  )}
-                  <span>Publicar no Blogger</span>
-                </>
-              )}
-            </button>
-          )}
+          {/* Unified Publish menu (Blogger + WordPress) */}
+          {(onPublicarBlogger || onPublicarWordPress) && (
+            <div ref={publishMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setCopyMenuOpen(false);
+                  setDownloadMenuOpen(false);
+                  setPublishMenuOpen((prev) => !prev);
+                }}
+                disabled={ocupado || bloggerPublishing || wpPublishing}
+                aria-haspopup="menu"
+                aria-expanded={publishMenuOpen}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-3.5 text-xs font-semibold text-white shadow-xs transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-indigo-600"
+              >
+                {bloggerPublishing || wpPublishing ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>A publicar…</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Publicar</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                        publishMenuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
 
-          {onPublicarWordPress && (
-            <button
-              type="button"
-              onClick={() => {
-                setCopyHtmlMenuOpen(false);
-                setDownloadMenuOpen(false);
-                onPublicarWordPress();
-              }}
-              disabled={!temConteudo || ocupado || wpPublishing}
-              title={
-                wpConnected
-                  ? wpAutoPublish
-                    ? "WordPress conectado (publicação automática ativa)"
-                    : "Publicar ou agendar artigo no WordPress"
-                  : "Conectar e publicar no WordPress (.org)"
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 ${
-                wpConnected
-                  ? "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/60"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              }`}
-            >
-              {wpPublishing ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" />
-                  <span>A publicar…</span>
-                </>
-              ) : (
-                <>
-                  {wpConnected ? (
-                    <Send className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                  ) : (
-                    <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              {publishMenuOpen && !ocupado && (
+                <div
+                  role="menu"
+                  aria-label="Destinos de publicação direta"
+                  className="absolute right-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-3rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                >
+                  {!temConteudo && (
+                    <p className="px-3 pb-1.5 pt-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      Conecte o seu blog agora ou gere um artigo para publicar direto.
+                    </p>
                   )}
-                  <span>Publicar no WordPress</span>
-                </>
+
+                  {onPublicarBlogger && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={bloggerPublishing}
+                      onClick={() => {
+                        setPublishMenuOpen(false);
+                        onPublicarBlogger();
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800"
+                    >
+                      <Send className="mt-0.5 h-4 w-4 shrink-0 text-orange-600 dark:text-orange-400" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            Publicar no Blogger
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              bloggerConnected
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {bloggerConnected
+                              ? bloggerAutoPublish
+                                ? "Automático"
+                                : "Conectado"
+                              : "Conectar"}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          Enviar direto, salvar em rascunho ou publicar automático no Google Blogger.
+                        </span>
+                      </span>
+                    </button>
+                  )}
+
+                  {onPublicarWordPress && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={wpPublishing}
+                      onClick={() => {
+                        setPublishMenuOpen(false);
+                        onPublicarWordPress();
+                      }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800"
+                    >
+                      <Globe className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            Publicar no WordPress
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold ${
+                              wpConnected
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-slate-400 dark:text-slate-500"
+                            }`}
+                          >
+                            {wpConnected
+                              ? wpAutoPublish
+                                ? "Automático"
+                                : "Conectado"
+                              : "Conectar"}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          Publicar, rascunho ou agendar data/hora no WordPress (.org) com upload de mídia.
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                </div>
               )}
-            </button>
+            </div>
           )}
         </div>
       </div>

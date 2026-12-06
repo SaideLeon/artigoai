@@ -214,7 +214,7 @@ export function ArticlesListView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                   <button
                     type="button"
                     onClick={() => onToggleFavorito(artigo.id)}
