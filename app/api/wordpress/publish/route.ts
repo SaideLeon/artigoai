@@ -18,6 +18,8 @@ import {
   type WordPressPostStatus,
 } from "@/lib/wordpress";
 
+export const maxDuration = 60;
+
 const ALLOWED_STATUSES = new Set<WordPressPostStatus>([
   "publish",
   "draft",

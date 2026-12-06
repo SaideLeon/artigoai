@@ -85,21 +85,35 @@ export async function generateNvidiaImage(prompt: string): Promise<string> {
     );
   }
 
-  const requestImage = async (width: number, height: number) =>
-    fetch(NVIDIA_IMAGE_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        prompt,
-        width,
-        height,
-        steps: NVIDIA_IMAGE_STEPS,
-      }),
-    });
+  const requestImage = async (width: number, height: number) => {
+    try {
+      return await fetch(NVIDIA_IMAGE_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt,
+          width,
+          height,
+          steps: NVIDIA_IMAGE_STEPS,
+        }),
+        signal: AbortSignal.timeout(48_000),
+      });
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError")
+      ) {
+        throw new Error(
+          "A API da NVIDIA demorou mais de 48 segundos para gerar a imagem. Tente novamente."
+        );
+      }
+      throw err;
+    }
+  };
 
   let response = await requestImage(NVIDIA_IMAGE_WIDTH, NVIDIA_IMAGE_HEIGHT);
 
@@ -114,7 +128,7 @@ export async function generateNvidiaImage(prompt: string): Promise<string> {
   if (!response.ok) {
     const errBody = await response.text();
     throw new Error(
-      `Falha na NVIDIA (${response.status}): ${errBody || "erro desconhecido"}`
+      `Falha na NVIDIA (${response.status}): ${errBody.slice(0, 300) || "erro desconhecido"}`
     );
   }
 

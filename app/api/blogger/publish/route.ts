@@ -16,6 +16,8 @@ import {
   sanitizeBloggerLabels,
 } from "@/lib/blogger";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) {
     return NextResponse.json({ erro: "Origem não autorizada." }, { status: 403 });

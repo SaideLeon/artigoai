@@ -8,6 +8,7 @@ import {
   sanitizeImageUrl,
   sanitizeScenePrompt,
 } from "@/lib/style-showcase";
+import { parseApiJsonResponse } from "@/lib/http-json";
 import { ESTILOS_IMAGEM } from "@/lib/types";
 
 describe("Vitrine dos 6 Estilos Visuais (Admin + Banco + Landing Page)", () => {
@@ -86,5 +87,69 @@ describe("Vitrine dos 6 Estilos Visuais (Admin + Banco + Landing Page)", () => {
     assert.ok(landing.includes('referrerPolicy="no-referrer"'));
     assert.equal(/\bnew Date\s*\(/.test(landing), false);
     assert.equal(/\bDate\.now\s*\(/.test(landing), false);
+  });
+
+  test("parseApiJsonResponse trata HTML 504/502/500 sem lançar SyntaxError Unexpected token '<'", async () => {
+    const html504 = new Response("<!DOCTYPE html><html><body>504 Gateway Timeout</body></html>", {
+      status: 504,
+      headers: { "Content-Type": "text/html" },
+    });
+    const parsed504 = await parseApiJsonResponse(html504);
+    assert.equal(parsed504.ok, false);
+    assert.equal(parsed504.status, 504);
+    assert.equal(parsed504.isNonJson, true);
+    assert.match(parsed504.errorMessage, /tempo limite \(504\)/i);
+
+    const jsonErr = new Response(
+      JSON.stringify({ erro: "Limite atingido", code: "QUOTA_EXCEEDED" }),
+      { status: 429, headers: { "Content-Type": "application/json" } }
+    );
+    const parsedErr = await parseApiJsonResponse(jsonErr);
+    assert.equal(parsedErr.ok, false);
+    assert.equal(parsedErr.status, 429);
+    assert.equal(parsedErr.code, "QUOTA_EXCEEDED");
+    assert.equal(parsedErr.errorMessage, "Limite atingido");
+  });
+
+  test("rotas pesadas declaram maxDuration = 60, clientes usam parseApiJsonResponse e NVIDIA usa timeout", () => {
+    const routePaths = [
+      "app/api/admin/style-showcase/route.ts",
+      "app/api/image/route.ts",
+      "app/api/research/route.ts",
+      "app/api/outline/route.ts",
+      "app/api/section/route.ts",
+      "app/api/suggest/route.ts",
+      "app/api/transcribe/route.ts",
+      "app/api/narrate-organize/route.ts",
+      "app/api/sitemap-topics/route.ts",
+      "app/api/blogger/publish/route.ts",
+      "app/api/wordpress/publish/route.ts",
+    ];
+    for (const rel of routePaths) {
+      const src = readFileSync(path.join(process.cwd(), rel), "utf8");
+      assert.ok(
+        /export\s+const\s+maxDuration\s*=\s*60/.test(src),
+        `Falta export const maxDuration = 60 em ${rel}`
+      );
+    }
+
+    const imgGenSrc = readFileSync(
+      path.join(process.cwd(), "lib/image-generation.ts"),
+      "utf8"
+    );
+    assert.ok(imgGenSrc.includes("AbortSignal.timeout("));
+
+    const studioSrc = readFileSync(
+      path.join(process.cwd(), "components/ArticleStudioApp.tsx"),
+      "utf8"
+    );
+    const adminShowcaseSrc = readFileSync(
+      path.join(process.cwd(), "components/AdminStyleShowcaseWorkspace.tsx"),
+      "utf8"
+    );
+    assert.ok(studioSrc.includes("parseApiJsonResponse"));
+    assert.equal(/\.\s*json\s*\(/.test(studioSrc), false);
+    assert.ok(adminShowcaseSrc.includes("parseApiJsonResponse"));
+    assert.equal(/\.\s*json\s*\(/.test(adminShowcaseSrc), false);
   });
 });

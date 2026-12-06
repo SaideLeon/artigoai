@@ -12,6 +12,8 @@ import {
 } from "@/lib/usage-enforcement";
 import { getEstiloImagemConfig } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const {

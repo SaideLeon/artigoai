@@ -13,6 +13,8 @@ import {
 } from "@/lib/sitemap-links";
 import { getEstiloImagemConfig } from "@/lib/types";
 
+export const maxDuration = 60;
+
 type RawContextualLink = {
   titulo?: string;
   url?: string;

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
 
+export const maxDuration = 60;
+
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024; // 24 MB (Groq Whisper limit is 25 MB)
 
 const ALLOWED_EXTENSIONS = new Set([

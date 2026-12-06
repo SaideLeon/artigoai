@@ -14,6 +14,8 @@ import {
   isValidEstiloImagemId,
 } from "@/lib/types";
 
+export const maxDuration = 60;
+
 export async function GET() {
   const auth = await requireSupremeAdmin();
   if (!auth.ok) {
@@ -88,12 +90,15 @@ export async function POST(req: Request) {
     const { items, migrationPending } = await listStyleShowcaseImages(
       auth.admin
     );
+    const hasInlineDataUrls = items.some((entry) =>
+      entry.imageUrl.startsWith("data:")
+    );
 
     return NextResponse.json(
       {
         ok: true,
         item: savedItem,
-        items,
+        ...(hasInlineDataUrls ? {} : { items }),
         savedCount: items.length,
         totalStyles: ESTILOS_IMAGEM.length,
         migrationPending,

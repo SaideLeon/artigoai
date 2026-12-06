@@ -5,6 +5,8 @@ import {
 } from "@/lib/admin-prospecting";
 import { requireSupremeAdmin } from "@/lib/partners-server";
 
+export const maxDuration = 60;
+
 const ALLOWED_PROFILES = new Set<ProspectProfileType>([
   "blogs",
   "agencias",

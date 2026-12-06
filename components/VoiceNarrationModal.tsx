@@ -21,6 +21,7 @@ import {
   Link2,
   Globe,
 } from "lucide-react";
+import { parseApiJsonResponse } from "@/lib/http-json";
 import MicMascotScene from "@/components/mascot/MicMascotScene";
 import {
   FAIXAS_PALAVRAS,
@@ -223,13 +224,14 @@ export default function VoiceNarrationModal({
         method: "POST",
         body: formData,
       });
-      const transcribeJson = (await transcribeRes.json()) as {
+      const transcribeParsed = await parseApiJsonResponse<{
         text?: string;
         erro?: string;
-      };
-      if (!transcribeRes.ok || !transcribeJson.text) {
+      }>(transcribeRes);
+      const transcribeJson = transcribeParsed.data;
+      if (!transcribeParsed.ok || !transcribeJson?.text) {
         throw new Error(
-          transcribeJson.erro ?? "Não foi possível transcrever o áudio."
+          transcribeParsed.errorMessage || "Não foi possível transcrever o áudio."
         );
       }
 
@@ -255,18 +257,19 @@ export default function VoiceNarrationModal({
           primeiraPessoa,
         }),
       });
-      const organizeJson = (await organizeRes.json()) as {
+      const organizeParsed = await parseApiJsonResponse<{
         tema?: string;
         descricao?: string;
         palavrasChave?: string[];
         tom?: string;
         narracaoOrganizada?: string;
         erro?: string;
-      };
+      }>(organizeRes);
+      const organizeJson = organizeParsed.data;
 
       if (!mountedRef.current) return;
 
-      if (organizeRes.ok && organizeJson.narracaoOrganizada) {
+      if (organizeParsed.ok && organizeJson?.narracaoOrganizada) {
         if (!tema.trim() || !appendModeRef.current) {
           setTema(organizeJson.tema ?? "");
         }

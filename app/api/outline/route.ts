@@ -10,6 +10,8 @@ import {
 } from "@/lib/usage-enforcement";
 import { cleanHeadingAsterisks } from "@/lib/sitemap-links";
 
+export const maxDuration = 60;
+
 const OUTLINE_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {

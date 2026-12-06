@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { PlanoGeracao } from "@/lib/types";
+import { parseApiJsonResponse } from "@/lib/http-json";
 import {
   pickRelatedSitemapLinks,
   type SitemapPostEntry,
@@ -233,12 +234,12 @@ export default function SitemapIdeasModal({
     setHistoryLoading(true);
     try {
       const res = await fetch("/api/sitemap-topics", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
+      const parsed = await parseApiJsonResponse<{
         items?: SavedBlogTopicSuggestion[];
-      };
-      if (Array.isArray(data.items)) {
-        const merged = mergeHistoryItems(data.items, localItems);
+      }>(res);
+      if (!parsed.ok || !parsed.data) return;
+      if (Array.isArray(parsed.data.items)) {
+        const merged = mergeHistoryItems(parsed.data.items, localItems);
         setHistoryItems(merged);
         writeLocalHistory(merged);
       }
@@ -334,12 +335,25 @@ export default function SitemapIdeasModal({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
+      const parsed = await parseApiJsonResponse<{
+        erro?: string;
+        suggestions?: SavedBlogTopicSuggestion[];
+        siteOrigin?: string;
+        siteLinksPool?: SitemapPostEntry[];
+        existingSample?: SitemapPostEntry[];
+        siteTitle?: string;
+        siteDescription?: string;
+        sitemapsScanned?: string[];
+        totalUrlsFound?: number;
+        blogSummary?: string;
+        cloudSaved?: boolean;
+      }>(res);
+      if (!parsed.ok || !parsed.data) {
         throw new Error(
-          data.erro || "Não foi possível ler as páginas deste site."
+          parsed.errorMessage || "Não foi possível ler as páginas deste site."
         );
       }
+      const data = parsed.data;
 
       const returnedSuggestions: SavedBlogTopicSuggestion[] = Array.isArray(
         data.suggestions
@@ -489,11 +503,12 @@ export default function SitemapIdeasModal({
             item.sitemapUrl || item.siteOrigin
           )}`
         );
-        if (res.ok) {
-          const data = (await res.json()) as {
-            siteOrigin?: string;
-            siteLinksPool?: SitemapPostEntry[];
-          };
+        const parsed = await parseApiJsonResponse<{
+          siteOrigin?: string;
+          siteLinksPool?: SitemapPostEntry[];
+        }>(res);
+        if (parsed.ok && parsed.data) {
+          const data = parsed.data;
           if (Array.isArray(data.siteLinksPool) && data.siteLinksPool.length > 0) {
             pool = data.siteLinksPool;
             writeStoredSitemapPool(data.siteOrigin || item.siteOrigin, pool);

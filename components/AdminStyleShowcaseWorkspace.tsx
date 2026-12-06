@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
+import { parseApiJsonResponse } from "@/lib/http-json";
 
 type ShowcaseItemDto = {
   styleId: EstiloImagemId;
@@ -130,22 +131,26 @@ export default function AdminStyleShowcaseWorkspace({
       const res = await fetch("/api/admin/style-showcase", {
         cache: "no-store",
       });
-      const data = (await res.json()) as AdminShowcaseResponse;
-      if (!res.ok) {
+      const parsed = await parseApiJsonResponse<AdminShowcaseResponse>(res);
+      if (!parsed.ok || !parsed.data) {
         setFeedback({
           type: "error",
           text:
-            data.erro ??
+            parsed.errorMessage ||
             "Não foi possível carregar as imagens dos estilos visuais.",
         });
         return;
       }
+      const data = parsed.data;
       setMigrationPending(Boolean(data.migrationPending));
       applyItems(data.items ?? [], data.defaultPrompts);
-    } catch {
+    } catch (err) {
       setFeedback({
         type: "error",
-        text: "Erro de rede ao consultar vitrine de estilos.",
+        text:
+          err instanceof Error && err.message
+            ? `Erro de rede ao consultar vitrine de estilos: ${err.message}`
+            : "Erro de rede ao consultar vitrine de estilos.",
       });
     } finally {
       setLoading(false);
@@ -183,15 +188,17 @@ export default function AdminStyleShowcaseWorkspace({
           customPrompt: promptsByStyle[styleId],
         }),
       });
-      const data = (await res.json()) as AdminShowcaseResponse;
-      if (!res.ok) {
+      const parsed = await parseApiJsonResponse<AdminShowcaseResponse>(res);
+      if (!parsed.ok || !parsed.data) {
         setFeedback({
           type: "error",
           text:
-            data.erro ?? "Falha ao gerar e salvar a imagem deste estilo visual.",
+            parsed.errorMessage ||
+            "Falha ao gerar e salvar a imagem deste estilo visual.",
         });
         return false;
       }
+      const data = parsed.data;
       setMigrationPending(Boolean(data.migrationPending));
       if (data.items) {
         applyItems(data.items);
@@ -207,10 +214,13 @@ export default function AdminStyleShowcaseWorkspace({
         text: data.message ?? "Imagem gerada e salva no banco com sucesso.",
       });
       return true;
-    } catch {
+    } catch (err) {
       setFeedback({
         type: "error",
-        text: "Falha de comunicação ao gerar imagem do estilo.",
+        text:
+          err instanceof Error && err.message
+            ? `Falha de comunicação ao gerar imagem do estilo (${err.message}).`
+            : "Falha de comunicação ao gerar imagem do estilo.",
       });
       return false;
     } finally {
@@ -259,16 +269,24 @@ export default function AdminStyleShowcaseWorkspace({
         `/api/admin/style-showcase?styleId=${encodeURIComponent(styleId)}`,
         { method: "DELETE" }
       );
-      const data = (await res.json()) as AdminShowcaseResponse;
-      if (!res.ok) {
+      const parsed = await parseApiJsonResponse<AdminShowcaseResponse>(res);
+      if (!parsed.ok || !parsed.data) {
         setFeedback({
           type: "error",
-          text: data.erro ?? "Não foi possível remover a imagem.",
+          text: parsed.errorMessage || "Não foi possível remover a imagem.",
         });
         return;
       }
+      const data = parsed.data;
       if (data.items) {
         applyItems(data.items);
+      } else {
+        setItemsByStyle((prev) => {
+          const next = { ...prev };
+          delete next[styleId];
+          onSavedCountChange?.(Object.values(next).filter(Boolean).length);
+          return next;
+        });
       }
       setFeedback({
         type: "ok",

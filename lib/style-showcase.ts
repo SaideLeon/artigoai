@@ -210,13 +210,30 @@ export async function persistStyleShowcaseImage(params: {
   const parsed = parseDataUrlBuffer(rawImagePayload);
   if (parsed) {
     const candidatePath = `style-showcase/${styleId}-${Date.now()}.${parsed.ext}`;
-    const { error: uploadError } = await admin.storage
+    let { error: uploadError } = await admin.storage
       .from(STYLE_SHOWCASE_BUCKET)
       .upload(candidatePath, parsed.buffer, {
         contentType: parsed.mime,
         cacheControl: "31536000",
         upsert: true,
       });
+
+    if (uploadError && /not found|does not exist/i.test(uploadError.message)) {
+      const { error: bucketError } = await admin.storage.createBucket(
+        STYLE_SHOWCASE_BUCKET,
+        { public: true }
+      );
+      if (!bucketError || /already exists/i.test(bucketError.message)) {
+        const retry = await admin.storage
+          .from(STYLE_SHOWCASE_BUCKET)
+          .upload(candidatePath, parsed.buffer, {
+            contentType: parsed.mime,
+            cacheControl: "31536000",
+            upsert: true,
+          });
+        uploadError = retry.error;
+      }
+    }
 
     if (!uploadError) {
       const { data: pub } = admin.storage

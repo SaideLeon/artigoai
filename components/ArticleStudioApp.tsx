@@ -84,6 +84,7 @@ import {
   getPlanDisplayName,
   type BillingCycle,
 } from "@/lib/pricing";
+import { parseApiJsonResponse } from "@/lib/http-json";
 
 const STORAGE_ARTICLES = "artigoai:artigos:v1";
 const STORAGE_CONFIG = "artigoai:config:v1";
@@ -165,15 +166,17 @@ async function postJson<T extends Record<string, unknown>>(
     body: JSON.stringify(corpo),
     signal,
   });
-  const d = (await r.json()) as Record<string, unknown> & QuotaErrorPayload;
-  if (!r.ok) {
+  const parsed = await parseApiJsonResponse<
+    Record<string, unknown> & QuotaErrorPayload
+  >(r);
+  if (!parsed.ok || !parsed.data) {
     throw new StudioApiError(
-      typeof d.erro === "string" ? d.erro : "Erro desconhecido",
-      r.status,
-      typeof d.code === "string" ? d.code : undefined
+      parsed.errorMessage || "Erro desconhecido ao comunicar com o servidor.",
+      parsed.status,
+      parsed.code
     );
   }
-  return d as unknown as T;
+  return parsed.data as unknown as T;
 }
 
 function escapeHtml(text: string) {
@@ -556,9 +559,9 @@ export default function ArticleStudioApp() {
   const refreshUsageSnapshot = useCallback(async () => {
     try {
       const res = await fetch("/api/usage", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      syncQuotaFromApi(data);
+      const parsed = await parseApiJsonResponse<Record<string, unknown>>(res);
+      if (!parsed.ok || !parsed.data) return;
+      syncQuotaFromApi(parsed.data);
     } catch {
       // Ignora erro de rede não-crítico
     }
@@ -579,19 +582,20 @@ export default function ArticleStudioApp() {
         ? "/api/blogger/status?refresh=1"
         : "/api/blogger/status";
       const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) {
+      const parsed = await parseApiJsonResponse<{
+        connected?: boolean;
+        needsReconnect?: boolean;
+        blogId?: string | null;
+        blogs?: BloggerBlogOption[];
+      }>(res);
+      if (!parsed.ok || !parsed.data) {
         if (res.status === 401) {
           setBloggerConnected(false);
           setBloggerBlogs([]);
         }
         return;
       }
-      const data = (await res.json()) as {
-        connected?: boolean;
-        needsReconnect?: boolean;
-        blogId?: string | null;
-        blogs?: BloggerBlogOption[];
-      };
+      const data = parsed.data;
       const nextConnected = Boolean(data.connected);
       const nextNeedsReconnect = Boolean(data.needsReconnect);
       const nextBlogs = Array.isArray(data.blogs) ? data.blogs : [];
@@ -635,19 +639,7 @@ export default function ArticleStudioApp() {
         const res = await fetch(`/api/wordpress/status${suffix}`, {
           cache: "no-store",
         });
-        if (!res.ok) {
-          if (res.status === 401) {
-            setWpConnected(false);
-            setWpCategories([]);
-          }
-          return mode === "test"
-            ? {
-                ok: false,
-                message: "Não foi possível consultar a conexão do WordPress.",
-              }
-            : undefined;
-        }
-        const data = (await res.json()) as {
+        const parsed = await parseApiJsonResponse<{
           connected?: boolean;
           testedOk?: boolean;
           testError?: string;
@@ -655,7 +647,22 @@ export default function ArticleStudioApp() {
           siteName?: string | null;
           username?: string | null;
           categories?: WordPressCategoryOption[];
-        };
+        }>(res);
+        if (!parsed.ok || !parsed.data) {
+          if (res.status === 401) {
+            setWpConnected(false);
+            setWpCategories([]);
+          }
+          return mode === "test"
+            ? {
+                ok: false,
+                message:
+                  parsed.errorMessage ||
+                  "Não foi possível consultar a conexão do WordPress.",
+              }
+            : undefined;
+        }
+        const data = parsed.data;
 
         const nextConnected = Boolean(data.connected);
         setWpConnected(nextConnected);
@@ -890,16 +897,17 @@ export default function ArticleStudioApp() {
           ? `?order_id=${encodeURIComponent(orderId)}`
           : "";
         const res = await fetch(`/api/cakto/verify-order${query}`);
-        const data = (await res.json()) as {
+        const parsed = await parseApiJsonResponse<{
           paid?: boolean;
           planId?: string;
           billingCycle?: BillingCycle;
           articlesPerMonth?: number;
           erro?: string;
-        };
+        }>(res);
+        const data = parsed.data ?? {};
         if (!mounted) return;
 
-        if (res.ok && data.paid && data.planId) {
+        if (parsed.ok && data.paid && data.planId) {
           setPlanoGeracao("paid");
           setActivePlanId(data.planId);
           setHasSubscriptionPortal(true);
@@ -1158,8 +1166,8 @@ export default function ArticleStudioApp() {
     const checkAdminInbox = async () => {
       try {
         const res = await fetch("/api/admin/session", { cache: "no-store" });
-        if (!res.ok || !active) return;
-        const payload = (await res.json()) as {
+        if (!active) return;
+        const parsed = await parseApiJsonResponse<{
           isAdmin?: boolean;
           unreadInboxCount?: number;
           recentUnread?: Array<{
@@ -1170,9 +1178,9 @@ export default function ArticleStudioApp() {
             snippet: string;
             lastMessageAt: string;
           }>;
-        };
-
-        if (!active) return;
+        }>(res);
+        if (!parsed.ok || !parsed.data || !active) return;
+        const payload = parsed.data;
         const adminOk = Boolean(payload.isAdmin);
         setIsAdmin(adminOk);
         if (adminOk) {
@@ -1476,11 +1484,12 @@ export default function ArticleStudioApp() {
         `/api/sitemap-topics?discoverLinksFor=${encodeURIComponent(cleanInput)}`,
         { signal: opts?.signal }
       );
-      if (res.ok) {
-        const data = (await res.json()) as {
-          siteOrigin?: string;
-          siteLinksPool?: SitemapPostEntry[];
-        };
+      const parsed = await parseApiJsonResponse<{
+        siteOrigin?: string;
+        siteLinksPool?: SitemapPostEntry[];
+      }>(res);
+      if (parsed.ok && parsed.data) {
+        const data = parsed.data;
         if (data.siteOrigin) {
           resolvedOrigin =
             normalizeBlogOriginInput(data.siteOrigin) || normOrigin;
@@ -1981,14 +1990,15 @@ export default function ArticleStudioApp() {
                 articleId: novoId,
               }),
             });
-            const pubData = (await pubRes.json().catch(() => ({}))) as {
+            const pubParsed = await parseApiJsonResponse<{
               ok?: boolean;
               url?: string;
               isDraft?: boolean;
               erro?: string;
               code?: string;
-            };
-            if (pubRes.ok && pubData.ok) {
+            }>(pubRes);
+            const pubData = pubParsed.data ?? {};
+            if (pubParsed.ok && pubData.ok) {
               autoPublishedAny = true;
               setEstado(
                 pubData.isDraft
@@ -2043,13 +2053,14 @@ export default function ArticleStudioApp() {
                 articleId: novoId,
               }),
             });
-            const wpData = (await wpRes.json().catch(() => ({}))) as {
+            const wpParsed = await parseApiJsonResponse<{
               ok?: boolean;
               url?: string;
               status?: string;
               erro?: string;
-            };
-            if (wpRes.ok && wpData.ok) {
+            }>(wpRes);
+            const wpData = wpParsed.data ?? {};
+            if (wpParsed.ok && wpData.ok) {
               autoPublishedAny = true;
               const isDraftWp = wpData.status === "draft";
               setEstado(
@@ -2389,7 +2400,7 @@ export default function ArticleStudioApp() {
           articleId: target.id,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const parsed = await parseApiJsonResponse<{
         ok?: boolean;
         url?: string;
         title?: string;
@@ -2397,15 +2408,19 @@ export default function ArticleStudioApp() {
         isDraft?: boolean;
         erro?: string;
         code?: string;
-      };
+      }>(res);
+      const data = parsed.data ?? {};
 
-      if (!res.ok || !data.ok) {
+      if (!parsed.ok || !data.ok) {
         if (data.code === "BLOGGER_RECONNECT_REQUIRED") {
           setBloggerNeedsReconnect(true);
         }
         return {
           ok: false,
-          error: data.erro || "Não foi possível publicar no Blogger.",
+          error:
+            data.erro ||
+            parsed.errorMessage ||
+            "Não foi possível publicar no Blogger.",
           code: data.code,
         };
       }
@@ -2472,7 +2487,7 @@ export default function ArticleStudioApp() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(opts),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const parsed = await parseApiJsonResponse<{
         ok?: boolean;
         connected?: boolean;
         siteUrl?: string;
@@ -2480,13 +2495,16 @@ export default function ArticleStudioApp() {
         username?: string;
         categories?: WordPressCategoryOption[];
         erro?: string;
-      };
+      }>(res);
+      const data = parsed.data ?? {};
 
-      if (!res.ok || !data.ok) {
+      if (!parsed.ok || !data.ok) {
         return {
           ok: false,
           message:
-            data.erro || "Não foi possível validar a conexão com o WordPress.",
+            data.erro ||
+            parsed.errorMessage ||
+            "Não foi possível validar a conexão com o WordPress.",
         };
       }
 
@@ -2625,7 +2643,7 @@ export default function ArticleStudioApp() {
           articleId: target.id,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
+      const parsed = await parseApiJsonResponse<{
         ok?: boolean;
         id?: number;
         url?: string;
@@ -2635,12 +2653,16 @@ export default function ArticleStudioApp() {
         uploadedImages?: number;
         erro?: string;
         code?: string;
-      };
+      }>(res);
+      const data = parsed.data ?? {};
 
-      if (!res.ok || !data.ok) {
+      if (!parsed.ok || !data.ok) {
         return {
           ok: false,
-          error: data.erro || "Não foi possível publicar no WordPress.",
+          error:
+            data.erro ||
+            parsed.errorMessage ||
+            "Não foi possível publicar no WordPress.",
           code: data.code,
         };
       }

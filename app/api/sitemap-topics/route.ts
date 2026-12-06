@@ -11,6 +11,8 @@ import {
 } from "@/lib/sitemap-analyzer";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
 
+export const maxDuration = 60;
+
 export type TopicSuggestionStatus = "suggested" | "used" | "dismissed";
 
 export type SavedBlogTopicSuggestion = {

@@ -6,6 +6,8 @@ import {
 } from "@/lib/admin-scripts";
 import { requireSupremeAdmin } from "@/lib/partners-server";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   const auth = await requireSupremeAdmin();
   if (!auth.ok) {

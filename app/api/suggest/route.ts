@@ -16,6 +16,8 @@ import {
   type ModoPesquisa,
 } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const VALID_TONS = new Set<string>(TONS_TEXTO);
 const VALID_FAIXAS = new Set<string>(FAIXAS_PALAVRAS.map((f) => f.id));
 const VALID_PESQUISA = new Set<ModoPesquisa>(["auto", "sempre", "desativada"]);

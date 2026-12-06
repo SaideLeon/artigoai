@@ -3,6 +3,8 @@ import { Type, type Schema } from "@google/genai";
 import { generateArticleText } from "@/lib/ai-providers";
 import { TONS_TEXTO } from "@/lib/types";
 
+export const maxDuration = 60;
+
 const VALID_TONS = new Set<string>(TONS_TEXTO);
 
 const ORGANIZE_SCHEMA: Schema = {

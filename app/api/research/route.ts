@@ -15,6 +15,8 @@ import {
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
 import type { FontePesquisa, ModoPesquisa } from "@/lib/types";
 
+export const maxDuration = 60;
+
 type ResearchResultJson = {
   necessario?: boolean;
   motivo?: string;
@@ -243,6 +245,15 @@ async function runGeminiResearch(
       );
     } catch (err) {
       lastError = err;
+      const msg = (err instanceof Error ? err.message : String(err ?? "")).toLowerCase();
+      if (
+        msg.includes("api_key_invalid") ||
+        msg.includes("api key not valid") ||
+        msg.includes("permission_denied") ||
+        msg.includes("403")
+      ) {
+        break;
+      }
     }
   }
 
