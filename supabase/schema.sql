@@ -25,4 +25,5 @@
 --   18. 18_unlimited_access.sql            -> Uso ilimitado para administradores e utilizadores selecionados
 --   19. 19_sitemap_topic_history.sql       -> Histórico de temas sugeridos por sitemap para evitar repetições
 --   20. 20_blogger_connections.sql         -> Conexões OAuth com Google Blogger (refresh token cifrado)
+--   21. 21_wordpress_connections.sql       -> Conexões WordPress.org (Application Password cifrada)
 -- =============================================================================

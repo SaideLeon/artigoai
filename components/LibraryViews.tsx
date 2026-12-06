@@ -67,6 +67,7 @@ type ArticlesListViewProps = {
   ) => Promise<boolean> | boolean | void;
   onBaixarHtml: (artigo: ArtigoSalvo, mode?: HtmlExportMode) => void;
   onPublicarBlogger?: (artigo: ArtigoSalvo) => void;
+  onPublicarWordPress?: (artigo: ArtigoSalvo) => void;
   onIrParaInicio: () => void;
 };
 
@@ -79,6 +80,7 @@ export function ArticlesListView({
   onCopiarHtml,
   onBaixarHtml,
   onPublicarBlogger,
+  onPublicarWordPress,
   onIrParaInicio,
 }: ArticlesListViewProps) {
   const [busca, setBusca] = useState("");
@@ -373,6 +375,17 @@ export function ArticlesListView({
                       className="rounded-lg border border-orange-200 bg-orange-50/70 p-2 text-orange-700 hover:bg-orange-100 dark:border-orange-900/60 dark:bg-orange-950/40 dark:text-orange-300 dark:hover:bg-orange-950/60"
                     >
                       <Send className="h-4 w-4" />
+                    </button>
+                  )}
+                  {onPublicarWordPress && (
+                    <button
+                      type="button"
+                      onClick={() => onPublicarWordPress(artigo)}
+                      aria-label="Publicar no WordPress"
+                      title="Publicar no WordPress"
+                      className="rounded-lg border border-sky-200 bg-sky-50/70 p-2 text-sky-700 hover:bg-sky-100 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/60"
+                    >
+                      <Globe className="h-4 w-4" />
                     </button>
                   )}
                   <button
@@ -910,18 +923,36 @@ export type BloggerSettingsPanelProps = {
   onChangeDefaultIsDraft: (val: boolean) => void;
 };
 
+export type WordPressSettingsPanelProps = {
+  authenticated: boolean;
+  connected: boolean;
+  loading: boolean;
+  siteUrl: string;
+  siteName: string;
+  username: string;
+  autoPublish: boolean;
+  defaultIsDraft: boolean;
+  onOpenConnectModal: () => void;
+  onTestConnection: () => Promise<void>;
+  onDisconnect: () => Promise<void>;
+  onChangeAutoPublish: (val: boolean) => void;
+  onChangeDefaultIsDraft: (val: boolean) => void;
+};
+
 export function SettingsView({
   config,
   onSaveConfig,
   onLimparHistorico,
   totalArtigos,
   blogger,
+  wordpress,
 }: {
   config: ConfiguracoesPadrao;
   onSaveConfig: (nova: ConfiguracoesPadrao) => void;
   onLimparHistorico: () => void;
   totalArtigos: number;
   blogger?: BloggerSettingsPanelProps;
+  wordpress?: WordPressSettingsPanelProps;
 }) {
   const { theme, setTheme } = useTheme();
   const [draft, setDraft] = useState<ConfiguracoesPadrao>(config);
@@ -1129,6 +1160,114 @@ export function SettingsView({
                 </div>
               </div>
             )}
+        </div>
+      )}
+
+      {wordpress && (
+        <div className="space-y-3 rounded-xl border border-sky-200/80 bg-sky-50/40 p-4 dark:border-sky-900/50 dark:bg-sky-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-600 dark:bg-sky-950/80 dark:text-sky-400">
+                <Globe className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Publicação Direta e Agendamento no WordPress (.org)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {!wordpress.authenticated
+                    ? "Entre com sua conta Google para conectar seu site WordPress."
+                    : wordpress.loading
+                    ? "A verificar ligação…"
+                    : wordpress.connected
+                    ? `Conectado a ${wordpress.siteName || wordpress.siteUrl} (@${wordpress.username})`
+                    : "Conecte via palavra-passe de aplicação para publicar, agendar ou enviar automaticamente."}
+                </p>
+              </div>
+            </div>
+
+            {wordpress.authenticated &&
+              !wordpress.loading &&
+              (!wordpress.connected ? (
+                <button
+                  type="button"
+                  onClick={wordpress.onOpenConnectModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 whitespace-nowrap"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>Conectar WordPress</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void wordpress.onTestConnection()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Testar conexão</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void wordpress.onDisconnect()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400"
+                  >
+                    <Unlink className="h-3 w-3" />
+                    <span>Desconectar</span>
+                  </button>
+                </div>
+              ))}
+          </div>
+
+          {wordpress.authenticated && wordpress.connected && (
+            <div className="space-y-3 border-t border-sky-200/70 pt-3 dark:border-sky-900/40">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  Ao enviar automaticamente ao WordPress
+                </label>
+                <select
+                  value={wordpress.defaultIsDraft ? "draft" : "live"}
+                  onChange={(e) =>
+                    wordpress.onChangeDefaultIsDraft(e.target.value === "draft")
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="live">Publicar imediatamente</option>
+                  <option value="draft">Salvar como rascunho</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-200/70 bg-white/80 px-3.5 py-2.5 dark:border-sky-900/40 dark:bg-slate-900/70">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    Publicar automaticamente ao concluir novos artigos
+                  </span>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    Envia o post e as imagens para a mídia do WordPress assim que gerar.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={wordpress.autoPublish}
+                  onClick={() =>
+                    wordpress.onChangeAutoPublish(!wordpress.autoPublish)
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    wordpress.autoPublish
+                      ? "bg-sky-600"
+                      : "bg-slate-300 dark:bg-slate-700"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
+                      wordpress.autoPublish ? "translate-x-5.5" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

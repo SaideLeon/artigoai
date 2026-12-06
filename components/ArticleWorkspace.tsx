@@ -74,6 +74,10 @@ type ArticleWorkspaceProps = {
   bloggerConnected?: boolean;
   bloggerAutoPublish?: boolean;
   bloggerPublishing?: boolean;
+  onPublicarWordPress?: () => void;
+  wpConnected?: boolean;
+  wpAutoPublish?: boolean;
+  wpPublishing?: boolean;
   onAplicarSugestao: (tema: string, tags: string[], desc: string) => void;
 };
 
@@ -202,6 +206,10 @@ export default function ArticleWorkspace({
   bloggerConnected = false,
   bloggerAutoPublish = false,
   bloggerPublishing = false,
+  onPublicarWordPress,
+  wpConnected = false,
+  wpAutoPublish = false,
+  wpPublishing = false,
   onAplicarSugestao,
 }: ArticleWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("previa");
@@ -627,6 +635,46 @@ export default function ArticleWorkspace({
                     <Globe className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
                   )}
                   <span>Publicar no Blogger</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {onPublicarWordPress && (
+            <button
+              type="button"
+              onClick={() => {
+                setCopyHtmlMenuOpen(false);
+                setDownloadMenuOpen(false);
+                onPublicarWordPress();
+              }}
+              disabled={!temConteudo || ocupado || wpPublishing}
+              title={
+                wpConnected
+                  ? wpAutoPublish
+                    ? "WordPress conectado (publicação automática ativa)"
+                    : "Publicar ou agendar artigo no WordPress"
+                  : "Conectar e publicar no WordPress (.org)"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0 ${
+                wpConnected
+                  ? "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-800/70 dark:bg-sky-950/40 dark:text-sky-300 dark:hover:bg-sky-950/60"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              }`}
+            >
+              {wpPublishing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600 dark:text-sky-400" />
+                  <span>A publicar…</span>
+                </>
+              ) : (
+                <>
+                  {wpConnected ? (
+                    <Send className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                  ) : (
+                    <Globe className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                  )}
+                  <span>Publicar no WordPress</span>
                 </>
               )}
             </button>

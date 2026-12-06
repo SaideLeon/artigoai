@@ -25,6 +25,12 @@ import BloggerPublishModal, {
   type BloggerBlogOption,
   type BloggerPublishResponse,
 } from "@/components/BloggerPublishModal";
+import WordPressPublishModal, {
+  type WordPressCategoryOption,
+  type WordPressConnectTestResult,
+  type WordPressPublishResponse,
+  type WordPressPublishStatus,
+} from "@/components/WordPressPublishModal";
 import {
   buildContextualLinkCandidates,
   cleanHeadingAsterisks,
@@ -83,6 +89,7 @@ const STORAGE_ARTICLES = "artigoai:artigos:v1";
 const STORAGE_CONFIG = "artigoai:config:v1";
 const STORAGE_PLAN = "artigoai:plano:v1";
 const STORAGE_BLOGGER_PREFS = "mulebi:blogger:prefs:v1";
+const STORAGE_WP_PREFS = "mulebi:wordpress:prefs:v1";
 
 const DEFAULT_CONFIG: ConfiguracoesPadrao = {
   tomPadrao: "Informativo e Didático",
@@ -461,6 +468,28 @@ export default function ArticleStudioApp() {
     fontes: FontePesquisa[];
   } | null>(null);
 
+  // WordPress (.org) integration state
+  const [wpConnected, setWpConnected] = useState(false);
+  const [wpLoadingStatus, setWpLoadingStatus] = useState(false);
+  const [wpSiteUrl, setWpSiteUrl] = useState("");
+  const [wpSiteName, setWpSiteName] = useState("");
+  const [wpUsername, setWpUsername] = useState("");
+  const [wpCategories, setWpCategories] = useState<WordPressCategoryOption[]>(
+    []
+  );
+  const [wpAutoPublish, setWpAutoPublish] = useState(false);
+  const [wpDefaultIsDraft, setWpDefaultIsDraft] = useState(false);
+  const [wpPublishing, setWpPublishing] = useState(false);
+  const [wpModalOpen, setWpModalOpen] = useState(false);
+  const [wpModalTarget, setWpModalTarget] = useState<{
+    id?: string;
+    titulo: string;
+    descricao: string;
+    palavrasChave: string[];
+    secoes: Secao[];
+    fontes: FontePesquisa[];
+  } | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
   const cloudSyncTimerRef = useRef<number | null>(null);
   const migratedUidsRef = useRef<Set<string>>(new Set());
@@ -477,6 +506,11 @@ export default function ArticleStudioApp() {
     connected: false,
     needsReconnect: false,
     selectedBlogId: "",
+    autoPublish: false,
+    defaultIsDraft: false,
+  });
+  const wpRuntimeRef = useRef({
+    connected: false,
     autoPublish: false,
     defaultIsDraft: false,
   });
@@ -577,6 +611,93 @@ export default function ArticleStudioApp() {
     }
   }, [user?.uid]);
 
+  const refreshWordPressStatus = useCallback(
+    async (
+      mode: "status" | "refresh" | "test" = "status"
+    ): Promise<WordPressConnectTestResult | void> => {
+      if (!user?.uid) {
+        setWpConnected(false);
+        setWpSiteUrl("");
+        setWpSiteName("");
+        setWpUsername("");
+        setWpCategories([]);
+        return mode === "test"
+          ? { ok: false, message: "Entre com Google para testar o WordPress." }
+          : undefined;
+      }
+
+      if (mode === "status") {
+        setWpLoadingStatus(true);
+      }
+      try {
+        const suffix =
+          mode === "test" ? "?test=1" : mode === "refresh" ? "?refresh=1" : "";
+        const res = await fetch(`/api/wordpress/status${suffix}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (res.status === 401) {
+            setWpConnected(false);
+            setWpCategories([]);
+          }
+          return mode === "test"
+            ? {
+                ok: false,
+                message: "Não foi possível consultar a conexão do WordPress.",
+              }
+            : undefined;
+        }
+        const data = (await res.json()) as {
+          connected?: boolean;
+          testedOk?: boolean;
+          testError?: string;
+          siteUrl?: string | null;
+          siteName?: string | null;
+          username?: string | null;
+          categories?: WordPressCategoryOption[];
+        };
+
+        const nextConnected = Boolean(data.connected);
+        setWpConnected(nextConnected);
+        setWpSiteUrl(typeof data.siteUrl === "string" ? data.siteUrl : "");
+        setWpSiteName(typeof data.siteName === "string" ? data.siteName : "");
+        setWpUsername(typeof data.username === "string" ? data.username : "");
+        if (Array.isArray(data.categories)) {
+          setWpCategories(data.categories);
+        }
+
+        if (mode === "test") {
+          const ok = Boolean(data.testedOk);
+          return {
+            ok,
+            message: ok
+              ? `Conexão confirmada com ${
+                  data.siteName || data.siteUrl || "WordPress"
+                } (@${data.username || ""})!`
+              : data.testError ||
+                "Falha ao validar as credenciais guardadas do WordPress.",
+            siteUrl: typeof data.siteUrl === "string" ? data.siteUrl : undefined,
+            siteName:
+              typeof data.siteName === "string" ? data.siteName : undefined,
+            categories: Array.isArray(data.categories) ? data.categories : [],
+          };
+        }
+      } catch {
+        if (mode === "test") {
+          return {
+            ok: false,
+            message: "Erro de rede ao testar a conexão com o WordPress.",
+          };
+        }
+      } finally {
+        if (mode === "status") {
+          setWpLoadingStatus(false);
+        }
+      }
+    },
+    [user?.uid]
+  );
+
   useEffect(() => {
     bloggerRuntimeRef.current = {
       connected: bloggerConnected,
@@ -592,6 +713,14 @@ export default function ArticleStudioApp() {
     bloggerAutoPublish,
     bloggerDefaultIsDraft,
   ]);
+
+  useEffect(() => {
+    wpRuntimeRef.current = {
+      connected: wpConnected,
+      autoPublish: wpAutoPublish,
+      defaultIsDraft: wpDefaultIsDraft,
+    };
+  }, [wpConnected, wpAutoPublish, wpDefaultIsDraft]);
 
   useEffect(() => {
     artigoAtualIdRef.current = artigoAtualId;
@@ -617,6 +746,24 @@ export default function ArticleStudioApp() {
           }
           if (typeof parsed.defaultIsDraft === "boolean") {
             setBloggerDefaultIsDraft(parsed.defaultIsDraft);
+          }
+        }
+      } catch {
+        // Ignora erro de localStorage
+      }
+
+      try {
+        const rawWpPrefs = localStorage.getItem(STORAGE_WP_PREFS);
+        if (rawWpPrefs) {
+          const parsed = JSON.parse(rawWpPrefs) as {
+            autoPublish?: unknown;
+            defaultIsDraft?: unknown;
+          };
+          if (typeof parsed.autoPublish === "boolean") {
+            setWpAutoPublish(parsed.autoPublish);
+          }
+          if (typeof parsed.defaultIsDraft === "boolean") {
+            setWpDefaultIsDraft(parsed.defaultIsDraft);
           }
         }
       } catch {
@@ -713,12 +860,13 @@ export default function ArticleStudioApp() {
     Promise.resolve().then(() => {
       if (mounted) {
         void refreshBloggerStatus(false);
+        void refreshWordPressStatus("status");
       }
     });
     return () => {
       mounted = false;
     };
-  }, [refreshBloggerStatus]);
+  }, [refreshBloggerStatus, refreshWordPressStatus]);
 
   // Verifica pedido de retorno da Cakto após autenticar utilizador
   useEffect(() => {
@@ -1794,14 +1942,21 @@ export default function ArticleStudioApp() {
         void refreshUsageSnapshot();
 
         const runtimeBlogger = bloggerRuntimeRef.current;
-        const artigoFinalParaBlogger = secoesFinaisParaBlogger;
-
-        if (
+        const runtimeWp = wpRuntimeRef.current;
+        const artigoFinalParaCms = secoesFinaisParaBlogger;
+        const autoBloggerEnabled = Boolean(
           user &&
-          runtimeBlogger.connected &&
-          !runtimeBlogger.needsReconnect &&
-          runtimeBlogger.autoPublish
-        ) {
+            runtimeBlogger.connected &&
+            !runtimeBlogger.needsReconnect &&
+            runtimeBlogger.autoPublish
+        );
+        const autoWpEnabled = Boolean(
+          user && runtimeWp.connected && runtimeWp.autoPublish
+        );
+
+        let autoPublishedAny = false;
+
+        if (autoBloggerEnabled) {
           setBloggerPublishing(true);
           setEstado(
             runtimeBlogger.defaultIsDraft
@@ -1811,7 +1966,7 @@ export default function ArticleStudioApp() {
           try {
             const contentHtml = buildArtigoBloggerHtml(
               convertAsterisksToHtmlBold(descEfetiva),
-              artigoFinalParaBlogger,
+              artigoFinalParaCms,
               fontesCombinadas
             );
             const pubRes = await fetch("/api/blogger/publish", {
@@ -1834,6 +1989,7 @@ export default function ArticleStudioApp() {
               code?: string;
             };
             if (pubRes.ok && pubData.ok) {
+              autoPublishedAny = true;
               setEstado(
                 pubData.isDraft
                   ? "Artigo concluído, salvo e enviado como rascunho automático no Blogger!"
@@ -1849,8 +2005,6 @@ export default function ArticleStudioApp() {
               if (pubData.code === "BLOGGER_RECONNECT_REQUIRED") {
                 setBloggerNeedsReconnect(true);
               }
-              setEstado("Artigo concluído e guardado em Meus Artigos.");
-              registrarNotificacao("Artigo concluído", esb.titulo);
               setErroGeral(
                 `Artigo salvo com sucesso, mas houve falha na publicação automática no Blogger: ${
                   pubData.erro || "erro desconhecido"
@@ -1858,12 +2012,72 @@ export default function ArticleStudioApp() {
               );
             }
           } catch {
-            setEstado("Artigo concluído e guardado em Meus Artigos.");
-            registrarNotificacao("Artigo concluído", esb.titulo);
+            // Erro de rede não impede concluir ou tentar WordPress
           } finally {
             setBloggerPublishing(false);
           }
-        } else {
+        }
+
+        if (autoWpEnabled) {
+          setWpPublishing(true);
+          setEstado(
+            runtimeWp.defaultIsDraft
+              ? "A enviar rascunho e imagens automaticamente para o WordPress…"
+              : "A publicar artigo e imagens automaticamente no WordPress…"
+          );
+          try {
+            const contentHtml = buildArtigoBloggerHtml(
+              convertAsterisksToHtmlBold(descEfetiva),
+              artigoFinalParaCms,
+              fontesCombinadas
+            );
+            const wpRes = await fetch("/api/wordpress/publish", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title: tituloLimpo,
+                content: contentHtml,
+                tags: tagsEfetivas,
+                categories: [],
+                status: runtimeWp.defaultIsDraft ? "draft" : "publish",
+                articleId: novoId,
+              }),
+            });
+            const wpData = (await wpRes.json().catch(() => ({}))) as {
+              ok?: boolean;
+              url?: string;
+              status?: string;
+              erro?: string;
+            };
+            if (wpRes.ok && wpData.ok) {
+              autoPublishedAny = true;
+              const isDraftWp = wpData.status === "draft";
+              setEstado(
+                isDraftWp
+                  ? "Artigo concluído, salvo e enviado como rascunho automático no WordPress!"
+                  : "Artigo concluído, salvo e publicado automaticamente no WordPress!"
+              );
+              registrarNotificacao(
+                isDraftWp
+                  ? "Rascunho automático no WordPress"
+                  : "Publicado automaticamente no WordPress",
+                wpData.url || tituloLimpo
+              );
+            } else {
+              setErroGeral(
+                `Artigo salvo com sucesso, mas houve falha na publicação automática no WordPress: ${
+                  wpData.erro || "erro desconhecido"
+                }`
+              );
+            }
+          } catch {
+            // Erro de rede não apaga artigo salvo
+          } finally {
+            setWpPublishing(false);
+          }
+        }
+
+        if (!autoPublishedAny) {
           setEstado("Artigo concluído e guardado em Meus Artigos.");
           registrarNotificacao("Artigo concluído", esb.titulo);
         }
@@ -2222,6 +2436,250 @@ export default function ArticleStudioApp() {
     }
   }
 
+  function persistWpPrefs(nextAuto: boolean, nextDraft: boolean) {
+    try {
+      localStorage.setItem(
+        STORAGE_WP_PREFS,
+        JSON.stringify({
+          autoPublish: nextAuto,
+          defaultIsDraft: nextDraft,
+        })
+      );
+    } catch {
+      // Ignora erro de localStorage
+    }
+  }
+
+  function handleChangeWpAutoPublish(val: boolean) {
+    setWpAutoPublish(val);
+    persistWpPrefs(val, wpDefaultIsDraft);
+  }
+
+  function handleChangeWpDefaultIsDraft(val: boolean) {
+    setWpDefaultIsDraft(val);
+    persistWpPrefs(wpAutoPublish, val);
+  }
+
+  async function handleConnectWordPress(opts: {
+    siteUrl: string;
+    username: string;
+    appPassword: string;
+    testOnly?: boolean;
+  }): Promise<WordPressConnectTestResult> {
+    try {
+      const res = await fetch("/api/wordpress/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(opts),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        connected?: boolean;
+        siteUrl?: string;
+        siteName?: string;
+        username?: string;
+        categories?: WordPressCategoryOption[];
+        erro?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        return {
+          ok: false,
+          message:
+            data.erro || "Não foi possível validar a conexão com o WordPress.",
+        };
+      }
+
+      if (!opts.testOnly && data.connected) {
+        setWpConnected(true);
+        setWpSiteUrl(data.siteUrl || "");
+        setWpSiteName(data.siteName || data.siteUrl || "");
+        setWpUsername(data.username || opts.username.trim());
+        setWpCategories(Array.isArray(data.categories) ? data.categories : []);
+        setEstado(
+          `WordPress conectado com sucesso a ${
+            data.siteName || data.siteUrl || "seu site"
+          }!`
+        );
+      }
+
+      return {
+        ok: true,
+        message: opts.testOnly
+          ? `Ligação testada com sucesso em ${
+              data.siteName || data.siteUrl
+            } (@${data.username})! ${
+              Array.isArray(data.categories)
+                ? `${data.categories.length} categorias carregadas.`
+                : ""
+            }`
+          : `Site WordPress conectado com sucesso (${
+              data.siteName || data.siteUrl
+            })!`,
+        siteUrl: data.siteUrl,
+        siteName: data.siteName,
+        categories: Array.isArray(data.categories) ? data.categories : [],
+      };
+    } catch {
+      return {
+        ok: false,
+        message: "Erro de rede ao comunicar com o servidor do WordPress.",
+      };
+    }
+  }
+
+  async function handleTestSavedWordPressConnection(): Promise<WordPressConnectTestResult> {
+    const result = await refreshWordPressStatus("test");
+    const finalResult: WordPressConnectTestResult = result ?? {
+      ok: false,
+      message: "Não foi possível validar a conexão com o WordPress.",
+    };
+    if (finalResult.ok) {
+      setEstado(finalResult.message);
+    } else {
+      setErroGeral(finalResult.message);
+    }
+    return finalResult;
+  }
+
+  async function handleDisconnectWordPress() {
+    try {
+      const res = await fetch("/api/wordpress/status", { method: "DELETE" });
+      if (res.ok) {
+        setWpConnected(false);
+        setWpSiteUrl("");
+        setWpSiteName("");
+        setWpUsername("");
+        setWpCategories([]);
+        handleChangeWpAutoPublish(false);
+        setEstado("Ligação com o WordPress removida.");
+      }
+    } catch {
+      setErroGeral("Não foi possível desconectar o WordPress.");
+    }
+  }
+
+  function abrirModalWordPressWorkspace() {
+    setWpModalTarget({
+      id: artigoAtualId ?? undefined,
+      titulo: cleanHeadingAsterisks(titulo),
+      descricao,
+      palavrasChave,
+      secoes,
+      fontes,
+    });
+    setWpModalOpen(true);
+    if (user && wpConnected) {
+      void refreshWordPressStatus("refresh");
+    }
+  }
+
+  function abrirModalWordPressArtigo(artigo: ArtigoSalvo) {
+    setWpModalTarget({
+      id: artigo.id,
+      titulo: cleanHeadingAsterisks(artigo.titulo),
+      descricao: artigo.descricao,
+      palavrasChave: artigo.palavrasChave ?? [],
+      secoes: artigo.secoes,
+      fontes: artigo.fontes ?? [],
+    });
+    setWpModalOpen(true);
+    if (user && wpConnected) {
+      void refreshWordPressStatus("refresh");
+    }
+  }
+
+  async function handlePublishToWordPress(opts: {
+    title: string;
+    tags: string[];
+    categories: string[];
+    status: WordPressPublishStatus;
+    scheduledDate?: string;
+  }): Promise<WordPressPublishResponse> {
+    const target = wpModalTarget ?? {
+      id: artigoAtualId ?? undefined,
+      titulo: cleanHeadingAsterisks(titulo),
+      descricao,
+      palavrasChave,
+      secoes,
+      fontes,
+    };
+
+    setWpPublishing(true);
+    try {
+      const contentHtml = buildArtigoBloggerHtml(
+        target.descricao,
+        target.secoes,
+        target.fontes
+      );
+      const res = await fetch("/api/wordpress/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: opts.title,
+          content: contentHtml,
+          tags: opts.tags,
+          categories: opts.categories,
+          status: opts.status,
+          scheduledDate: opts.scheduledDate,
+          articleId: target.id,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        id?: number;
+        url?: string;
+        title?: string;
+        status?: string;
+        date?: string;
+        uploadedImages?: number;
+        erro?: string;
+        code?: string;
+      };
+
+      if (!res.ok || !data.ok) {
+        return {
+          ok: false,
+          error: data.erro || "Não foi possível publicar no WordPress.",
+          code: data.code,
+        };
+      }
+
+      const finalStatus = data.status || opts.status;
+      setEstado(
+        finalStatus === "future"
+          ? "Artigo agendado no WordPress com sucesso!"
+          : finalStatus === "draft"
+          ? "Rascunho enviado para o WordPress com sucesso!"
+          : "Artigo publicado no WordPress com sucesso!"
+      );
+      registrarNotificacao(
+        finalStatus === "future"
+          ? "Agendado no WordPress"
+          : finalStatus === "draft"
+          ? "Rascunho enviado ao WordPress"
+          : "Publicado no WordPress",
+        data.url || opts.title
+      );
+      return {
+        ok: true,
+        id: data.id,
+        url: data.url,
+        title: data.title,
+        status: finalStatus,
+        date: data.date,
+        uploadedImages: data.uploadedImages,
+      };
+    } catch {
+      return {
+        ok: false,
+        error: "Erro de rede ao comunicar com o servidor do WordPress.",
+      };
+    } finally {
+      setWpPublishing(false);
+    }
+  }
+
   function handleChangePlanoGeracao(novoPlano: PlanoGeracao) {
     setPlanoGeracao(novoPlano);
     try {
@@ -2482,6 +2940,10 @@ export default function ArticleStudioApp() {
                   bloggerConnected={bloggerConnected && !bloggerNeedsReconnect}
                   bloggerAutoPublish={bloggerAutoPublish}
                   bloggerPublishing={bloggerPublishing}
+                  onPublicarWordPress={abrirModalWordPressWorkspace}
+                  wpConnected={wpConnected}
+                  wpAutoPublish={wpAutoPublish}
+                  wpPublishing={wpPublishing}
                   onAplicarSugestao={(t, tags, desc) => {
                     setTema(t);
                     setPalavrasChave(tags);
@@ -2525,6 +2987,7 @@ export default function ArticleStudioApp() {
                   )
                 }
                 onPublicarBlogger={abrirModalBloggerArtigo}
+                onPublicarWordPress={abrirModalWordPressArtigo}
                 onIrParaInicio={() => setActiveTab("inicio")}
               />
             </div>
@@ -2568,6 +3031,23 @@ export default function ArticleStudioApp() {
                   onDisconnect: handleDisconnectBlogger,
                   onChangeAutoPublish: handleChangeBloggerAutoPublish,
                   onChangeDefaultIsDraft: handleChangeBloggerDefaultIsDraft,
+                }}
+                wordpress={{
+                  authenticated: Boolean(user),
+                  connected: wpConnected,
+                  loading: wpLoadingStatus,
+                  siteUrl: wpSiteUrl,
+                  siteName: wpSiteName,
+                  username: wpUsername,
+                  autoPublish: wpAutoPublish,
+                  defaultIsDraft: wpDefaultIsDraft,
+                  onOpenConnectModal: abrirModalWordPressWorkspace,
+                  onTestConnection: async () => {
+                    await handleTestSavedWordPressConnection();
+                  },
+                  onDisconnect: handleDisconnectWordPress,
+                  onChangeAutoPublish: handleChangeWpAutoPublish,
+                  onChangeDefaultIsDraft: handleChangeWpDefaultIsDraft,
                 }}
               />
             </div>
@@ -2708,6 +3188,31 @@ export default function ArticleStudioApp() {
           (bloggerModalTarget?.secoes ?? secoes).length
         }
         onPublish={handlePublishToBlogger}
+      />
+
+      <WordPressPublishModal
+        open={wpModalOpen}
+        onClose={() => setWpModalOpen(false)}
+        authenticated={Boolean(user)}
+        onSignIn={() => void signInWithGoogle("/studio")}
+        connected={wpConnected}
+        loadingStatus={wpLoadingStatus}
+        siteUrl={wpSiteUrl}
+        siteName={wpSiteName}
+        username={wpUsername}
+        categories={wpCategories}
+        autoPublish={wpAutoPublish}
+        onChangeAutoPublish={handleChangeWpAutoPublish}
+        defaultIsDraft={wpDefaultIsDraft}
+        onChangeDefaultIsDraft={handleChangeWpDefaultIsDraft}
+        onConnect={handleConnectWordPress}
+        onTestSavedConnection={handleTestSavedWordPressConnection}
+        onDisconnect={handleDisconnectWordPress}
+        articleTitle={wpModalTarget?.titulo ?? cleanHeadingAsterisks(titulo)}
+        articleTags={wpModalTarget?.palavrasChave ?? palavrasChave}
+        articleWordCount={contarPalavras(wpModalTarget?.secoes ?? secoes)}
+        articleSectionsCount={(wpModalTarget?.secoes ?? secoes).length}
+        onPublish={handlePublishToWordPress}
       />
     </div>
   );
