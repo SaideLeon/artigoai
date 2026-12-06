@@ -3039,6 +3039,7 @@ export default function ArticleStudioApp() {
                   }
                 }}
                 totalArtigos={artigosSalvos.length}
+                authenticated={Boolean(user)}
                 blogger={{
                   authenticated: Boolean(user),
                   connected: bloggerConnected,

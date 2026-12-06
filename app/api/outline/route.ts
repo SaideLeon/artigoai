@@ -9,6 +9,10 @@ import {
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
 import { cleanHeadingAsterisks } from "@/lib/sitemap-links";
+import {
+  pickUserTextProvider,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
 
@@ -48,15 +52,20 @@ export async function POST(req: Request) {
       sessionKey,
     } = await req.json();
 
-    const requestedPlano = normalizePlano(rawPlano);
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "article",
-      sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
-    });
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userTextProvider = pickUserTextProvider(userRuntime);
 
-    if (!quotaDecision.allowed) {
+    const requestedPlano = normalizePlano(rawPlano);
+    const quotaDecision = userTextProvider
+      ? null
+      : await enforceGenerationQuota({
+          req,
+          requestedPlano,
+          action: "article",
+          sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
+        });
+
+    if (quotaDecision && !quotaDecision.allowed) {
       return NextResponse.json(
         {
           erro: quotaDecision.error,
@@ -103,6 +112,7 @@ O artigo deve ter exactamente ${secoes} secções.`;
 
     const result = await generateArticleText(prompt, {
       responseSchema: OUTLINE_SCHEMA,
+      userProvider: userTextProvider,
     });
 
     const json = result.text.match(/\{[\s\S]*\}/)?.[0];
@@ -132,11 +142,16 @@ O artigo deve ter exactamente ${secoes} secções.`;
       ...sanitizedEsboco,
       provedor: result.provedor,
       modelo: result.modelo,
-      quota: quotaDecision.snapshot,
+      usedOwnKey: Boolean(result.usedOwnKey),
+      ...(quotaDecision && quotaDecision.allowed
+        ? { quota: quotaDecision.snapshot }
+        : {}),
     });
     return attachGuestQuotaCookie(
       response,
-      quotaDecision.updatedGuestCookieValue
+      quotaDecision && quotaDecision.allowed
+        ? quotaDecision.updatedGuestCookieValue
+        : undefined
     );
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });

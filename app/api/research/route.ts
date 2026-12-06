@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
 import {
+  createGeminiClientWithKey,
   formatGeminiError,
   GEMINI_RESEARCH_CANDIDATE_MODELS,
+  generateArticleText,
   getGeminiClient,
   GROQ_RESEARCH_MODEL,
   normalizePlano,
@@ -13,6 +15,11 @@ import {
   type ScrapedPrimarySource,
 } from "@/lib/link-scraper";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
+import {
+  pickUserResearchProvider,
+  resolveUserRuntimeKeysForRequest,
+  type ResolvedUserProviderCredential,
+} from "@/lib/user-api-keys";
 import type { FontePesquisa, ModoPesquisa } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -84,9 +91,10 @@ function formatResearchResponse(
   parsed: ResearchResultJson,
   secondaryFontes: FontePesquisa[],
   modo: ModoPesquisa,
-  provedor: "groq" | "gemini" | "scraper",
+  provedor: string,
   primarySources: ScrapedPrimarySource[],
-  primaryContext: string
+  primaryContext: string,
+  usedOwnKey = false
 ) {
   const hasPrimary = primarySources.length > 0;
   const pesquisou = modo === "sempre" || hasPrimary || Boolean(parsed.necessario);
@@ -142,6 +150,7 @@ function formatResearchResponse(
     resumoPesquisa: pesquisou ? blocos.join("\n\n") : "",
     fontes: pesquisou ? fontes : [],
     provedor,
+    usedOwnKey,
   });
 }
 
@@ -149,9 +158,11 @@ async function runGeminiResearch(
   prompt: string,
   modo: ModoPesquisa,
   primarySources: ScrapedPrimarySource[],
-  primaryContext: string
+  primaryContext: string,
+  userGemini?: ResolvedUserProviderCredential | null
 ) {
-  if (!process.env.GEMINI_API_KEY?.trim()) {
+  const usingUserKey = Boolean(userGemini?.apiKey?.trim());
+  if (!usingUserKey && !process.env.GEMINI_API_KEY?.trim()) {
     if (process.env.GROQ_API_KEY?.trim()) {
       return await runGroqResearch(
         prompt,
@@ -189,11 +200,19 @@ async function runGeminiResearch(
       resumoPesquisa: "",
       fontes: [] as FontePesquisa[],
       provedor: "gemini",
+      usedOwnKey: false,
     });
   }
 
-  const ai = getGeminiClient();
-  const candidateModels = GEMINI_RESEARCH_CANDIDATE_MODELS;
+  const ai = usingUserKey
+    ? createGeminiClientWithKey(userGemini!.apiKey)
+    : getGeminiClient();
+  const candidateModels =
+    usingUserKey && userGemini?.model?.trim()
+      ? Array.from(
+          new Set([userGemini.model.trim(), ...GEMINI_RESEARCH_CANDIDATE_MODELS])
+        )
+      : GEMINI_RESEARCH_CANDIDATE_MODELS;
 
   let lastError: unknown = null;
 
@@ -241,7 +260,8 @@ async function runGeminiResearch(
         modo,
         "gemini",
         primarySources,
-        primaryContext
+        primaryContext,
+        usingUserKey
       );
     } catch (err) {
       lastError = err;
@@ -257,7 +277,7 @@ async function runGeminiResearch(
     }
   }
 
-  if (process.env.GROQ_API_KEY?.trim()) {
+  if (!usingUserKey && process.env.GROQ_API_KEY?.trim()) {
     try {
       return await runGroqResearch(
         prompt,
@@ -281,20 +301,27 @@ async function runGeminiResearch(
       modo,
       "scraper",
       primarySources,
-      primaryContext
+      primaryContext,
+      usingUserKey
     );
   }
 
-  throw formatGeminiError(lastError);
+  throw formatGeminiError(lastError, usingUserKey);
 }
 
 async function runGroqResearch(
   prompt: string,
   modo: ModoPesquisa,
   primarySources: ScrapedPrimarySource[],
-  primaryContext: string
+  primaryContext: string,
+  userGroq?: ResolvedUserProviderCredential | null
 ) {
-  if (!process.env.GROQ_API_KEY?.trim()) {
+  const usingUserKey = Boolean(userGroq?.apiKey?.trim());
+  const groqApiKey = usingUserKey
+    ? userGroq!.apiKey.trim()
+    : process.env.GROQ_API_KEY?.trim() || "";
+
+  if (!groqApiKey) {
     if (primarySources.length > 0 && primaryContext.trim()) {
       return formatResearchResponse(
         {
@@ -324,13 +351,14 @@ async function runGroqResearch(
       resumoPesquisa: "",
       fontes: [] as FontePesquisa[],
       provedor: "groq",
+      usedOwnKey: false,
     });
   }
 
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+  const groq = new Groq({ apiKey: groqApiKey });
   const chatCompletion = await groq.chat.completions.create({
     messages: [{ role: "user", content: prompt }],
-    model: GROQ_RESEARCH_MODEL,
+    model: userGroq?.model?.trim() || GROQ_RESEARCH_MODEL,
     temperature: 1,
     max_completion_tokens: 63881,
     top_p: 1,
@@ -385,7 +413,8 @@ async function runGroqResearch(
     modo,
     "groq",
     primarySources,
-    primaryContext
+    primaryContext,
+    usingUserKey
   );
 }
 
@@ -415,15 +444,20 @@ export async function POST(req: Request) {
       sessionKey?: string;
     } = await req.json();
 
-    const requestedPlano = normalizePlano(rawPlano);
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "verify_plan",
-      sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
-    });
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userResearchProvider = pickUserResearchProvider(userRuntime);
 
-    if (!quotaDecision.allowed) {
+    const requestedPlano = normalizePlano(rawPlano);
+    const quotaDecision = userResearchProvider
+      ? null
+      : await enforceGenerationQuota({
+          req,
+          requestedPlano,
+          action: "verify_plan",
+          sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
+        });
+
+    if (quotaDecision && !quotaDecision.allowed) {
       return NextResponse.json(
         {
           erro: quotaDecision.error,
@@ -528,6 +562,52 @@ Responde APENAS em JSON válido neste formato exato:
   "pontos_chave": ["facto ou ideia prioritária 1", "facto ou ideia 2"],
   "fontes": [{"titulo": "Nome da publicação ou página secundária", "url": "https://..."}]
 }`;
+
+    if (userResearchProvider) {
+      if (userResearchProvider.provider === "gemini") {
+        return await runGeminiResearch(
+          prompt,
+          modo,
+          primarySources,
+          primaryContext,
+          userResearchProvider
+        );
+      }
+
+      if (userResearchProvider.provider === "groq") {
+        return await runGroqResearch(
+          prompt,
+          modo,
+          primarySources,
+          primaryContext,
+          userResearchProvider
+        );
+      }
+
+      const aiResult = await generateArticleText(prompt, {
+        userProvider: userResearchProvider,
+      });
+      const parsed = parseResearchJson(aiResult.text);
+      const secondaryFontes: FontePesquisa[] = [];
+      for (const f of parsed.fontes ?? []) {
+        if (f?.url && /^https?:\/\//i.test(f.url)) {
+          secondaryFontes.push({
+            titulo: f.titulo?.trim() || f.url,
+            url: f.url.trim(),
+            tipo: "secundaria",
+          });
+        }
+      }
+      return formatResearchResponse(
+        parsed,
+        secondaryFontes,
+        modo,
+        aiResult.provedor,
+        primarySources,
+        primaryContext,
+        true
+      );
+    }
 
     return await runGeminiResearch(
       prompt,

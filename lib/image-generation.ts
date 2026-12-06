@@ -1,9 +1,11 @@
 import {
   NVIDIA_IMAGE_HEIGHT,
+  NVIDIA_IMAGE_MODEL,
   NVIDIA_IMAGE_STEPS,
   NVIDIA_IMAGE_URL,
   NVIDIA_IMAGE_WIDTH,
 } from "@/lib/ai-providers";
+import type { ResolvedUserProviderCredential } from "@/lib/user-api-keys";
 
 function toImageDataUri(raw: string): string {
   const trimmed = raw.trim();
@@ -77,17 +79,29 @@ function findImageInPayload(node: unknown, depth = 0): string | null {
 /**
  * Gera imagens com o modelo NVIDIA NIM (black-forest-labs/flux-3-image-klein).
  */
-export async function generateNvidiaImage(prompt: string): Promise<string> {
-  const apiKey = process.env.NVIDIA_API_KEY?.trim();
+export async function generateNvidiaImage(
+  prompt: string,
+  options?: { apiKey?: string; model?: string }
+): Promise<string> {
+  const apiKey = options?.apiKey?.trim() || process.env.NVIDIA_API_KEY?.trim();
   if (!apiKey) {
     throw new Error(
       "NVIDIA_API_KEY não configurada no servidor para gerar imagens com FLUX.3 Klein."
     );
   }
 
+  const customModel = options?.model?.trim();
+  const targetUrl =
+    customModel &&
+    customModel !== NVIDIA_IMAGE_MODEL &&
+    /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(customModel) &&
+    !customModel.startsWith("meta/")
+      ? `https://ai.api.nvidia.com/v1/genai/${customModel}`
+      : NVIDIA_IMAGE_URL;
+
   const requestImage = async (width: number, height: number) => {
     try {
-      return await fetch(NVIDIA_IMAGE_URL, {
+      return await fetch(targetUrl, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -177,4 +191,117 @@ export async function generateNvidiaImage(prompt: string): Promise<string> {
       finishReason ? ` (finishReason: ${finishReason})` : ""
     }${keys ? ` [chaves: ${keys}]` : ""}.`
   );
+}
+
+export async function generateOpenAiImage(
+  prompt: string,
+  options: { apiKey: string; model?: string }
+): Promise<{ url: string; model: string; width: number; height: number }> {
+  const model =
+    options.model?.trim().toLowerCase().includes("image") ||
+    options.model?.trim().toLowerCase().includes("dall-e")
+      ? options.model.trim()
+      : "dall-e-3";
+  const isGptImage = model.startsWith("gpt-image");
+  const size = isGptImage ? "1536x1024" : "1792x1024";
+  const [width, height] = isGptImage ? [1536, 1024] : [1792, 1024];
+
+  const response = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${options.apiKey.trim()}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      prompt: prompt.slice(0, 3900),
+      n: 1,
+      size,
+      ...(isGptImage ? {} : { response_format: "b64_json" }),
+    }),
+    signal: AbortSignal.timeout(48_000),
+  });
+
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => "");
+    throw new Error(
+      `Falha na OpenAI Imagens (${response.status}): ${
+        errBody.slice(0, 260) || "verifique sua chave OpenAI nas Definições."
+      }`
+    );
+  }
+
+  const body = (await response.json()) as {
+    data?: Array<{ b64_json?: string; url?: string }>;
+  };
+  const first = body.data?.[0];
+  if (first?.b64_json) {
+    return {
+      url: toImageDataUri(first.b64_json),
+      model,
+      width,
+      height,
+    };
+  }
+  if (first?.url) {
+    return {
+      url: first.url,
+      model,
+      width,
+      height,
+    };
+  }
+  throw new Error("A API da OpenAI não devolveu imagem válida.");
+}
+
+export async function generateImageWithProvider(
+  prompt: string,
+  userImageProvider?: ResolvedUserProviderCredential | null
+): Promise<{
+  url: string;
+  provedor: "nvidia" | "openai";
+  modelo: string;
+  width: number;
+  height: number;
+  usedOwnKey: boolean;
+}> {
+  if (userImageProvider?.provider === "openai") {
+    const out = await generateOpenAiImage(prompt, {
+      apiKey: userImageProvider.apiKey,
+      model: userImageProvider.model,
+    });
+    return {
+      url: out.url,
+      provedor: "openai",
+      modelo: out.model,
+      width: out.width,
+      height: out.height,
+      usedOwnKey: true,
+    };
+  }
+
+  if (userImageProvider?.provider === "nvidia") {
+    const url = await generateNvidiaImage(prompt, {
+      apiKey: userImageProvider.apiKey,
+      model: userImageProvider.model,
+    });
+    return {
+      url,
+      provedor: "nvidia",
+      modelo: userImageProvider.model || NVIDIA_IMAGE_MODEL,
+      width: NVIDIA_IMAGE_WIDTH,
+      height: NVIDIA_IMAGE_HEIGHT,
+      usedOwnKey: true,
+    };
+  }
+
+  const url = await generateNvidiaImage(prompt);
+  return {
+    url,
+    provedor: "nvidia",
+    modelo: NVIDIA_IMAGE_MODEL,
+    width: NVIDIA_IMAGE_WIDTH,
+    height: NVIDIA_IMAGE_HEIGHT,
+    usedOwnKey: false,
+  };
 }

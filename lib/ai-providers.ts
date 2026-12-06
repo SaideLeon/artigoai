@@ -1,5 +1,9 @@
 import { GoogleGenAI, type Schema } from "@google/genai";
 import type { PlanoGeracao } from "@/lib/types";
+import {
+  USER_API_PROVIDER_MAP,
+  type UserApiProviderId,
+} from "@/lib/user-api-keys-catalog";
 
 // Geração de texto gratuita com Google Gemini (modelos 3.5/3.1 gratuitos — sem usar modelos pagos da série 4)
 export const GEMINI_TEXT_MODEL =
@@ -55,6 +59,17 @@ export function normalizePlano(raw: unknown): PlanoGeracao {
   return raw === "paid" ? "paid" : "free";
 }
 
+export function createGeminiClientWithKey(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: apiKey.trim(),
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -62,14 +77,7 @@ export function getGeminiClient(): GoogleGenAI {
       "GEMINI_API_KEY não configurada no servidor para geração de texto e pesquisa na web com Gemini gratuito."
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
+  return createGeminiClientWithKey(apiKey);
 }
 
 export function getGeminiBetaClient(): GoogleGenAI {
@@ -111,10 +119,13 @@ function extractReadableGeminiMessage(raw: string): string {
   return trimmed;
 }
 
-export function formatGeminiError(error: unknown): Error {
+export function formatGeminiError(error: unknown, isUserKey = false): Error {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   const readable = extractReadableGeminiMessage(raw);
   const lower = readable.toLowerCase();
+  const keyHint = isUserKey
+    ? "Verifique a sua chave Google Gemini nas Definições."
+    : "Verifique sua GEMINI_API_KEY nas variáveis de ambiente do servidor.";
 
   if (
     lower.includes("permission_denied") ||
@@ -123,7 +134,7 @@ export function formatGeminiError(error: unknown): Error {
     lower.includes("403")
   ) {
     return new Error(
-      `Falha de autenticação ou permissão na API Gemini (${readable}). Verifique sua GEMINI_API_KEY nas variáveis de ambiente do servidor.`
+      `Falha de autenticação ou permissão na API Gemini (${readable}). ${keyHint}`
     );
   }
 
@@ -144,7 +155,7 @@ export function formatGeminiError(error: unknown): Error {
     lower.includes("billing")
   ) {
     return new Error(
-      `Limite diário ou cota excedida na API Gemini (${readable}). Tente novamente em alguns instantes ou verifique sua GEMINI_API_KEY.`
+      `Limite diário ou cota excedida na API Gemini (${readable}). Tente novamente em alguns instantes ou verifique a sua chave.`
     );
   }
 
@@ -155,15 +166,225 @@ export function stripReasoningTags(rawText: string): string {
   return rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
+export type CustomTextProviderRuntime = {
+  provider: UserApiProviderId;
+  apiKey: string;
+  model?: string;
+  baseUrl?: string;
+};
+
 export type ArticleTextGenerationResult = {
   text: string;
-  provedor: "gemini";
+  provedor: "gemini" | UserApiProviderId;
   modelo: string;
+  usedOwnKey?: boolean;
 };
+
+async function generateWithAnthropic(
+  prompt: string,
+  runtime: CustomTextProviderRuntime,
+  options?: {
+    responseSchema?: Schema;
+    systemInstruction?: string;
+    inlineImages?: Array<{ mimeType: string; data: string }>;
+  }
+): Promise<ArticleTextGenerationResult> {
+  const model = runtime.model?.trim() || USER_API_PROVIDER_MAP.anthropic.defaultModel;
+  const sysParts: string[] = [];
+  if (options?.systemInstruction?.trim()) {
+    sysParts.push(options.systemInstruction.trim());
+  }
+  if (options?.responseSchema) {
+    sysParts.push(
+      "Responde EXCLUSIVAMENTE com um objeto JSON válido, sem texto antes ou depois nem cercas Markdown."
+    );
+  }
+
+  const contentBlocks: Array<Record<string, unknown>> = [];
+  if (options?.inlineImages && options.inlineImages.length > 0) {
+    for (const img of options.inlineImages) {
+      contentBlocks.push({
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: img.mimeType,
+          data: img.data,
+        },
+      });
+    }
+  }
+  contentBlocks.push({ type: "text", text: prompt });
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": runtime.apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      ...(sysParts.length > 0 ? { system: sysParts.join("\n\n") } : {}),
+      messages: [
+        {
+          role: "user",
+          content:
+            contentBlocks.length === 1 ? prompt : contentBlocks,
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(50_000),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(
+      `Anthropic Claude (${res.status}): ${
+        errText.slice(0, 260) || "verifique sua chave nas Definições."
+      }`
+    );
+  }
+
+  const body = (await res.json()) as {
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  const rawText = (body.content ?? [])
+    .filter((b) => b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text ?? "")
+    .join("\n");
+  const text = stripReasoningTags(rawText);
+  if (!text) {
+    throw new Error(
+      `O modelo Anthropic Claude (${model}) retornou uma resposta vazia.`
+    );
+  }
+
+  return {
+    text,
+    provedor: "anthropic",
+    modelo: model,
+    usedOwnKey: true,
+  };
+}
+
+async function generateWithOpenAiCompatible(
+  prompt: string,
+  runtime: CustomTextProviderRuntime,
+  options?: {
+    responseSchema?: Schema;
+    systemInstruction?: string;
+    inlineImages?: Array<{ mimeType: string; data: string }>;
+  }
+): Promise<ArticleTextGenerationResult> {
+  const catalog = USER_API_PROVIDER_MAP[runtime.provider];
+  const model = runtime.model?.trim() || catalog.defaultModel;
+  const baseUrl = (runtime.baseUrl?.trim() || catalog.defaultBaseUrl).replace(
+    /\/+$/,
+    ""
+  );
+
+  const messages: Array<Record<string, unknown>> = [];
+  const sysParts: string[] = [];
+  if (options?.systemInstruction?.trim()) {
+    sysParts.push(options.systemInstruction.trim());
+  }
+  if (options?.responseSchema) {
+    sysParts.push(
+      "Responde EXCLUSIVAMENTE com um objeto JSON válido, sem markdown nem comentários extras."
+    );
+  }
+  if (sysParts.length > 0) {
+    messages.push({ role: "system", content: sysParts.join("\n\n") });
+  }
+
+  if (options?.inlineImages && options.inlineImages.length > 0) {
+    messages.push({
+      role: "user",
+      content: [
+        ...options.inlineImages.map((img) => ({
+          type: "image_url",
+          image_url: {
+            url: `data:${img.mimeType};base64,${img.data}`,
+          },
+        })),
+        { type: "text", text: prompt },
+      ],
+    });
+  } else {
+    messages.push({ role: "user", content: prompt });
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${runtime.apiKey}`,
+    "Content-Type": "application/json",
+  };
+  if (runtime.provider === "openrouter") {
+    headers["HTTP-Referer"] = "https://criador.artificializar.site";
+    headers["X-Title"] = "Mulebi";
+  }
+
+  const sendRequest = async (useJsonFormat: boolean) =>
+    fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model,
+        messages,
+        ...(useJsonFormat
+          ? { response_format: { type: "json_object" } }
+          : {}),
+      }),
+      signal: AbortSignal.timeout(50_000),
+    });
+
+  const wantsJson =
+    Boolean(options?.responseSchema) && runtime.provider !== "nvidia";
+  let res = await sendRequest(wantsJson);
+
+  if (!res.ok && wantsJson && (res.status === 400 || res.status === 422)) {
+    res = await sendRequest(false);
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(
+      `${catalog.label} (${res.status}): ${
+        errText.slice(0, 260) || "verifique sua chave e modelo nas Definições."
+      }`
+    );
+  }
+
+  const body = (await res.json()) as {
+    choices?: Array<{
+      message?: { content?: string | Array<{ text?: string }> };
+    }>;
+  };
+  const rawContent = body.choices?.[0]?.message?.content;
+  const rawText = Array.isArray(rawContent)
+    ? rawContent.map((c) => c.text ?? "").join("\n")
+    : typeof rawContent === "string"
+    ? rawContent
+    : "";
+
+  const text = stripReasoningTags(rawText);
+  if (!text) {
+    throw new Error(
+      `O modelo ${catalog.label} (${model}) retornou uma resposta vazia.`
+    );
+  }
+
+  return {
+    text,
+    provedor: runtime.provider,
+    modelo: model,
+    usedOwnKey: true,
+  };
+}
 
 /**
  * Gera texto de artigos (esboço, seções, sugestões e organização de narração)
- * usando modelos gratuitos do Google Gemini (gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-3.5-flash).
+ * usando Gemini da plataforma por padrão ou a chave opcional configurada pelo utilizador nas Definições.
  */
 export async function generateArticleText(
   prompt: string,
@@ -172,10 +393,32 @@ export async function generateArticleText(
     systemInstruction?: string;
     tentativas?: number;
     inlineImages?: Array<{ mimeType: string; data: string }>;
+    userProvider?: CustomTextProviderRuntime | null;
   }
 ): Promise<ArticleTextGenerationResult> {
-  const ai = getGeminiClient();
-  const candidateModels = GEMINI_TEXT_CANDIDATE_MODELS;
+  const custom = options?.userProvider;
+  if (custom) {
+    if (custom.provider === "anthropic") {
+      return generateWithAnthropic(prompt, custom, options);
+    }
+    if (custom.provider !== "gemini") {
+      return generateWithOpenAiCompatible(prompt, custom, options);
+    }
+  }
+
+  const isUserGeminiKey = custom?.provider === "gemini";
+  const ai = isUserGeminiKey
+    ? createGeminiClientWithKey(custom.apiKey)
+    : getGeminiClient();
+  const candidateModels = isUserGeminiKey
+    ? Array.from(
+        new Set(
+          [custom.model?.trim(), ...GEMINI_TEXT_CANDIDATE_MODELS].filter(
+            (m): m is string => Boolean(m)
+          )
+        )
+      )
+    : GEMINI_TEXT_CANDIDATE_MODELS;
 
   const config: Record<string, unknown> = {};
   if (options?.systemInstruction?.trim()) {
@@ -222,6 +465,7 @@ export async function generateArticleText(
         text,
         provedor: "gemini",
         modelo: modelName,
+        ...(isUserGeminiKey ? { usedOwnKey: true } : {}),
       };
     } catch (err) {
       lastError = err;
@@ -237,7 +481,7 @@ export async function generateArticleText(
     }
   }
 
-  throw formatGeminiError(lastError);
+  throw formatGeminiError(lastError, isUserGeminiKey);
 }
 
 /**

@@ -10,6 +10,11 @@ import {
   type BlogSitemapDiscoveryResult,
 } from "@/lib/sitemap-analyzer";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
+import {
+  pickUserTextProvider,
+  resolveUserRuntimeKeysForRequest,
+  type ResolvedUserProviderCredential,
+} from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
 
@@ -130,6 +135,7 @@ async function generateUniqueTopicsWithGemini(params: {
   existingTitlesAndSlugs: string[];
   blockedHistoryTopics: string[];
   extraAvoidTopics?: string[];
+  userProvider?: ResolvedUserProviderCredential | null;
 }) {
   const {
     discovery,
@@ -138,6 +144,7 @@ async function generateUniqueTopicsWithGemini(params: {
     existingTitlesAndSlugs,
     blockedHistoryTopics,
     extraAvoidTopics = [],
+    userProvider,
   } = params;
 
   const sampledPosts = selectDiverseSitemapSample(discovery.postUrls, 110);
@@ -190,6 +197,7 @@ Responda APENAS com JSON válido seguindo o schema.`;
 
   const aiResult = await generateArticleText(prompt, {
     responseSchema: SITEMAP_TOPICS_SCHEMA,
+    userProvider,
   });
 
   const jsonMatch = aiResult.text.match(/\{[\s\S]*\}/)?.[0];
@@ -386,15 +394,20 @@ export async function POST(req: Request) {
         ? body.idioma.trim().slice(0, 60)
         : "Português (Brasil)";
     const targetCount = Math.min(Math.max(Number(body.count) || 6, 4), 8);
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userTextProvider = pickUserTextProvider(userRuntime);
+
     const requestedPlano = normalizePlano(body.plano);
 
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "verify_plan",
-    });
+    const quotaDecision = userTextProvider
+      ? null
+      : await enforceGenerationQuota({
+          req,
+          requestedPlano,
+          action: "verify_plan",
+        });
 
-    if (!quotaDecision.allowed) {
+    if (quotaDecision && !quotaDecision.allowed) {
       return NextResponse.json(
         {
           erro: quotaDecision.error,
@@ -477,6 +490,7 @@ export async function POST(req: Request) {
       targetCount,
       existingTitlesAndSlugs,
       blockedHistoryTopics,
+      userProvider: userTextProvider,
     });
 
     // If strict anti-repetition filtered everything out, try once more passing rejected candidates explicitly
@@ -488,6 +502,7 @@ export async function POST(req: Request) {
         existingTitlesAndSlugs,
         blockedHistoryTopics,
         extraAvoidTopics: generation.rawCandidates,
+        userProvider: userTextProvider,
       });
     }
 
@@ -552,6 +567,7 @@ export async function POST(req: Request) {
       cloudSaved,
       provedor: generation.provedor,
       modelo: generation.modelo,
+      usedOwnKey: Boolean(userTextProvider),
     });
   } catch (err) {
     return NextResponse.json(

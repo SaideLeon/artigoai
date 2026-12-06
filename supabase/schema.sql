@@ -27,4 +27,5 @@
 --   20. 20_blogger_connections.sql         -> Conexões OAuth com Google Blogger (refresh token cifrado)
 --   21. 21_wordpress_connections.sql       -> Conexões WordPress.org (Application Password cifrada)
 --   22. 22_style_showcase_images.sql       -> Imagens dos 6 estilos visuais para a Landing Page
+--   23. 23_user_api_keys.sql             -> Chaves de API próprias opcionais (Gemini, Claude, OpenAI, NVIDIA, OpenRouter, Groq, Custom)
 -- =============================================================================

@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { Type, type Schema } from "@google/genai";
 import { generateArticleText } from "@/lib/ai-providers";
 import { TONS_TEXTO } from "@/lib/types";
+import {
+  pickUserTextProvider,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
 
@@ -79,8 +83,12 @@ Responde APENAS com JSON válido (sem markdown nem texto extra) neste formato:
   "narracaoOrganizada": "..."
 }`;
 
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userTextProvider = pickUserTextProvider(userRuntime);
+
     const result = await generateArticleText(prompt, {
       responseSchema: ORGANIZE_SCHEMA,
+      userProvider: userTextProvider,
     });
 
     const jsonMatch = result.text.match(/\{[\s\S]*\}/)?.[0];

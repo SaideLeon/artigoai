@@ -10,6 +10,10 @@ import {
 } from "@/lib/link-scraper";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
 import {
+  pickUserTextProvider,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
+import {
   FAIXAS_PALAVRAS,
   TONS_TEXTO,
   type FaixaPalavrasId,
@@ -60,22 +64,27 @@ export async function POST(req: Request) {
       links?: string[];
     } = await req.json();
 
-    const requestedPlano = normalizePlano(rawPlano);
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "verify_plan",
-    });
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userTextProvider = pickUserTextProvider(userRuntime);
 
-    if (!quotaDecision.allowed) {
-      return NextResponse.json(
-        {
-          erro: quotaDecision.error,
-          code: quotaDecision.code,
-          quota: quotaDecision.snapshot,
-        },
-        { status: quotaDecision.status }
-      );
+    if (!userTextProvider) {
+      const requestedPlano = normalizePlano(rawPlano);
+      const quotaDecision = await enforceGenerationQuota({
+        req,
+        requestedPlano,
+        action: "verify_plan",
+      });
+
+      if (!quotaDecision.allowed) {
+        return NextResponse.json(
+          {
+            erro: quotaDecision.error,
+            code: quotaDecision.code,
+            quota: quotaDecision.snapshot,
+          },
+          { status: quotaDecision.status }
+        );
+      }
     }
 
     const primaryLinks = normalizeAndDedupeLinks(links, tema);
@@ -117,6 +126,7 @@ Responde APENAS com JSON válido (sem texto antes ou depois) neste formato exato
 
     const result = await generateArticleText(prompt, {
       responseSchema: SUGGEST_SCHEMA,
+      userProvider: userTextProvider,
     });
 
     const jsonMatch = result.text.match(/\{[\s\S]*\}/)?.[0];

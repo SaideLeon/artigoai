@@ -12,6 +12,10 @@ import {
   isSafeHttpUrl,
 } from "@/lib/sitemap-links";
 import { getEstiloImagemConfig } from "@/lib/types";
+import {
+  pickUserTextProvider,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
 
@@ -46,15 +50,20 @@ export async function POST(req: Request) {
 
     const styleConfig = getEstiloImagemConfig(estiloImagem);
 
-    const requestedPlano = normalizePlano(rawPlano);
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "article",
-      sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
-    });
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userTextProvider = pickUserTextProvider(userRuntime);
 
-    if (!quotaDecision.allowed) {
+    const requestedPlano = normalizePlano(rawPlano);
+    const quotaDecision = userTextProvider
+      ? null
+      : await enforceGenerationQuota({
+          req,
+          requestedPlano,
+          action: "article",
+          sessionKey: typeof sessionKey === "string" ? sessionKey : undefined,
+        });
+
+    if (quotaDecision && !quotaDecision.allowed) {
       return NextResponse.json(
         {
           erro: quotaDecision.error,
@@ -146,7 +155,9 @@ Escreve agora APENAS a secção "${secao.titulo}". Objectivo: ${secao.objetivo}.
 Escreve cerca de ${palavras} palavras, em parágrafos corridos separados por linha em branco, sem título e sem listas.
 Na última linha, depois do texto, escreve: IMAGEM: <${styleConfig.sectionHint}>`;
 
-    const result = await generateArticleText(prompt);
+    const result = await generateArticleText(prompt, {
+      userProvider: userTextProvider,
+    });
 
     const [texto, promptImg] = result.text.split(/\n\s*\**IMAGEM:?\**:?/i);
     const textoNormalizado = convertAsterisksToHtmlBold((texto ?? "").trim());
@@ -156,11 +167,16 @@ Na última linha, depois do texto, escreve: IMAGEM: <${styleConfig.sectionHint}>
       prompt: (promptImg ?? `Illustration about ${secao.titulo}`).trim(),
       provedor: result.provedor,
       modelo: result.modelo,
-      quota: quotaDecision.snapshot,
+      usedOwnKey: Boolean(result.usedOwnKey),
+      ...(quotaDecision && quotaDecision.allowed
+        ? { quota: quotaDecision.snapshot }
+        : {}),
     });
     return attachGuestQuotaCookie(
       response,
-      quotaDecision.updatedGuestCookieValue
+      quotaDecision && quotaDecision.allowed
+        ? quotaDecision.updatedGuestCookieValue
+        : undefined
     );
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });

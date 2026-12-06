@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
-import {
-  NVIDIA_IMAGE_HEIGHT,
-  NVIDIA_IMAGE_MODEL,
-  NVIDIA_IMAGE_WIDTH,
-  normalizePlano,
-} from "@/lib/ai-providers";
-import { generateNvidiaImage } from "@/lib/image-generation";
+import { normalizePlano } from "@/lib/ai-providers";
+import { generateImageWithProvider } from "@/lib/image-generation";
 import {
   attachGuestQuotaCookie,
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
 import { getEstiloImagemConfig } from "@/lib/types";
+import {
+  pickUserImageProvider,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
 
@@ -32,14 +31,19 @@ export async function POST(req: Request) {
         ? articleId
         : undefined;
 
-    const quotaDecision = await enforceGenerationQuota({
-      req,
-      requestedPlano,
-      action: "image",
-      sessionKey: resolvedSessionKey,
-    });
+    const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const userImageProvider = pickUserImageProvider(userRuntime);
 
-    if (!quotaDecision.allowed) {
+    const quotaDecision = userImageProvider
+      ? null
+      : await enforceGenerationQuota({
+          req,
+          requestedPlano,
+          action: "image",
+          sessionKey: resolvedSessionKey,
+        });
+
+    if (quotaDecision && !quotaDecision.allowed) {
       return NextResponse.json(
         {
           erro: quotaDecision.error,
@@ -51,26 +55,37 @@ export async function POST(req: Request) {
     }
 
     const promptCompleto = styleConfig.promptPrefix + String(prompt ?? "");
-    const quotaPayload = {
-      deductedArticleCredit: Boolean(quotaDecision.deductedArticleCreditForImage),
-      articleImagesUsed: quotaDecision.articleImagesUsed ?? 1,
-      articleImagesAllowance: quotaDecision.articleImagesAllowance ?? 7,
-      snapshot: quotaDecision.snapshot,
-    };
+    const quotaPayload =
+      quotaDecision && quotaDecision.allowed
+        ? {
+            deductedArticleCredit: Boolean(
+              quotaDecision.deductedArticleCreditForImage
+            ),
+            articleImagesUsed: quotaDecision.articleImagesUsed ?? 1,
+            articleImagesAllowance: quotaDecision.articleImagesAllowance ?? 7,
+            snapshot: quotaDecision.snapshot,
+          }
+        : undefined;
 
-    const url = await generateNvidiaImage(promptCompleto);
+    const generated = await generateImageWithProvider(
+      promptCompleto,
+      userImageProvider
+    );
     const response = NextResponse.json({
-      url,
-      provedor: "nvidia",
-      modelo: NVIDIA_IMAGE_MODEL,
+      url: generated.url,
+      provedor: generated.provedor,
+      modelo: generated.modelo,
       estiloImagem: styleConfig.id,
-      width: NVIDIA_IMAGE_WIDTH,
-      height: NVIDIA_IMAGE_HEIGHT,
-      quota: quotaPayload,
+      width: generated.width,
+      height: generated.height,
+      usedOwnKey: generated.usedOwnKey,
+      ...(quotaPayload ? { quota: quotaPayload } : {}),
     });
     return attachGuestQuotaCookie(
       response,
-      quotaDecision.updatedGuestCookieValue
+      quotaDecision && quotaDecision.allowed
+        ? quotaDecision.updatedGuestCookieValue
+        : undefined
     );
   } catch (e) {
     return NextResponse.json({ erro: (e as Error).message }, { status: 500 });
