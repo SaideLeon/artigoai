@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Type, type Schema } from "@google/genai";
 import {
   generateArticleText,
+  isProviderTimeoutError,
   normalizePlano,
 } from "@/lib/ai-providers";
 import {
@@ -28,13 +29,9 @@ export const maxDuration = 60;
 const WHITEBOARD_ELEMENT_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
-    kind: {
-      type: Type.STRING,
-      description:
-        "Tipo de elemento visual: text | underline | icon | character | arrow | coinDrop | sticker | sparkle | cursor | row | box | crossOut",
-    },
-    t: { type: Type.NUMBER, description: "Instante em segundos absolutos do vídeo" },
-    d: { type: Type.NUMBER, description: "Duração do traçado em segundos (ex: 0.5)" },
+    kind: { type: Type.STRING },
+    t: { type: Type.NUMBER },
+    d: { type: Type.NUMBER },
     text: { type: Type.STRING },
     label: { type: Type.STRING },
     x: { type: Type.INTEGER },
@@ -51,18 +48,14 @@ const WHITEBOARD_ELEMENT_SCHEMA: Schema = {
     t1: { type: Type.NUMBER },
     size: { type: Type.INTEGER },
     radius: { type: Type.INTEGER },
-    color: { type: Type.STRING, description: "K | BL | RD | G" },
-    align: { type: Type.STRING, description: "c ou l" },
+    color: { type: Type.STRING },
+    align: { type: Type.STRING },
     highlightWord: { type: Type.STRING },
     circleWord: { type: Type.STRING },
-    name: { type: Type.STRING, description: "Nome exato de um ícone do catálogo" },
-    icon: { type: Type.STRING, description: "Nome do ícone para kind=row" },
-    mood: { type: Type.STRING, description: "fw | ft | fi | fm | fs" },
-    who: {
-      type: Type.STRING,
-      description:
-        "Ex: adulto.m, jovem.f.oculos, idosa.escura, medica, filosofo, empresario",
-    },
+    name: { type: Type.STRING },
+    icon: { type: Type.STRING },
+    mood: { type: Type.STRING },
+    who: { type: Type.STRING },
     rot: { type: Type.NUMBER },
     pulse: { type: Type.BOOLEAN },
   },
@@ -77,14 +70,8 @@ const WHITEBOARD_PLAN_SCHEMA: Schema = {
       items: {
         type: Type.OBJECT,
         properties: {
-          label: {
-            type: Type.STRING,
-            description: "Título curto descrevendo a cena (ex: Gancho inicial, CTA final)",
-          },
-          startTime: {
-            type: Type.NUMBER,
-            description: "Início da cena em segundos absolutos (cena 0 = 0)",
-          },
+          label: { type: Type.STRING },
+          startTime: { type: Type.NUMBER },
           elements: {
             type: Type.ARRAY,
             items: WHITEBOARD_ELEMENT_SCHEMA,
@@ -95,7 +82,7 @@ const WHITEBOARD_PLAN_SCHEMA: Schema = {
     },
     transitions: {
       type: Type.ARRAY,
-      items: { type: Type.STRING, description: "w | z | p" },
+      items: { type: Type.STRING },
     },
     keywords: {
       type: Type.ARRAY,
@@ -116,6 +103,16 @@ const WHITEBOARD_PLAN_SCHEMA: Schema = {
   },
   required: ["scenes", "transitions", "keywords", "post"],
 };
+
+function buildCompactTimedWordsText(words: WhiteboardWord[]): string {
+  if (words.length <= 160) {
+    return words.map((w) => `${w.w}:${w.ini.toFixed(1)}`).join(" ");
+  }
+  const stride = Math.ceil(words.length / 160);
+  return words
+    .map((w, i) => (i % stride === 0 ? `${w.w}@${w.ini.toFixed(1)}` : w.w))
+    .join(" ");
+}
 
 export async function POST(req: Request) {
   try {
@@ -186,21 +183,19 @@ export async function POST(req: Request) {
     }
 
     const pauses = findSpeechPauses(words, 0.28);
-    const fullTranscript = words.map((w) => w.w).join(" ");
-    const timedWordsText = words
-      .map((w) => `${w.w}:${w.ini.toFixed(2)}`)
-      .join(" ");
+    const timedWordsText = buildCompactTimedWordsText(words);
     const pausesText =
       pauses.length > 0
         ? pauses
+            .slice(0, 26)
             .map(
               (p) =>
-                `- ${p.start.toFixed(2)}s -> ${p.end.toFixed(2)}s (corte ideal=${p.midpoint.toFixed(
+                `- ${p.start.toFixed(2)}s..${p.end.toFixed(2)}s (corte=${p.midpoint.toFixed(
                   2
-                )}s${p.isSentenceEnd ? ", FIM DE FRASE" : ""}, após "${p.afterWord}")`
+                )}s${p.isSentenceEnd ? ", FIM" : ""}, após "${p.afterWord}")`
             )
             .join("\n")
-        : "- Sem pausas longas detectadas; escolha pontos naturais entre frases a cada 4-8 segundos.";
+        : "- Sem pausas longas; corte entre frases a cada 5-8s.";
 
     const iconListText = WHITEBOARD_ICON_CATALOG.map((i) => i.id).join(", ");
     const idioma =
@@ -216,73 +211,60 @@ export async function POST(req: Request) {
         ? body.styleNotes.trim().slice(0, 300)
         : "";
 
-    const targetScenesMin = Math.max(3, Math.min(18, Math.round(rawDuration / 6.5)));
-    const targetScenesMax = Math.max(targetScenesMin + 2, Math.min(24, Math.round(rawDuration / 3.8)));
+    const targetScenesMin = Math.max(3, Math.min(9, Math.round(rawDuration / 8.5)));
+    const targetScenesMax = Math.max(
+      targetScenesMin + 1,
+      Math.min(13, Math.round(rawDuration / 5.5))
+    );
 
-    const prompt = `Você é um diretor sênior de animação Whiteboard Doodle 9:16 (1080x1920 px, estilo mão desenhando no papel).
+    const prompt = `Você é diretor sênior de animação Whiteboard Doodle 9:16 (1080x1920).
+Gere um plano JSON enxuto, sincronizado e visualmente impactante para a locução abaixo.
 
-TRANSCRIÇÃO CORRIDA DA LOCUÇÃO (${rawDuration.toFixed(2)}s totais, idioma ${idioma}):
-"""
-${fullTranscript}
-"""
-
-PALAVRAS COM TEMPO EXATO DE INÍCIO (palavra:segundo):
+LOCUÇÃO (${rawDuration.toFixed(2)}s, ${idioma}, timestamps em segundos):
 """
 ${timedWordsText}
 """
 
-PAUSAS DETECTADAS >= 0.28s (melhores momentos para cortar entre cenas):
+PAUSAS >= 0.28s (melhores pontos para startTime das cenas):
 ${pausesText}
-${topicHint ? `\nTema principal informado: "${topicHint}"` : ""}
-${styleNotes ? `\nPreferência de direção visual: ${styleNotes}` : ""}
+${topicHint ? `\nTema: "${topicHint}"` : ""}
+${styleNotes ? `\nEstilo visual: ${styleNotes}` : ""}
 
-REGRAS VISUAIS E DE SINCRONIZAÇÃO (SIGA RIGOROSAMENTE):
-1. DURAÇÃO E CORTES ("scenes"):
-   - Crie entre ${targetScenesMin} e ${targetScenesMax} cenas bem ritmadas.
-   - A cena 0 SEMPRE começa em startTime = 0.
-   - Os cortes seguintes (startTime) devem cair no ponto médio de pausas reais entre frases ou cláusulas, evitando cortar no meio de uma palavra.
-   - Os últimos itens de uma cena terminam antes do corte (startTime da próxima cena - 0.3s); os itens da nova cena começam em (startTime + 0.28s) ou depois.
-   - Ritmo dinâmico: algo novo aparece a cada 1.5s a 3.0s; cenas não ficam estáticas.
-
+REGRAS:
+1. CENAS ("scenes"):
+   - Crie entre ${targetScenesMin} e ${targetScenesMax} cenas; use 3 a 5 elementos fortes por cena (evite excesso).
+   - Cena 0 começa em startTime = 0. Cortes seguintes nos pontos médios das pausas.
+   - Últimos itens terminam ~0.3s antes do corte; itens da nova cena iniciam em (startTime + 0.28s).
 2. ÁREA SEGURA 9:16 (1080x1920):
-   - Use SOMENTE x entre 110 e 970, e y entre 240 e 1420 (as legendas ocupam y=1500..1640 e botões das redes ficam abaixo).
-   - Um elemento herói por cena: ícones grandes (size: 180 a 320), personagens (size: 200 a 280), texto curto (tamanhos 50 a 120; máximo ~5-7 palavras na tela por bloco).
-   - Evite sobrepor textos e ícones no mesmo (x, y). Distribua bem: título no alto (y: 340..480), ilustração/personagem no centro (x: 340..720 ou esquerda/direita com seta, y: 540..980), reforço/conclusão abaixo (y: 1080..1360).
-
-3. GANCHO E FECHO:
-   - Primeiros 3 segundos (cena 0): comece com gancho forte (ex.: text impactante + icon ou coinDrop ou character + sparkle).
-   - Cena final: se a locução citar site, link ou chamada para ação, desenhe uma "box" com pulse=true + "text" com o domínio/CTA + "cursor" clicando nela!
-
-4. ELEMENTOS PERMITIDOS ("kind"):
-   - "text": { kind:"text", t, d, text, x, y, size (48..130), color ("K"|"BL"|"RD"|"G"), align ("c"|"l"), highlightWord (opcional: uma palavra exata de "text" para marca-texto amarelo), circleWord (opcional: uma palavra exata de "text" para círculo vermelho) }
-   - "underline": { kind:"underline", t, d, x1, x2, y, color }
-   - "icon": { kind:"icon", name, t, d, x, y, size (120..360), color }. USE APENAS NOMES DESTA LISTA EXATA:
-     ${iconListText}
-   - "character": { kind:"character", mood ("fw"|"ft"|"fi"|"fm"|"fs"), t, x, y, size (170..290), who }.
-     Máximo 2 personagens por cena! Use "who" descritivo com tokens separados por ponto quando combinar com a fala (ex: "jovem.f", "adulto.m.oculos", "idosa.escura", "medico", "filosofo", "empresario", "estudante"). Mantenha o mesmo protagonista consistente se ele reaparecer.
-   - "arrow": { kind:"arrow", t, d, x1, y1, x2, y2, color }
-   - "coinDrop": { kind:"coinDrop", t, x, y, size }
-   - "sticker": { kind:"sticker", t, x, y, text (curto até 16 chars), color, rot (-0.25..0.25) }
-   - "sparkle": { kind:"sparkle", t, x, y, radius (30..80) }
-   - "cursor": { kind:"cursor", t0, t1, x0, y0, x1, y1 }
-   - "row": { kind:"row", icon, y, t, label (até 36 chars) }
-   - "box": { kind:"box", t, d, x, y, w, h, color, pulse }
-   - "crossOut": { kind:"crossOut", t, d, x1, y1, x2, y2, color }
-
-5. TRANSIÇÕES E PALAVRAS-CHAVE:
-   - "transitions": array com exactamente (scenes.length - 1) itens alternando entre "w" (pano do apagador), "z" (zoom) e "p" (virada de página).
-   - "keywords": 6 a 14 palavras-chave exatas ditas na locução que ficarão destacadas em azul nas legendas.
-
-6. TEXTO DE POSTAGEM ("post" — para Reels / TikTok / YouTube Shorts no idioma ${idioma}):
-   - "titulo": 1 linha, máximo 70 caracteres, começando pelo gancho principal (nunca "Vídeo sobre..."), sem hashtags, no máximo 1 emoji.
-   - "descricao": 2 a 4 linhas curtas tiradas estritamente do que a locução disse (gancho + benefício + CTA), SEM hashtags no texto; se a fala mencionou site/link, inclua-o exatamente como falado.
-   - "hashtags": 8 a 12 hashtags em minúsculas, sem acentos ou espaços (ex: "#dicas", "#shorts").
+   - x: 110..970, y: 240..1420 (legendas ficam em y=1500..1640).
+   - Título/gancho no alto (y: 340..480), herói no centro (y: 540..980), apoio abaixo (y: 1080..1360). Sem sobreposição.
+   - Cena 0: gancho rápido (text + icon/coinDrop/character). Cena final: se houver site/CTA, desenhe "box" (pulse=true) + "text" + "cursor".
+3. TIPOS DE ELEMENTOS ("kind"):
+   - text: { kind:"text", t, d, text, x, y, size(48..120), color("K"|"BL"|"RD"|"G"), align("c"|"l"), highlightWord?, circleWord? }
+   - underline: { kind:"underline", t, d, x1, x2, y, color }
+   - icon: { kind:"icon", name, t, d, x, y, size(140..320), color } -> name APENAS de: ${iconListText}
+   - character: { kind:"character", mood("fw"|"ft"|"fi"|"fm"|"fs"), t, x, y, size(180..270), who } -> máx 2/cena (ex: "jovem.f", "adulto.m.oculos", "medico", "filosofo")
+   - arrow: { kind:"arrow", t, d, x1, y1, x2, y2, color }
+   - coinDrop: { kind:"coinDrop", t, x, y, size }
+   - sticker: { kind:"sticker", t, x, y, text(<=16 chars), color, rot(-0.25..0.25) }
+   - sparkle: { kind:"sparkle", t, x, y, radius(30..75) }
+   - cursor: { kind:"cursor", t0, t1, x0, y0, x1, y1 }
+   - row: { kind:"row", icon, y, t, label(<=36 chars) }
+   - box: { kind:"box", t, d, x, y, w, h, color, pulse }
+   - crossOut: { kind:"crossOut", t, d, x1, y1, x2, y2, color }
+4. TRANSIÇÕES & POST (${idioma}):
+   - transitions: exatamente (scenes.length - 1) itens alternando "w", "z", "p".
+   - keywords: 6 a 12 palavras ditas na locução.
+   - post: titulo (<=70 chars, sem hashtags), descricao (2-3 linhas fiéis à fala, sem hashtags), hashtags (8-12 minúsculas sem acento).
 
 Responda APENAS com JSON válido seguindo o schema.`;
 
     const result = await generateArticleText(prompt, {
       responseSchema: WHITEBOARD_PLAN_SCHEMA,
       userProvider: userTextProvider,
+      timeoutMs: 38_000,
+      perAttemptTimeoutMs: 26_000,
+      maxModelsToTry: 2,
     });
 
     const jsonMatch = result.text.match(/\{[\s\S]*\}/)?.[0];
@@ -314,14 +296,16 @@ Responda APENAS com JSON válido seguindo o schema.`;
         : undefined
     );
   } catch (e) {
+    const isTimeout = isProviderTimeoutError(e);
     return NextResponse.json(
       {
-        erro:
-          e instanceof Error
-            ? e.message
-            : "Erro ao gerar roteiro visual das cenas whiteboard.",
+        erro: isTimeout
+          ? "A montagem das cenas demorou mais que o normal. Tente novamente agora (se o áudio for longo, prefira até 90s)."
+          : e instanceof Error
+          ? e.message
+          : "Erro ao gerar roteiro visual das cenas whiteboard.",
       },
-      { status: 500 }
+      { status: isTimeout ? 504 : 500 }
     );
   }
 }

@@ -53,6 +53,7 @@ import {
   wordsToSrt,
   type WhiteboardWord,
 } from "@/lib/whiteboard/srt";
+import { audioBufferToCompactWavBytes } from "@/lib/whiteboard/trilhas-synth";
 
 type InputSourceMode = "zip" | "audio" | "mic" | "text";
 
@@ -287,15 +288,30 @@ export default function WhiteboardVideoWorkspace({
       bytes: Uint8Array,
       filename: string,
       mime: string,
-      knownDuration?: number
+      knownDuration?: number,
+      decodedBuffer?: AudioBuffer | null
     ) => {
       setIsTranscribing(true);
       setErrorMessage("");
       setStatusMessage("A transcrever locução e marcar tempos exatos por palavra...");
 
       try {
-        const blobBytes = new Uint8Array(bytes);
-        const file = new File([blobBytes], filename, { type: mime });
+        // Compress large raw audio (>1.2 MB) to lightweight 16 kHz mono WAV for fast transcription
+        let uploadBytes = bytes;
+        let uploadFilename = filename;
+        let uploadMime = mime;
+        if (bytes.length > 1_200_000 && decodedBuffer) {
+          try {
+            uploadBytes = audioBufferToCompactWavBytes(decodedBuffer, 16000);
+            uploadFilename = "locucao-16k.wav";
+            uploadMime = "audio/wav";
+          } catch {
+            uploadBytes = bytes;
+          }
+        }
+
+        const blobBytes = new Uint8Array(uploadBytes);
+        const file = new File([blobBytes], uploadFilename, { type: uploadMime });
         const form = new FormData();
         form.append("file", file);
         form.append("idioma", idioma);
@@ -306,6 +322,7 @@ export default function WhiteboardVideoWorkspace({
         const res = await fetch("/api/whiteboard/transcribe", {
           method: "POST",
           body: form,
+          signal: AbortSignal.timeout(55_000),
         });
         const parsed = await parseApiJsonResponse<TranscribeResponse>(res);
         if (!parsed.ok || !parsed.data) {
@@ -337,8 +354,13 @@ export default function WhiteboardVideoWorkspace({
           )}s).`
         );
       } catch (err) {
+        const isAbort =
+          err instanceof Error &&
+          (err.name === "TimeoutError" || err.name === "AbortError");
         setErrorMessage(
-          err instanceof Error
+          isAbort
+            ? "O servidor demorou além do esperado ao transcrever o áudio. Tente novamente em instantes."
+            : err instanceof Error
             ? err.message
             : "Erro ao gerar legendas SRT do áudio."
         );
@@ -377,11 +399,12 @@ export default function WhiteboardVideoWorkspace({
       setAudioBase64(bytesToBase64(bytes));
 
       let detectedDuration = getWavDurationSeconds(bytes) ?? 0;
+      let decodedBuffer: AudioBuffer | null = null;
       try {
-        const decoded = await decodeBrowserAudioBuffer(bytes);
-        setAudioBuffer(decoded);
-        if (Number.isFinite(decoded.duration) && decoded.duration > 0) {
-          detectedDuration = Math.round(decoded.duration * 1000) / 1000;
+        decodedBuffer = await decodeBrowserAudioBuffer(bytes);
+        setAudioBuffer(decodedBuffer);
+        if (Number.isFinite(decodedBuffer.duration) && decodedBuffer.duration > 0) {
+          detectedDuration = Math.round(decodedBuffer.duration * 1000) / 1000;
         }
       } catch {
         setAudioBuffer(null);
@@ -426,7 +449,8 @@ export default function WhiteboardVideoWorkspace({
           bytes,
           filename,
           mime,
-          detectedDuration > 0 ? detectedDuration : undefined
+          detectedDuration > 0 ? detectedDuration : undefined,
+          decodedBuffer
         );
       }
     },
@@ -610,6 +634,7 @@ export default function WhiteboardVideoWorkspace({
           voiceName: ttsVoice,
           plano: planoGeracao,
         }),
+        signal: AbortSignal.timeout(55_000),
       });
       const parsed = await parseApiJsonResponse<TtsResponse>(res);
       if (!parsed.ok || !parsed.data?.audioBase64) {
@@ -658,8 +683,15 @@ export default function WhiteboardVideoWorkspace({
         } palavras).`
       );
     } catch (err) {
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError");
       setErrorMessage(
-        err instanceof Error ? err.message : "Erro ao sintetizar narração por IA."
+        isAbort
+          ? "A geração de voz demorou além do esperado. Tente um roteiro mais curto."
+          : err instanceof Error
+          ? err.message
+          : "Erro ao sintetizar narração por IA."
       );
       setStatusMessage("");
     } finally {
@@ -676,6 +708,7 @@ export default function WhiteboardVideoWorkspace({
     stopPreview();
     if (trackId === 0) return;
 
+    setErrorMessage("");
     setPreviewTrackId(trackId);
     try {
       const ctrl = await startSoundtrackPreview({
@@ -687,9 +720,15 @@ export default function WhiteboardVideoWorkspace({
         onEnded: () => setPreviewTrackId(null),
       });
       previewCtrlRef.current = ctrl;
-    } catch {
+    } catch (err) {
       setPreviewTrackId(null);
-      setErrorMessage("Não foi possível reproduzir a prévia da trilha neste navegador.");
+      const isAutoplayBlocked =
+        err instanceof Error && err.name === "NotAllowedError";
+      setErrorMessage(
+        isAutoplayBlocked
+          ? "O navegador bloqueou o áudio automático. Toque no ícone de reproduzir novamente para liberar o som."
+          : "Não foi possível reproduzir a prévia da trilha neste navegador."
+      );
     }
   };
 
@@ -720,6 +759,7 @@ export default function WhiteboardVideoWorkspace({
           styleNotes: styleNotes.trim() || undefined,
           plano: planoGeracao,
         }),
+        signal: AbortSignal.timeout(55_000),
       });
 
       const parsed = await parseApiJsonResponse<GenerateScenesResponse>(res);
@@ -755,8 +795,13 @@ export default function WhiteboardVideoWorkspace({
         `${plan.scenes.length} cenas sincronizadas (${durationSeconds.toFixed(1)}s)`
       );
     } catch (err) {
+      const isAbort =
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError");
       setErrorMessage(
-        err instanceof Error
+        isAbort
+          ? "O servidor demorou além do esperado para montar as cenas. Tente novamente agora."
+          : err instanceof Error
           ? err.message
           : "Erro ao gerar as cenas do vídeo whiteboard."
       );
@@ -1033,7 +1078,8 @@ export default function WhiteboardVideoWorkspace({
                           audioBytes,
                           audioFilename || "locucao.mp3",
                           audioMime || "audio/mpeg",
-                          durationSeconds || undefined
+                          durationSeconds || undefined,
+                          audioBuffer
                         )
                       }
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"

@@ -119,6 +119,24 @@ function extractReadableGeminiMessage(raw: string): string {
   return trimmed;
 }
 
+export function isProviderTimeoutError(error: unknown): boolean {
+  if (!error) return false;
+  if (error instanceof Error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      return true;
+    }
+    const lower = error.message.toLowerCase();
+    return (
+      lower.includes("timed out") ||
+      lower.includes("timeout") ||
+      lower.includes("aborted") ||
+      lower.includes("504")
+    );
+  }
+  const lower = String(error).toLowerCase();
+  return lower.includes("timed out") || lower.includes("timeout");
+}
+
 export function formatGeminiError(error: unknown, isUserKey = false): Error {
   const raw = error instanceof Error ? error.message : String(error ?? "");
   const readable = extractReadableGeminiMessage(raw);
@@ -126,6 +144,12 @@ export function formatGeminiError(error: unknown, isUserKey = false): Error {
   const keyHint = isUserKey
     ? "Verifique a sua chave Google Gemini nas Definições."
     : "Verifique sua GEMINI_API_KEY nas variáveis de ambiente do servidor.";
+
+  if (isProviderTimeoutError(error)) {
+    return new Error(
+      "O modelo demorou além do tempo limite para responder. Tente novamente em instantes."
+    );
+  }
 
   if (
     lower.includes("permission_denied") ||
@@ -187,6 +211,7 @@ async function generateWithAnthropic(
     responseSchema?: Schema;
     systemInstruction?: string;
     inlineImages?: Array<{ mimeType: string; data: string }>;
+    timeoutMs?: number;
   }
 ): Promise<ArticleTextGenerationResult> {
   const model = runtime.model?.trim() || USER_API_PROVIDER_MAP.anthropic.defaultModel;
@@ -215,6 +240,8 @@ async function generateWithAnthropic(
   }
   contentBlocks.push({ type: "text", text: prompt });
 
+  const requestTimeout = Math.max(5_000, Math.min(55_000, options?.timeoutMs ?? 42_000));
+
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -234,7 +261,7 @@ async function generateWithAnthropic(
         },
       ],
     }),
-    signal: AbortSignal.timeout(50_000),
+    signal: AbortSignal.timeout(requestTimeout),
   });
 
   if (!res.ok) {
@@ -275,6 +302,7 @@ async function generateWithOpenAiCompatible(
     responseSchema?: Schema;
     systemInstruction?: string;
     inlineImages?: Array<{ mimeType: string; data: string }>;
+    timeoutMs?: number;
   }
 ): Promise<ArticleTextGenerationResult> {
   const catalog = USER_API_PROVIDER_MAP[runtime.provider];
@@ -324,8 +352,11 @@ async function generateWithOpenAiCompatible(
     headers["X-Title"] = "Mulebi";
   }
 
-  const sendRequest = async (useJsonFormat: boolean) =>
-    fetch(`${baseUrl}/chat/completions`, {
+  const deadlineAt = Date.now() + Math.max(8_000, Math.min(55_000, options?.timeoutMs ?? 42_000));
+
+  const sendRequest = async (useJsonFormat: boolean) => {
+    const remaining = Math.max(4_000, deadlineAt - Date.now());
+    return fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers,
       body: JSON.stringify({
@@ -335,14 +366,20 @@ async function generateWithOpenAiCompatible(
           ? { response_format: { type: "json_object" } }
           : {}),
       }),
-      signal: AbortSignal.timeout(50_000),
+      signal: AbortSignal.timeout(remaining),
     });
+  };
 
   const wantsJson =
     Boolean(options?.responseSchema) && runtime.provider !== "nvidia";
   let res = await sendRequest(wantsJson);
 
-  if (!res.ok && wantsJson && (res.status === 400 || res.status === 422)) {
+  if (
+    !res.ok &&
+    wantsJson &&
+    (res.status === 400 || res.status === 422) &&
+    deadlineAt - Date.now() > 4_000
+  ) {
     res = await sendRequest(false);
   }
 
@@ -394,6 +431,9 @@ export async function generateArticleText(
     tentativas?: number;
     inlineImages?: Array<{ mimeType: string; data: string }>;
     userProvider?: CustomTextProviderRuntime | null;
+    timeoutMs?: number;
+    perAttemptTimeoutMs?: number;
+    maxModelsToTry?: number;
   }
 ): Promise<ArticleTextGenerationResult> {
   const custom = options?.userProvider;
@@ -410,7 +450,7 @@ export async function generateArticleText(
   const ai = isUserGeminiKey
     ? createGeminiClientWithKey(custom.apiKey)
     : getGeminiClient();
-  const candidateModels = isUserGeminiKey
+  const allModels = isUserGeminiKey
     ? Array.from(
         new Set(
           [custom.model?.trim(), ...GEMINI_TEXT_CANDIDATE_MODELS].filter(
@@ -419,14 +459,18 @@ export async function generateArticleText(
         )
       )
     : GEMINI_TEXT_CANDIDATE_MODELS;
+  const candidateModels =
+    options?.maxModelsToTry && options.maxModelsToTry > 0
+      ? allModels.slice(0, options.maxModelsToTry)
+      : allModels;
 
-  const config: Record<string, unknown> = {};
+  const baseConfig: Record<string, unknown> = {};
   if (options?.systemInstruction?.trim()) {
-    config.systemInstruction = options.systemInstruction.trim();
+    baseConfig.systemInstruction = options.systemInstruction.trim();
   }
   if (options?.responseSchema) {
-    config.responseMimeType = "application/json";
-    config.responseSchema = options.responseSchema;
+    baseConfig.responseMimeType = "application/json";
+    baseConfig.responseSchema = options.responseSchema;
   }
 
   const contents =
@@ -444,14 +488,27 @@ export async function generateArticleText(
         }
       : prompt;
 
+  const totalTimeoutMs = Math.max(8_000, Math.min(55_000, options?.timeoutMs ?? 45_000));
+  const perAttemptCapMs = Math.max(5_000, options?.perAttemptTimeoutMs ?? 30_000);
+  const deadlineAt = Date.now() + totalTimeoutMs;
+
   let lastError: unknown = null;
 
   for (const modelName of candidateModels) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs < 3_500) {
+      break;
+    }
+
     try {
+      const attemptTimeoutMs = Math.min(remainingMs, perAttemptCapMs);
       const response = await ai.models.generateContent({
         model: modelName,
         contents,
-        ...(Object.keys(config).length > 0 ? { config } : {}),
+        config: {
+          ...baseConfig,
+          abortSignal: AbortSignal.timeout(attemptTimeoutMs),
+        },
       });
 
       const text = stripReasoningTags(response.text?.trim() ?? "");

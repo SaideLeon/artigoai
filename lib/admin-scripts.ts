@@ -583,6 +583,28 @@ function isAuthOrQuotaError(error: unknown): boolean {
   );
 }
 
+async function withTimeoutPromise<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutLabel: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(timeoutLabel);
+          err.name = "TimeoutError";
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function synthesizeChunkViaInteractions(
   aiBeta: ReturnType<typeof getGeminiBetaClient>,
   params: {
@@ -590,36 +612,41 @@ async function synthesizeChunkViaInteractions(
     chunkText: string;
     voiceName: GeminiTtsVoiceName;
     style: string;
+    timeoutMs: number;
   }
 ): Promise<string | null> {
-  const interaction = await aiBeta.interactions.create({
-    model: params.model,
-    input: [
-      {
-        type: "text",
-        text: params.chunkText,
-        ...(params.style
-          ? {
-              annotations: [
-                {
-                  type: "speech_metadata" as const,
-                  style: params.style,
-                },
-              ],
-            }
-          : {}),
-      },
-    ],
-    response_format: { type: "audio" },
-    generation_config: {
-      speech_config: [
+  const interaction = await withTimeoutPromise(
+    aiBeta.interactions.create({
+      model: params.model,
+      input: [
         {
-          language: "pt-BR",
-          voice: params.voiceName,
+          type: "text",
+          text: params.chunkText,
+          ...(params.style
+            ? {
+                annotations: [
+                  {
+                    type: "speech_metadata" as const,
+                    style: params.style,
+                  },
+                ],
+              }
+            : {}),
         },
       ],
-    },
-  });
+      response_format: { type: "audio" },
+      generation_config: {
+        speech_config: [
+          {
+            language: "pt-BR",
+            voice: params.voiceName,
+          },
+        ],
+      },
+    }),
+    params.timeoutMs,
+    "Tempo esgotado na síntese de voz (Interactions)."
+  );
 
   if (
     typeof interaction.output_audio?.data === "string" &&
@@ -653,6 +680,7 @@ async function synthesizeChunkViaBetaGenerateContent(
     voiceName: GeminiTtsVoiceName;
     style: string;
     includeSpeechMetadata: boolean;
+    timeoutMs: number;
   }
 ): Promise<string | null> {
   const partPayload =
@@ -680,6 +708,7 @@ async function synthesizeChunkViaBetaGenerateContent(
           prebuiltVoiceConfig: { voiceName: params.voiceName },
         },
       },
+      abortSignal: AbortSignal.timeout(params.timeoutMs),
     },
   });
 
@@ -709,7 +738,7 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
       ? "gemini-3.8-flash-tts"
       : "gemini-3.8-flash-lite-tts";
 
-  const chunks = splitTextForTts(params.text, 1200);
+  const chunks = splitTextForTts(params.text, 1600);
   if (chunks.length === 0) {
     throw new Error("Informe um texto de roteiro válido para gerar o áudio.");
   }
@@ -727,55 +756,63 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
       })
     : getGeminiBetaClient();
   const style = params.styleInstruction?.trim() || "";
-  const clipBuffers: Buffer[] = [];
+  const deadlineAt = Date.now() + 44_000;
 
-  for (const chunkText of chunks) {
+  const synthesizeOneChunk = async (chunkText: string): Promise<Buffer> => {
     let base64Audio: string | null = null;
     let lastError: unknown = null;
 
+    const rem1 = Math.max(8_000, Math.min(20_000, deadlineAt - Date.now()));
     try {
       base64Audio = await synthesizeChunkViaInteractions(aiBeta, {
         model,
         chunkText,
         voiceName,
         style,
+        timeoutMs: rem1,
       });
     } catch (err) {
       if (isAuthOrQuotaError(err)) {
-        throw formatGeminiError(err);
+        throw formatGeminiError(err, Boolean(cleanOverride));
       }
       lastError = err;
     }
 
     if (!base64Audio) {
-      try {
-        base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
-          model,
-          chunkText,
-          voiceName,
-          style,
-          includeSpeechMetadata: true,
-        });
-      } catch (err) {
-        if (isAuthOrQuotaError(err)) {
-          throw formatGeminiError(err);
-        }
-        lastError = err;
+      const rem2 = deadlineAt - Date.now();
+      if (rem2 >= 4_000) {
+        try {
+          base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
+            model,
+            chunkText,
+            voiceName,
+            style,
+            includeSpeechMetadata: true,
+            timeoutMs: Math.min(22_000, rem2),
+          });
+        } catch (err) {
+          if (isAuthOrQuotaError(err)) {
+            throw formatGeminiError(err, Boolean(cleanOverride));
+          }
+          lastError = err;
 
-        const errText = (
-          err instanceof Error ? err.message : String(err ?? "")
-        ).toLowerCase();
-        if (style && errText.includes("speechmetadata")) {
-          try {
-            base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
-              model,
-              chunkText,
-              voiceName,
-              style,
-              includeSpeechMetadata: false,
-            });
-          } catch (retryErr) {
-            lastError = retryErr;
+          const errText = (
+            err instanceof Error ? err.message : String(err ?? "")
+          ).toLowerCase();
+          const rem3 = deadlineAt - Date.now();
+          if (style && errText.includes("speechmetadata") && rem3 >= 4_000) {
+            try {
+              base64Audio = await synthesizeChunkViaBetaGenerateContent(aiBeta, {
+                model,
+                chunkText,
+                voiceName,
+                style,
+                includeSpeechMetadata: false,
+                timeoutMs: Math.min(18_000, rem3),
+              });
+            } catch (retryErr) {
+              lastError = retryErr;
+            }
           }
         }
       }
@@ -783,14 +820,24 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
 
     if (!base64Audio) {
       if (lastError) {
-        throw formatGeminiError(lastError);
+        throw formatGeminiError(lastError, Boolean(cleanOverride));
       }
       throw new Error(
         `O modelo ${model} não retornou dados de áudio para o bloco do roteiro.`
       );
     }
 
-    clipBuffers.push(Buffer.from(base64Audio, "base64"));
+    return Buffer.from(base64Audio, "base64");
+  };
+
+  // Process up to 2 chunks concurrently to cut latency cleanly
+  const clipBuffers: Buffer[] = new Array<Buffer>(chunks.length);
+  for (let i = 0; i < chunks.length; i += 2) {
+    const batch = chunks.slice(i, i + 2);
+    const results = await Promise.all(batch.map((c) => synthesizeOneChunk(c)));
+    for (let j = 0; j < results.length; j++) {
+      clipBuffers[i + j] = results[j];
+    }
   }
 
   const combinedWav = mergeWavBuffers(clipBuffers);

@@ -29,6 +29,11 @@ import {
   secondsToSrtTime,
   wordsToSrt,
 } from "@/lib/whiteboard/srt";
+import {
+  encodeMonoWavBytes,
+  synthesizeWhiteboardTrack,
+  WHITEBOARD_PREVIEW_SAMPLE_RATE,
+} from "@/lib/whiteboard/trilhas-synth";
 
 function createMinimalWav(durationSeconds = 2, sampleRate = 8000): Uint8Array {
   const numSamples = Math.round(durationSeconds * sampleRate);
@@ -406,5 +411,52 @@ describe("Studio Integration & API Wiring", () => {
     assert.ok(genRoute.includes("enforceGenerationQuota"));
     assert.ok(genRoute.includes("normalizeAndValidateScenePlan"));
     assert.ok(genRoute.includes("compileWhiteboardScenesToJs"));
+    assert.ok(genRoute.includes("timeoutMs"));
+    assert.ok(genRoute.includes("isProviderTimeoutError"));
+
+    const transcribeRoute = fs.readFileSync(
+      path.join(process.cwd(), "app/api/whiteboard/transcribe/route.ts"),
+      "utf8"
+    );
+    assert.ok(transcribeRoute.includes("timeout: 26_000"));
+    assert.ok(transcribeRoute.includes("AbortSignal.timeout"));
+    assert.ok(transcribeRoute.includes("isProviderTimeoutError"));
+  });
+
+  test("soundtrack preview uses pure TypeScript synthesis with zero eval or new Function (CSP-safe)", () => {
+    const previewSrc = fs.readFileSync(
+      path.join(process.cwd(), "lib/whiteboard/audio-preview.ts"),
+      "utf8"
+    );
+    const synthSrc = fs.readFileSync(
+      path.join(process.cwd(), "lib/whiteboard/trilhas-synth.ts"),
+      "utf8"
+    );
+
+    assert.ok(!/\bnew\s+Function\s*\(/.test(previewSrc));
+    assert.ok(!/\beval\s*\(/.test(previewSrc));
+    assert.ok(!/\bnew\s+Function\s*\(/.test(synthSrc));
+    assert.ok(!/\beval\s*\(/.test(synthSrc));
+
+    const silent = synthesizeWhiteboardTrack(0, 2, WHITEBOARD_PREVIEW_SAMPLE_RATE);
+    assert.equal(silent.length, WHITEBOARD_PREVIEW_SAMPLE_RATE * 2);
+    assert.equal(silent.some((v) => v !== 0), false);
+
+    for (let trackId = 1; trackId <= 10; trackId++) {
+      const pcm = synthesizeWhiteboardTrack(trackId, 2.5, WHITEBOARD_PREVIEW_SAMPLE_RATE);
+      assert.ok(pcm.length >= WHITEBOARD_PREVIEW_SAMPLE_RATE * 2.5);
+      let maxAbs = 0;
+      for (let i = 0; i < pcm.length; i++) {
+        assert.ok(Number.isFinite(pcm[i]), `Track ${trackId} produced non-finite sample`);
+        const a = Math.abs(pcm[i]);
+        if (a > maxAbs) maxAbs = a;
+      }
+      assert.ok(maxAbs > 0.05 && maxAbs <= 0.85, `Track ${trackId} peak out of range: ${maxAbs}`);
+    }
+
+    const samplePcm = synthesizeWhiteboardTrack(3, 2, WHITEBOARD_PREVIEW_SAMPLE_RATE);
+    const wavBytes = encodeMonoWavBytes(samplePcm, WHITEBOARD_PREVIEW_SAMPLE_RATE);
+    const parsedDur = getWavDurationSeconds(wavBytes);
+    assert.ok(parsedDur !== null && parsedDur >= 2);
   });
 });

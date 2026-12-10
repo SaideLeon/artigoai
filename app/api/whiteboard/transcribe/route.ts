@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
-import { createGeminiClientWithKey, getGeminiClient } from "@/lib/ai-providers";
+import {
+  createGeminiClientWithKey,
+  getGeminiClient,
+  isProviderTimeoutError,
+} from "@/lib/ai-providers";
 import {
   pickUserAudioProvider,
   resolveUserRuntimeKeysForRequest,
@@ -18,6 +22,7 @@ import {
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024; // 24 MB
+const MAX_GEMINI_INLINE_BYTES = 14 * 1024 * 1024; // 14 MB inline base64 cap
 
 function mapLanguageCode(idioma?: string | null): string | undefined {
   if (!idioma) return undefined;
@@ -73,7 +78,9 @@ function extractWordsFromWhisperPayload(
   fallbackDuration: number | null
 ): { words: WhiteboardWord[]; duration: number } {
   const detectedDuration =
-    typeof payload.duration === "number" && Number.isFinite(payload.duration) && payload.duration > 0
+    typeof payload.duration === "number" &&
+    Number.isFinite(payload.duration) &&
+    payload.duration > 0
       ? payload.duration
       : fallbackDuration ?? 10;
 
@@ -188,6 +195,7 @@ export async function POST(req: Request) {
     const wavDuration = getWavDurationSeconds(bytes);
     const fallbackDuration = wavDuration ?? durationHint;
     const languageCode = mapLanguageCode(idioma);
+    const deadlineAt = Date.now() + 45_000;
 
     if (openAiKey) {
       const normalizedFile = new File([buffer], filename, { type: mime });
@@ -207,7 +215,7 @@ export async function POST(req: Request) {
           Authorization: `Bearer ${openAiKey}`,
         },
         body: openAiForm,
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(38_000),
       });
 
       if (!res.ok) {
@@ -243,41 +251,73 @@ export async function POST(req: Request) {
       });
     }
 
+    let groqError: unknown = null;
     if (groqKey) {
-      const normalizedFile = new File([buffer], filename, { type: mime });
-      const groq = new Groq({ apiKey: groqKey });
+      try {
+        const normalizedFile = new File([buffer], filename, { type: mime });
+        const groq = new Groq({
+          apiKey: groqKey,
+          timeout: 26_000,
+          maxRetries: 0,
+        });
 
-      const transcription = await groq.audio.transcriptions.create({
-        file: normalizedFile,
-        model: "whisper-large-v3-turbo",
-        temperature: 0,
-        response_format: "verbose_json",
-        timestamp_granularities: ["word", "segment"],
-        ...(languageCode ? { language: languageCode } : {}),
-      });
+        const transcription = await groq.audio.transcriptions.create({
+          file: normalizedFile,
+          model: "whisper-large-v3-turbo",
+          temperature: 0,
+          response_format: "verbose_json",
+          timestamp_granularities: ["word", "segment"],
+          ...(languageCode ? { language: languageCode } : {}),
+        });
 
-      const verboseResult = transcription as unknown as WhisperVerbosePayload;
-      const text = (verboseResult.text ?? "").trim();
-      if (!text) {
-        return NextResponse.json(
-          { erro: "Não foi possível detectar fala clara no áudio." },
-          { status: 422 }
+        const verboseResult = transcription as unknown as WhisperVerbosePayload;
+        const text = (verboseResult.text ?? "").trim();
+        if (!text) {
+          return NextResponse.json(
+            { erro: "Não foi possível detectar fala clara no áudio." },
+            { status: 422 }
+          );
+        }
+
+        const { words, duration } = extractWordsFromWhisperPayload(
+          verboseResult,
+          fallbackDuration
         );
+        return NextResponse.json({
+          text,
+          words,
+          srtText: wordsToSrt(words),
+          duration,
+          language: verboseResult.language ?? languageCode ?? null,
+          provider: "groq-whisper",
+          usedOwnKey: userAudioProvider?.provider === "groq",
+        });
+      } catch (err) {
+        groqError = err;
+        // If user explicitly provided their own Groq key or no Gemini fallback exists, rethrow
+        if (
+          userAudioProvider?.provider === "groq" ||
+          !hasGeminiKey ||
+          bytes.length > MAX_GEMINI_INLINE_BYTES
+        ) {
+          throw err;
+        }
       }
+    }
 
-      const { words, duration } = extractWordsFromWhisperPayload(
-        verboseResult,
-        fallbackDuration
+    const remainingMs = deadlineAt - Date.now();
+    if (!hasGeminiKey || remainingMs < 5_000) {
+      if (groqError) throw groqError;
+      throw new Error("O servidor de transcrição demorou além do tempo esperado.");
+    }
+
+    if (bytes.length > MAX_GEMINI_INLINE_BYTES) {
+      return NextResponse.json(
+        {
+          erro: "O arquivo de áudio é muito pesado para transcrição direta. Comprima em MP3/M4A ou envie junto com o .srt.",
+        },
+        { status: 413 }
       );
-      return NextResponse.json({
-        text,
-        words,
-        srtText: wordsToSrt(words),
-        duration,
-        language: verboseResult.language ?? languageCode ?? null,
-        provider: "groq-whisper",
-        usedOwnKey: userAudioProvider?.provider === "groq",
-      });
     }
 
     // Fallback: Gemini transcription model
@@ -304,6 +344,9 @@ export async function POST(req: Request) {
           ],
         },
       ],
+      config: {
+        abortSignal: AbortSignal.timeout(Math.min(30_000, remainingMs)),
+      },
     });
 
     const text = (response.text ?? "").trim();
@@ -314,7 +357,9 @@ export async function POST(req: Request) {
       );
     }
 
-    const safeDuration = fallbackDuration ?? Math.max(4, Math.round((text.split(/\s+/).length / 2.3) * 10) / 10);
+    const safeDuration =
+      fallbackDuration ??
+      Math.max(4, Math.round((text.split(/\s+/).length / 2.3) * 10) / 10);
     const words = estimateWordTimestampsFromText(text, safeDuration);
 
     return NextResponse.json({
@@ -327,14 +372,16 @@ export async function POST(req: Request) {
       usedOwnKey: Boolean(userGemini?.apiKey?.trim()),
     });
   } catch (e) {
+    const isTimeout = isProviderTimeoutError(e);
     return NextResponse.json(
       {
-        erro:
-          e instanceof Error
-            ? e.message
-            : "Erro ao gerar legendas e tempos das palavras.",
+        erro: isTimeout
+          ? "A transcrição do áudio demorou além do limite. Tente novamente com um áudio menor ou envie o .srt junto."
+          : e instanceof Error
+          ? e.message
+          : "Erro ao gerar legendas e tempos das palavras.",
       },
-      { status: 500 }
+      { status: isTimeout ? 504 : 500 }
     );
   }
 }
