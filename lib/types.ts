@@ -204,6 +204,7 @@ export type ConfiguracoesPadrao = {
 
 export type NavTab =
   | "inicio"
+  | "video"
   | "artigos"
   | "favoritos"
   | "estatisticas"

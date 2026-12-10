@@ -6,6 +6,7 @@ import TopBar from "@/components/TopBar";
 import HeroBanner from "@/components/HeroBanner";
 import ArticleConfigForm from "@/components/ArticleConfigForm";
 import ArticleWorkspace from "@/components/ArticleWorkspace";
+import WhiteboardVideoWorkspace from "@/components/WhiteboardVideoWorkspace";
 import {
   ArticlesListView,
   StatisticsView,
@@ -2981,6 +2982,20 @@ export default function ArticleStudioApp() {
                   }}
                 />
               </div>
+            </div>
+          )}
+
+          {activeTab === "video" && (
+            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
+              <WhiteboardVideoWorkspace
+                planoGeracao={planoGeracao}
+                idiomaPadrao={idioma}
+                currentArticleTitle={cleanHeadingAsterisks(titulo)}
+                currentArticleExcerpt={descricao}
+                onQuotaSync={syncQuotaFromApi}
+                onOpenUpgrade={() => setModalTipo("upgrade")}
+                onNotify={registrarNotificacao}
+              />
             </div>
           )}
 

@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   ArrowUpRight,
   Clapperboard,
+  Film,
   LayoutDashboard,
   Palette,
   UserCheck,
@@ -50,6 +51,7 @@ type SidebarProps = {
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
   { id: "inicio", label: "Início", icon: Home },
+  { id: "video", label: "Vídeo Whiteboard", icon: Film },
   { id: "artigos", label: "Meus Artigos", icon: FileText },
   { id: "favoritos", label: "Favoritos", icon: Heart },
   { id: "estatisticas", label: "Estatísticas", icon: BarChart3 },

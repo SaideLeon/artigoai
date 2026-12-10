@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Type, type Schema } from "@google/genai";
+import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import {
   formatGeminiError,
   generateArticleText,
@@ -696,6 +696,7 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
   voiceName?: GeminiTtsVoiceName;
   model?: GeminiTtsModelId;
   styleInstruction?: string;
+  apiKeyOverride?: string;
 }): Promise<SynthesizeTtsResult> {
   const voiceName: GeminiTtsVoiceName = GEMINI_TTS_VOICES.some(
     (v) => v.id === params.voiceName
@@ -713,7 +714,18 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
     throw new Error("Informe um texto de roteiro válido para gerar o áudio.");
   }
 
-  const aiBeta = getGeminiBetaClient();
+  const cleanOverride = params.apiKeyOverride?.trim();
+  const aiBeta = cleanOverride
+    ? new GoogleGenAI({
+        apiKey: cleanOverride,
+        apiVersion: "v1beta",
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      })
+    : getGeminiBetaClient();
   const style = params.styleInstruction?.trim() || "";
   const clipBuffers: Buffer[] = [];
 
