@@ -6,7 +6,12 @@ import TopBar from "@/components/TopBar";
 import HeroBanner from "@/components/HeroBanner";
 import ArticleConfigForm from "@/components/ArticleConfigForm";
 import ArticleWorkspace from "@/components/ArticleWorkspace";
-import WhiteboardVideoWorkspace from "@/components/WhiteboardVideoWorkspace";
+import WhiteboardVideoWorkspace, {
+  type ExternalWhiteboardPackage,
+} from "@/components/WhiteboardVideoWorkspace";
+import AudioStudioWorkspace, {
+  type AudioToWhiteboardTransfer,
+} from "@/components/AudioStudioWorkspace";
 import {
   ArticlesListView,
   StatisticsView,
@@ -519,6 +524,14 @@ export default function ArticleStudioApp() {
     autoPublish: false,
     defaultIsDraft: false,
   });
+  const [pendingWhiteboardPkg, setPendingWhiteboardPkg] =
+    useState<ExternalWhiteboardPackage | null>(null);
+  const whiteboardTransferSeqRef = useRef(0);
+  const handleConsumeWhiteboardPackage = useCallback((consumedId: string) => {
+    setPendingWhiteboardPkg((prev) =>
+      prev?.id === consumedId ? null : prev
+    );
+  }, []);
 
   const syncQuotaFromApi = useCallback((snapshot: unknown) => {
     if (!snapshot || typeof snapshot !== "object") return;
@@ -2985,6 +2998,45 @@ export default function ArticleStudioApp() {
             </div>
           )}
 
+          {activeTab === "audio" && (
+            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
+              <AudioStudioWorkspace
+                planoGeracao={planoGeracao}
+                idiomaPadrao={idioma}
+                currentArticleTitle={cleanHeadingAsterisks(titulo)}
+                currentArticleText={[
+                  cleanHeadingAsterisks(titulo),
+                  stripInlineFormatting(descricao),
+                  ...secoes
+                    .map(
+                      (s) =>
+                        `${cleanHeadingAsterisks(s.titulo)}. ${stripInlineFormatting(
+                          s.texto ?? ""
+                        )}`
+                    )
+                    .filter(Boolean),
+                ]
+                  .filter(Boolean)
+                  .join("\n\n")}
+                onQuotaSync={syncQuotaFromApi}
+                onOpenUpgrade={() => setModalTipo("upgrade")}
+                onNotify={registrarNotificacao}
+                onSendToWhiteboard={(payload: AudioToWhiteboardTransfer) => {
+                  whiteboardTransferSeqRef.current += 1;
+                  setPendingWhiteboardPkg({
+                    id: `audio-xfer-${whiteboardTransferSeqRef.current}`,
+                    ...payload,
+                  });
+                  setActiveTab("video");
+                  registrarNotificacao(
+                    "Áudio enviado ao Whiteboard",
+                    `${payload.filename} e legendas prontos para criar vídeo.`
+                  );
+                }}
+              />
+            </div>
+          )}
+
           {activeTab === "video" && (
             <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
               <WhiteboardVideoWorkspace
@@ -2995,6 +3047,8 @@ export default function ArticleStudioApp() {
                 onQuotaSync={syncQuotaFromApi}
                 onOpenUpgrade={() => setModalTipo("upgrade")}
                 onNotify={registrarNotificacao}
+                pendingExternalPackage={pendingWhiteboardPkg}
+                onConsumeExternalPackage={handleConsumeWhiteboardPackage}
               />
             </div>
           )}

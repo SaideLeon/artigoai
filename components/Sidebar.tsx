@@ -5,6 +5,7 @@ import BrandLogo from "@/components/BrandLogo";
 import { useFullscreen } from "@/components/FullscreenProvider";
 import {
   Home,
+  AudioWaveform,
   FileText,
   Heart,
   BarChart3,
@@ -51,6 +52,7 @@ type SidebarProps = {
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
   { id: "inicio", label: "Início", icon: Home },
+  { id: "audio", label: "Áudio & Legendas", icon: AudioWaveform },
   { id: "video", label: "Vídeo Whiteboard", icon: Film },
   { id: "artigos", label: "Meus Artigos", icon: FileText },
   { id: "favoritos", label: "Favoritos", icon: Heart },

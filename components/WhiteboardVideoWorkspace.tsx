@@ -57,6 +57,16 @@ import { audioBufferToCompactWavBytes } from "@/lib/whiteboard/trilhas-synth";
 
 type InputSourceMode = "zip" | "audio" | "mic" | "text";
 
+export type ExternalWhiteboardPackage = {
+  id: string;
+  bytes: Uint8Array;
+  filename: string;
+  mime: string;
+  srtContent: string;
+  srtName: string;
+  topicHint?: string;
+};
+
 type WhiteboardVideoWorkspaceProps = {
   planoGeracao: PlanoGeracao;
   idiomaPadrao?: string;
@@ -65,6 +75,8 @@ type WhiteboardVideoWorkspaceProps = {
   onQuotaSync?: (snapshot: unknown) => void;
   onOpenUpgrade?: () => void;
   onNotify?: (titulo: string, detalhe: string) => void;
+  pendingExternalPackage?: ExternalWhiteboardPackage | null;
+  onConsumeExternalPackage?: (id: string) => void;
 };
 
 type TranscribeResponse = {
@@ -148,6 +160,8 @@ export default function WhiteboardVideoWorkspace({
   onQuotaSync,
   onOpenUpgrade,
   onNotify,
+  pendingExternalPackage = null,
+  onConsumeExternalPackage,
 }: WhiteboardVideoWorkspaceProps) {
   const { theme } = useTheme();
 
@@ -456,6 +470,34 @@ export default function WhiteboardVideoWorkspace({
     },
     [stopPreview, transcribeAudioBytes]
   );
+
+  const lastConsumedPackageIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const pkg = pendingExternalPackage;
+    if (!pkg) return;
+    if (lastConsumedPackageIdRef.current === pkg.id) return;
+
+    lastConsumedPackageIdRef.current = pkg.id;
+    const timer = window.setTimeout(() => {
+      setSourceMode("zip");
+      if (pkg.topicHint) {
+        setTopicHint(pkg.topicHint);
+      }
+      void loadAudioPayload({
+        bytes: pkg.bytes,
+        filename: pkg.filename,
+        mime: pkg.mime,
+        srtContent: pkg.srtContent,
+        srtName: pkg.srtName,
+        autoTranscribeIfNoSrt: false,
+      }).finally(() => {
+        onConsumeExternalPackage?.(pkg.id);
+      });
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [pendingExternalPackage, loadAudioPayload, onConsumeExternalPackage]);
 
   const handleZipUpload = async (file: File | undefined) => {
     if (!file) return;
