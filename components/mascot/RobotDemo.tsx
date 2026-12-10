@@ -23,6 +23,7 @@ import {
   Compass,
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
+import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import RobotScene from "@/components/mascot/RobotScene";
 import WritingMascotScene from "@/components/mascot/WritingMascotScene";
 import MicMascotScene from "@/components/mascot/MicMascotScene";
@@ -111,7 +112,7 @@ export default function RobotDemo() {
     >
       {/* Top Bar — Clean 3-Zone Contract */}
       <header className="relative z-20 border-b border-slate-200/80 bg-white/90 dark:border-slate-800/80 dark:bg-slate-950/90">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1360px] maximize-container items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
           <Link
             href="/"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-indigo-600"
@@ -158,13 +159,16 @@ export default function RobotDemo() {
             </button>
           </nav>
 
-          <Link
-            href="/studio"
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#2563EB] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:brightness-110 whitespace-nowrap shrink-0"
-          >
-            <span>Abrir Estúdio</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenToggleButton variant="compact" className="rounded-xl" />
+            <Link
+              href="/studio"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#2563EB] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm hover:brightness-110 whitespace-nowrap shrink-0"
+            >
+              <span>Abrir Estúdio</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
       </header>
 

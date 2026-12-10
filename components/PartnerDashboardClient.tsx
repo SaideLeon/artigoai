@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
+import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import ThemeToggleButton from "@/components/ThemeToggleButton";
 import { useAuth } from "@/components/AuthProvider";
 
@@ -490,7 +491,7 @@ export default function PartnerDashboardClient() {
     <div className="min-h-screen bg-[#F4F6FB] text-slate-900 dark:bg-[#070B16] dark:text-slate-100 flex flex-col transition-colors duration-150">
       {/* 3-zone top bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/90 dark:border-slate-800/80 dark:bg-[#0B1124]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-6 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1280px] maximize-container items-center justify-between gap-6 px-4 py-3.5 sm:px-6 lg:px-8">
           <Link
             href="/"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0"
@@ -534,6 +535,7 @@ export default function PartnerDashboardClient() {
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <FullscreenToggleButton variant="compact" className="rounded-xl" />
             <ThemeToggleButton />
             {user ? (
               <button
@@ -558,7 +560,7 @@ export default function PartnerDashboardClient() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-8">
+      <main className="mx-auto w-full max-w-[1280px] maximize-container flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-8">
         {authLoading || (user && loading && !data) ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-[#0F172A] dark:shadow-none">
             <Loader2 className="mx-auto h-7 w-7 animate-spin text-indigo-600 dark:text-indigo-400" />

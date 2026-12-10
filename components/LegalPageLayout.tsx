@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
+import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import ThemeToggleButton from "@/components/ThemeToggleButton";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
 import { SITE_NAME, SITE_URL } from "@/lib/seo";
@@ -133,7 +134,7 @@ export default function LegalPageLayout({
 
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/90">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-6 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1200px] maximize-container items-center justify-between gap-6 px-4 py-3.5 sm:px-6 lg:px-8">
           <Link
             href="/"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-indigo-600"
@@ -175,17 +176,20 @@ export default function LegalPageLayout({
             })}
           </nav>
 
-          <Link
-            href="/studio"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#2563EB] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-transform duration-150 hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0"
-          >
-            <span>Abrir Estúdio</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <FullscreenToggleButton variant="compact" className="rounded-xl" />
+            <Link
+              href="/studio"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#2563EB] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-transform duration-150 hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0"
+            >
+              <span>Abrir Estúdio</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <main className="mx-auto w-full max-w-[1200px] maximize-container flex-1 px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
         {/* Breadcrumb */}
         <nav
           aria-label="Caminho de navegação"
@@ -309,7 +313,7 @@ export default function LegalPageLayout({
 
       {/* Quiet Footer */}
       <footer className="border-t border-slate-800/80 bg-[#0B1124] text-slate-300">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+        <div className="mx-auto flex max-w-[1200px] maximize-container flex-col gap-6 px-4 py-10 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#5B4AF4] to-[#2563EB] text-white">
               <BrandLogo className="size-5 text-white" />
@@ -354,6 +358,7 @@ export default function LegalPageLayout({
           </nav>
 
           <div className="flex flex-wrap items-center gap-4">
+            <FullscreenToggleButton variant="labeled" />
             <ThemeToggleButton />
             <span className="text-xs text-slate-500">
               © 2026 {SITE_NAME}. Todos os direitos reservados.

@@ -968,7 +968,7 @@ export function SettingsView({
   }
 
   return (
-    <section className="flex max-h-[78vh] max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 xl:h-full xl:max-h-none">
+    <section className="flex max-h-[78vh] max-w-3xl maximize-container flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900 xl:h-full xl:max-h-none">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
           <Settings className="h-5 w-5" />

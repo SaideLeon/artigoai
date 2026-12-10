@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import CookieSettingsButton from "@/components/CookieSettingsButton";
+import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/components/AuthProvider";
@@ -246,7 +247,7 @@ export default function LandingPage() {
 
       {/* NAV */}
       <header className="sticky top-0 z-50 backdrop-blur bg-[#F4F6FB]/85 dark:bg-[#0B0E1F]/85 border-b border-slate-200 dark:border-white/10">
-        <div className="max-w-6xl mx-auto px-5 h-[68px] flex items-center justify-between">
+        <div className="max-w-6xl maximize-container mx-auto px-5 h-[68px] flex items-center justify-between">
           <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg">
             <BrandLogo className="size-8 text-[#5B4AF4]" ariaLabel="Mulebi" />
             Mulebi
@@ -261,6 +262,10 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <FullscreenToggleButton
+              variant="compact"
+              className="rounded-lg"
+            />
             <button
               onClick={toggleTheme}
               aria-label="Alternar tema"
@@ -317,7 +322,7 @@ export default function LandingPage() {
 
       {/* HERO */}
       <section id="inicio" className="pt-16 pb-10">
-        <div className="max-w-6xl mx-auto px-5 grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
+        <div className="max-w-6xl maximize-container mx-auto px-5 grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">
               ● Estúdio de IA para blogs
@@ -419,7 +424,7 @@ export default function LandingPage() {
 
       {/* TRUST STRIP */}
       <div className="border-y border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02]">
-        <div className="max-w-6xl mx-auto px-5 py-5 flex flex-wrap items-center justify-around gap-5 text-sm font-bold">
+        <div className="max-w-6xl maximize-container mx-auto px-5 py-5 flex flex-wrap items-center justify-around gap-5 text-sm font-bold">
           <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> 4 formas de começar</div>
           <div className="flex items-center gap-2"><Globe className="size-5 text-[#5B4AF4]" /> 5 idiomas · 6 tons</div>
           <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Até 7 imagens 1K por artigo</div>
@@ -429,7 +434,7 @@ export default function LandingPage() {
 
       {/* 4 WAYS */}
       <section id="recursos" className="py-20">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">4 formas de começar</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Quatro jeitos de começar. Um estúdio até a publicação.</h2>
@@ -456,7 +461,7 @@ export default function LandingPage() {
 
       {/* STYLES BAND */}
       <section id="estilos" className="py-20 bg-[#1E2448] text-white">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-white/10 text-white text-xs font-bold px-3 py-1.5">
               <Palette className="size-3.5 mr-1.5" /> 6 estilos visuais
@@ -557,7 +562,7 @@ export default function LandingPage() {
 
       {/* HOW IT WORKS */}
       <section id="como-funciona" className="py-20">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Da ideia ao post em 3 passos</h2>
@@ -580,7 +585,7 @@ export default function LandingPage() {
 
       {/* TESTIMONIALS */}
       <section className="py-20 bg-white dark:bg-white/[0.02]">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que dizem os usuários</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Velocidade com fontes verificáveis e voz própria</h2>
@@ -608,7 +613,7 @@ export default function LandingPage() {
 
       {/* PRICING */}
       <section id="planos" className="py-20">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Planos em Real</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Planos e preços transparentes</h2>
@@ -686,7 +691,7 @@ export default function LandingPage() {
 
       {/* FAQ */}
       <section id="faq" className="py-20 bg-white dark:bg-white/[0.02]">
-        <div className="max-w-3xl mx-auto px-5">
+        <div className="max-w-3xl maximize-container mx-auto px-5">
           <div className="text-center">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Perguntas frequentes</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Dúvidas comuns</h2>
@@ -720,7 +725,7 @@ export default function LandingPage() {
 
       {/* FINAL CTA */}
       <section className="py-16">
-        <div className="max-w-5xl mx-auto px-5">
+        <div className="max-w-5xl maximize-container mx-auto px-5">
           <div className="rounded-3xl bg-gradient-to-br from-[#5B4AF4] to-[#7a68ff] text-white text-center p-12 shadow-[0_24px_60px_rgba(91,74,244,0.3)]">
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Pronto para publicar seu próximo artigo em minutos?</h2>
             <p className="mt-4 text-[#e7e4ff] max-w-xl mx-auto">
@@ -738,7 +743,7 @@ export default function LandingPage() {
 
       {/* FOOTER */}
       <footer id="contato" className="bg-[#1E2448] text-slate-300 pt-14 pb-8 mt-10">
-        <div className="max-w-6xl mx-auto px-5">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
             <div>
               <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg text-white">

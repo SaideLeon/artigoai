@@ -841,7 +841,7 @@ export default function ArticleWorkspace({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.16 }}
-            className="mx-auto max-w-3xl"
+            className="mx-auto max-w-3xl maximize-container"
           >
             {/* Cover Banner Image if available */}
             {primeiraImagem && (
@@ -1116,7 +1116,7 @@ export default function ArticleWorkspace({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.16 }}
-            className="mx-auto max-w-3xl space-y-6"
+            className="mx-auto max-w-3xl maximize-container space-y-6"
           >
             <div>
               <label
@@ -1344,7 +1344,7 @@ export default function ArticleWorkspace({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.16 }}
-            className="mx-auto max-w-3xl space-y-6"
+            className="mx-auto max-w-3xl maximize-container space-y-6"
           >
             {/* Summary numbers */}
             <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-5 dark:border-slate-800 sm:grid-cols-4">

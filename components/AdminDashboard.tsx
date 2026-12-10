@@ -23,6 +23,7 @@ import AdminScriptsWorkspace from "@/components/AdminScriptsWorkspace";
 import AdminStyleShowcaseWorkspace from "@/components/AdminStyleShowcaseWorkspace";
 import AdminUsersAccessWorkspace from "@/components/AdminUsersAccessWorkspace";
 import BrandLogo from "@/components/BrandLogo";
+import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import ThemeToggleButton from "@/components/ThemeToggleButton";
 import { useAuth } from "@/components/AuthProvider";
 
@@ -294,7 +295,7 @@ export default function AdminDashboard({
     <div className="flex min-h-screen flex-col bg-[#F4F6FB] text-slate-900 transition-colors duration-150 dark:bg-[#070B16] dark:text-slate-100">
       {/* Unified Admin Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B1124]/95">
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[1400px] maximize-container items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/admin"
@@ -347,6 +348,7 @@ export default function AdminDashboard({
               </Link>
             </nav>
 
+            <FullscreenToggleButton variant="compact" className="rounded-xl" />
             <ThemeToggleButton />
 
             {user ? (
@@ -379,7 +381,7 @@ export default function AdminDashboard({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1400px] maximize-container flex-1 px-4 py-5 sm:px-6 lg:px-8">
         {authLoading || checking ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-[#0F172A]">
             <Loader2 className="mx-auto h-7 w-7 animate-spin text-indigo-600 dark:text-indigo-400" />

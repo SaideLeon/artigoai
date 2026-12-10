@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
+import { useFullscreen } from "@/components/FullscreenProvider";
 import {
   Home,
   FileText,
@@ -75,6 +76,7 @@ export default function Sidebar({
   unlimitedSource = null,
   unreadInboxCount = 0,
 }: SidebarProps) {
+  const { isMaximized } = useFullscreen();
   const content = (
     <aside className="relative flex h-full min-h-0 w-[252px] shrink-0 flex-col overflow-hidden bg-gradient-to-b from-[#0E162E] via-[#121C3A] to-[#111936] px-4 py-5 text-slate-200 select-none dark:border-r dark:border-slate-800/80">
       {/* Subtle atmospheric glow at bottom matching the design */}
@@ -113,7 +115,9 @@ export default function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label="Fechar menu"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+          className={`rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white ${
+            isMaximized ? "" : "lg:hidden"
+          }`}
         >
           <X className="h-5 w-5" />
         </button>
@@ -375,13 +379,21 @@ export default function Sidebar({
   return (
     <>
       {/* Desktop sidebar */}
-      <div className="hidden lg:block lg:h-screen lg:sticky lg:top-0">
+      <div
+        className={
+          isMaximized ? "hidden" : "hidden lg:block lg:h-screen lg:sticky lg:top-0"
+        }
+      >
         {content}
       </div>
 
-      {/* Mobile drawer */}
+      {/* Mobile / maximized drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className={`fixed inset-0 z-50 flex ${
+            isMaximized ? "" : "lg:hidden"
+          }`}
+        >
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
             onClick={onCloseMobile}

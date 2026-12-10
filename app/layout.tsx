@@ -5,6 +5,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { FullscreenProvider } from "@/components/FullscreenProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { BrandLogoDefs } from "@/components/BrandLogo";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
@@ -115,9 +116,11 @@ export default function RootLayout({
         <BrandLogoDefs />
         <AuthProvider>
           <ThemeProvider>
-            {children}
-            <PWAShellHelper />
-            <CookieConsentBanner />
+            <FullscreenProvider>
+              {children}
+              <PWAShellHelper />
+              <CookieConsentBanner />
+            </FullscreenProvider>
           </ThemeProvider>
         </AuthProvider>
       </body>

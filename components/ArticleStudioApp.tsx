@@ -49,6 +49,7 @@ import {
 import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
 import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
+import { useFullscreen } from "@/components/FullscreenProvider";
 import {
   clearAllArticlesCloud,
   compressImageDataUrl,
@@ -2742,6 +2743,7 @@ export default function ArticleStudioApp() {
     }
   }
 
+  const { isMaximized } = useFullscreen();
   const artigoAtualObj = artigosSalvos.find((a) => a.id === artigoAtualId);
   const totalFavoritos = artigosSalvos.filter((a) => a.favorito).length;
   const mascotState: RobotAnimationState =
@@ -2779,7 +2781,11 @@ export default function ArticleStudioApp() {
         unreadInboxCount={unreadInboxCount}
       />
 
-      <div className="flex min-w-0 min-h-0 flex-1 flex-col px-4 py-4 sm:px-6 lg:px-8 xl:overflow-hidden">
+      <div
+        className={`flex min-w-0 min-h-0 flex-1 flex-col xl:overflow-hidden ${
+          isMaximized ? "px-2.5 py-2 sm:px-4" : "px-4 py-4 sm:px-6 lg:px-8"
+        }`}
+      >
         <div className="shrink-0">
           <TopBar
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -2793,10 +2799,12 @@ export default function ArticleStudioApp() {
           />
         </div>
 
-        <div className="mx-auto flex min-h-0 w-full max-w-[1360px] flex-1 flex-col gap-4 pb-6 xl:pb-1">
-          <div className="shrink-0">
-            <HeroBanner mascotState={mascotState} />
-          </div>
+        <div className="mx-auto flex min-h-0 w-full max-w-[1360px] maximize-container flex-1 flex-col gap-4 pb-6 xl:pb-1">
+          {!isMaximized && (
+            <div className="shrink-0">
+              <HeroBanner mascotState={mascotState} />
+            </div>
+          )}
 
           {activeTab === "inicio" && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 xl:grid-cols-[410px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]">
