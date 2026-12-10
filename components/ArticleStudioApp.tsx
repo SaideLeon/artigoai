@@ -3,7 +3,6 @@
 import { useCallback, useState, useEffect, useRef } from "react";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
-import HeroBanner from "@/components/HeroBanner";
 import ArticleConfigForm from "@/components/ArticleConfigForm";
 import ArticleWorkspace from "@/components/ArticleWorkspace";
 import WhiteboardVideoWorkspace, {
@@ -52,10 +51,8 @@ import {
   stripInlineFormatting,
   type SitemapPostEntry,
 } from "@/lib/sitemap-links";
-import type { RobotAnimationState } from "@/components/mascot/RobotAnimations";
 import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
-import { useFullscreen } from "@/components/FullscreenProvider";
 import {
   clearAllArticlesCloud,
   compressImageDataUrl,
@@ -445,7 +442,6 @@ export default function ArticleStudioApp() {
   const [erroBlogUrl, setErroBlogUrl] = useState("");
   const [leiaTambemLinks, setLeiaTambemLinks] = useState<FontePesquisa[]>([]);
   const [leiaTambemSeed, setLeiaTambemSeed] = useState(0);
-  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
   // Library & settings state
   const [artigosSalvos, setArtigosSalvos] = useState<ArtigoSalvo[]>([]);
@@ -2748,7 +2744,6 @@ export default function ArticleStudioApp() {
       setLeiaTambemLinks([]);
     }
     setVoiceModalOpen(false);
-    setIsRecordingVoice(false);
 
     if (payload.autoGenerate) {
       void gerarArtigo(payload);
@@ -2757,20 +2752,8 @@ export default function ArticleStudioApp() {
     }
   }
 
-  const { isMaximized } = useFullscreen();
   const artigoAtualObj = artigosSalvos.find((a) => a.id === artigoAtualId);
   const totalFavoritos = artigosSalvos.filter((a) => a.favorito).length;
-  const mascotState: RobotAnimationState =
-    isRecordingVoice || voiceModalOpen
-      ? "microphone"
-      : ocupado && secoes.length > 0
-      ? "writing"
-      : ocupado || sugerindo
-      ? "thinking"
-      : estado.includes("concluído") ||
-        (secoes.length > 0 && !erroGeral && secoes.every((s) => Boolean(s.texto)))
-      ? "excited"
-      : "idle";
 
   return (
     <div className="flex min-h-screen xl:h-screen xl:overflow-hidden bg-[#F4F6FB] dark:bg-slate-950 transition-colors duration-150">
@@ -2795,11 +2778,7 @@ export default function ArticleStudioApp() {
         unreadInboxCount={unreadInboxCount}
       />
 
-      <div
-        className={`flex min-w-0 min-h-0 flex-1 flex-col xl:overflow-hidden ${
-          isMaximized ? "px-2.5 py-2 sm:px-4" : "px-4 py-4 sm:px-6 lg:px-8"
-        }`}
-      >
+      <div className="flex min-w-0 min-h-0 flex-1 flex-col xl:overflow-hidden px-2.5 py-2 sm:px-4">
         <div className="shrink-0">
           <TopBar
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -2813,12 +2792,7 @@ export default function ArticleStudioApp() {
           />
         </div>
 
-        <div className="mx-auto flex min-h-0 w-full max-w-[1360px] maximize-container flex-1 flex-col gap-4 pb-6 xl:pb-1">
-          {!isMaximized && (
-            <div className="shrink-0">
-              <HeroBanner mascotState={mascotState} />
-            </div>
-          )}
+        <div className="mx-auto flex min-h-0 w-full maximize-container flex-1 flex-col gap-4 pb-6 xl:pb-1">
 
           {activeTab === "inicio" && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 xl:grid-cols-[410px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]">
@@ -3212,10 +3186,8 @@ export default function ArticleStudioApp() {
         initialLinks={linksReferencia}
         initialBlogUrl={blogUrl || sitemapSiteOrigin}
         planoGeracao={planoGeracao}
-        onRecordingStateChange={setIsRecordingVoice}
         onClose={() => {
           setVoiceModalOpen(false);
-          setIsRecordingVoice(false);
         }}
         onApply={handleAplicarNarracao}
       />

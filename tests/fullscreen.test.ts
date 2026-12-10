@@ -106,12 +106,19 @@ describe("Maximização de tela — Fullscreen API e expansão total do layout",
       path.join(process.cwd(), "components", "Sidebar.tsx"),
       "utf8"
     );
+    const topBarSrc = readFileSync(
+      path.join(process.cwd(), "components", "TopBar.tsx"),
+      "utf8"
+    );
     const studioSrc = readFileSync(
       path.join(process.cwd(), "components", "ArticleStudioApp.tsx"),
       "utf8"
     );
-    assert.ok(sidebarSrc.includes("useFullscreen"));
-    assert.ok(studioSrc.includes("useFullscreen"));
-    assert.ok(studioSrc.includes("!isMaximized"));
+    assert.ok(!sidebarSrc.includes("lg:block"));
+    assert.ok(sidebarSrc.includes("fixed inset-0 z-50 flex"));
+    assert.ok(topBarSrc.includes('aria-label="Abrir menu lateral"'));
+    assert.ok(!topBarSrc.includes("lg:hidden"));
+    assert.ok(studioSrc.includes("maximize-container"));
+    assert.ok(!studioSrc.includes("max-w-[1360px]"));
   });
 });

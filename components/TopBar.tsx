@@ -17,7 +17,6 @@ import {
   Mail,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import { useFullscreen } from "@/components/FullscreenProvider";
 import { useAuth } from "@/components/AuthProvider";
 import BrandLogo from "@/components/BrandLogo";
 import FullscreenToggleButton from "@/components/FullscreenToggleButton";
@@ -42,7 +41,6 @@ export default function TopBar({
   unreadInboxCount = 0,
 }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
-  const { isMaximized } = useFullscreen();
   const { user, loading, authError, clearAuthError, signInWithGoogle, signOutUser } =
     useAuth();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -89,13 +87,11 @@ export default function TopBar({
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Abrir menu lateral"
-            className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 ${
-              isMaximized ? "" : "lg:hidden"
-            }`}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <div className={`flex items-center gap-2 ${isMaximized ? "" : "lg:hidden"}`}>
+          <div className="flex items-center gap-2">
             <BrandLogo className="size-6 text-indigo-600 dark:text-indigo-400" />
             <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               Gerador de Artigos
