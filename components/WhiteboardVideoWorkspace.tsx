@@ -789,7 +789,7 @@ export default function WhiteboardVideoWorkspace({
     setIsGenerating(true);
     setErrorMessage("");
     setStatusMessage(
-      "A coreografar cenas whiteboard, ícones, personagens e cortes nas pausas..."
+      "Criando o storyboard e submetendo cada cena ao Supervisor Inteligente..."
     );
 
     try {
