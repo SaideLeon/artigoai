@@ -9,11 +9,11 @@ type HybridScene = {
   id: string;
   startTime: number;
   endTime: number;
-  engine: "kinetic" | "whiteboard";
+  engine: "kinetic" | "image";
   narration: string;
   visualGoal: string;
   kineticText: string;
-  whiteboardVisual: string;
+  imagePrompt: string;
   transition: "cut" | "fade" | "wipe";
   reason: string;
 };
@@ -48,26 +48,28 @@ export async function POST(req: Request) {
     const idioma = typeof body.idioma === "string" ? body.idioma.slice(0, 60) : "Português";
     const notes = typeof body.styleNotes === "string" ? body.styleNotes.slice(0, 500) : "";
 
-    const prompt = `Você é o diretor visual de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "whiteboard".
+    const prompt = `Você é o diretor visual de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image".
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
 
 CRITÉRIOS DE DIREÇÃO:
 - KINETIC: frases de impacto, conceitos abstratos, números, perguntas fortes, slogans e conclusões que merecem tipografia grande e ritmo.
-- WHITEBOARD: explicações, processos, relações de causa e efeito, comparações, etapas, mecanismos e conceitos que ficam mais claros com desenhos.
+- IMAGE: situações, pessoas, lugares, histórias e exemplos em que uma fotografia cinematográfica acrescenta compreensão.
+- ECONOMIA: não gere imagem para cada frase. Use KINETIC quando a imagem for decorativa ou redundante. No máximo 8 cenas IMAGE por vídeo; em geral, mantenha entre 25% e 40% das cenas como IMAGE. Agrupe frases da mesma ideia para reutilizar uma imagem durante vários segundos.
+- imagePrompt deve descrever uma imagem vertical 9:16, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
 - Não alternar mecanicamente. Mantenha o mesmo motor quando a ideia visual ainda estiver em desenvolvimento.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. Primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal da transcrição.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
-- whiteboardVisual deve descrever uma ilustração concreta e simples, não uma imagem genérica.
+- imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","whiteboardVisual":"descrição do desenho alternativo","transition":"cut","reason":"justificativa"}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"prompt da imagem cinematográfica ou vazio","transition":"cut","reason":"justificativa"}]}
 
-Retorne de 3 a 18 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
+Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
@@ -75,14 +77,14 @@ Retorne de 3 a 18 cenas quando a duração permitir. As cenas devem cobrir do in
       const s = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const startTime = Math.max(0, Math.min(duration, Number(s.startTime ?? 0)));
       const endTime = Math.max(startTime + 0.5, Math.min(duration, Number(s.endTime ?? duration)));
-      const engine: HybridScene["engine"] = s.engine === "whiteboard" ? "whiteboard" : "kinetic";
+      const engine: HybridScene["engine"] = s.engine === "image" ? "image" : "kinetic";
       return {
         id: typeof s.id === "string" ? s.id.slice(0, 40) : `scene-${index + 1}`,
         startTime, endTime, engine,
         narration: typeof s.narration === "string" ? s.narration.slice(0, 1200) : "",
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
         kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 100) : "",
-        whiteboardVisual: typeof s.whiteboardVisual === "string" ? s.whiteboardVisual.slice(0, 300) : "",
+        imagePrompt: typeof s.imagePrompt === "string" ? s.imagePrompt.slice(0, 1200) : "",
         transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridScene["transition"],
         reason: typeof s.reason === "string" ? s.reason.slice(0, 220) : "",
       };

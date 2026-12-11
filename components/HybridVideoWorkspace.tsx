@@ -1,16 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
-  Film, Loader2, Pause, Play, Sparkles, Upload, Video,
+  Film, Loader2, Pause, Play, Sparkles, Video,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
-import {
-  buildWhiteboardPlayerHtml,
-  bytesToBase64,
-} from "@/lib/whiteboard/engine";
 import {
   extractAudioAndSrtFromZip, inferAudioMimeType, parseSrtToWords,
   WHITEBOARD_AUDIO_EXTENSIONS, type WhiteboardWord,
@@ -20,22 +16,19 @@ type Scene = {
   id: string;
   startTime: number;
   endTime: number;
-  engine: "kinetic" | "whiteboard";
+  engine: "kinetic" | "image";
   narration: string;
   visualGoal: string;
   kineticText: string;
-  whiteboardVisual: string;
+  imagePrompt: string;
+  imageUrl?: string;
+  imageStatus?: "queued" | "generating" | "ready" | "error";
   transition: "cut" | "fade" | "wipe";
   reason: string;
 };
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
-type WhiteboardResponse = {
-  scenesCode?: string;
-  plan?: { scenes?: unknown[] };
-  provedor?: string;
-  modelo?: string;
-};
+type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
 type HybridVideoWorkspaceProps = {
   idiomaPadrao?: string;
   planoGeracao?: PlanoGeracao;
@@ -53,7 +46,7 @@ export default function HybridVideoWorkspace({
 }: HybridVideoWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const whiteboardFrameRef = useRef<HTMLIFrameElement>(null);
+  const imageRefs = useRef<Record<string, HTMLImageElement>>({});
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
@@ -68,7 +61,7 @@ export default function HybridVideoWorkspace({
   const [duration, setDuration] = useState(0);
   const [notes, setNotes] = useState("");
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [whiteboardHtml, setWhiteboardHtml] = useState("");
+  const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -149,11 +142,7 @@ export default function HybridVideoWorkspace({
 
   const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
     const W = 1080, H = 1920;
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#09090F");
-    bg.addColorStop(.55, "#17132A");
-    bg.addColorStop(1, "#050505");
-    ctx.fillStyle = bg;
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, H);
     drawKineticWord(ctx, time);
   }, [drawKineticWord]);
@@ -172,19 +161,27 @@ export default function HybridVideoWorkspace({
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t, scene);
     } else {
-      const frame = whiteboardFrameRef.current;
-      const frameWindow = frame?.contentWindow as (Window & { render?: (time: number) => void }) | null;
-      const sourceCanvas = frame?.contentDocument?.getElementById("cv") as HTMLCanvasElement | null;
-      if (frameWindow?.render && sourceCanvas) {
-        frameWindow.render(t);
-        ctx.drawImage(sourceCanvas, 0, 0, canvas.width, canvas.height);
+      const image = imageRefs.current[scene.id];
+      if (image?.complete && image.naturalWidth > 0) {
+        const W = canvas.width, H = canvas.height;
+        const scale = Math.max(W / image.naturalWidth, H / image.naturalHeight);
+        const baseW = image.naturalWidth * scale, baseH = image.naturalHeight * scale;
+        const progress = clamp((t - scene.startTime) / Math.max(.1, scene.endTime - scene.startTime), 0, 1);
+        const zoom = 1.04 + progress * .10;
+        const drift = Math.sin(progress * Math.PI) * 22;
+        const dw = baseW * zoom, dh = baseH * zoom;
+        ctx.save();
+        ctx.translate(W / 2 + drift, H / 2);
+        ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+        const shade = ctx.createLinearGradient(0, 0, 0, H);
+        shade.addColorStop(0, "rgba(0,0,0,.12)");
+        shade.addColorStop(1, "rgba(0,0,0,.30)");
+        ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
       } else {
-        ctx.fillStyle = "#EAF1FB";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#172554";
-        ctx.font = "bold 48px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText("A preparar o motor Whiteboard…", 540, 960);
+        ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#A78BFA"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
+        ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", 540, 960);
       }
     }
 
@@ -201,14 +198,11 @@ export default function HybridVideoWorkspace({
         ctx.beginPath();
         ctx.rect(0, 0, canvas.width * p, canvas.height);
         ctx.clip();
-        if (scene.engine === "kinetic") {
-          const previous = list[index - 1];
-          if (previous.engine === "whiteboard") {
-            const frame = whiteboardFrameRef.current;
-            const source = frame?.contentDocument?.getElementById("cv") as HTMLCanvasElement | null;
-            const fw = frame?.contentWindow as (Window & { render?: (time: number) => void }) | null;
-            if (source && fw?.render) { fw.render(Math.max(0, scene.startTime - .03)); ctx.drawImage(source, 0, 0, canvas.width, canvas.height); }
-          } else drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
+        const previous = list[index - 1];
+        if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
+        else {
+          const previousImage = imageRefs.current[previous.id];
+          if (previousImage?.complete && previousImage.naturalWidth) ctx.drawImage(previousImage, 0, 0, canvas.width, canvas.height);
         }
         ctx.restore();
       }
@@ -217,13 +211,14 @@ export default function HybridVideoWorkspace({
     // ocupam o ecrã sem a camada cinética. A tipografia colorida só aparece
     // nas cenas Kinetic, incluindo os segmentos de fundo preto.
 
-  }, [activeSceneAt, drawKinetic, drawKineticWord]);
+  }, [activeSceneAt, drawKinetic]);
 
   const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
     setError("");
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
-    setWhiteboardHtml("");
+    imageRefs.current = {};
+    setImageProgress({ done: 0, total: 0 });
     setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
     if (file.size > 24 * 1024 * 1024) throw new Error("O áudio excede o limite de 24 MB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -285,7 +280,9 @@ export default function HybridVideoWorkspace({
     if (!audio || !audioBytes || !words.length || duration <= 0) return;
     setBusy(true);
     setError("");
-    setStatus("A IA está a dirigir as cenas e a preparar os dois renderizadores…");
+    imageRefs.current = {};
+    setImageProgress({ done: 0, total: 0 });
+    setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
     try {
       const planResponse = await fetch("/api/hybrid/plan", {
         method: "POST",
@@ -297,42 +294,58 @@ export default function HybridVideoWorkspace({
       if (!planParsed.ok || !planParsed.data?.scenes?.length) {
         throw new Error(planParsed.errorMessage || "Não foi possível criar a direção visual.");
       }
-      const nextScenes = planParsed.data.scenes;
-      setScenes(nextScenes);
+      const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image").slice(0, 8);
+      const imageIds = new Set(imageScenes.map(scene => scene.id));
+      const plannedScenes = planParsed.data.scenes.map(scene =>
+        imageIds.has(scene.id) ? { ...scene, imageStatus: "queued" as const } :
+        scene.engine === "image" ? { ...scene, engine: "kinetic" as const } : scene
+      );
+      setScenes(plannedScenes);
+      setImageProgress({ done: 0, total: imageScenes.length });
       setProvider([planParsed.data.provider, planParsed.data.model].filter(Boolean).join(" · "));
 
-      if (nextScenes.some(scene => scene.engine === "whiteboard")) {
-        setStatus("A gerar o storyboard Whiteboard com o motor original…");
-        const whiteboardResponse = await fetch("/api/whiteboard/generate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            words, durationSeconds: duration,
-            topicHint: audio.name.replace(/\.[^.]+$/, ""),
-            idioma, styleNotes: notes, plano: planoGeracao,
-          }),
-          signal: AbortSignal.timeout(60_000),
+      if (imageScenes.length) {
+        setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (máximo de 2 em simultâneo)…`);
+        let completed = 0;
+        let cursor = 0;
+        const workers = Array.from({ length: Math.min(2, imageScenes.length) }, async () => {
+          while (cursor < imageScenes.length) {
+            const scene = imageScenes[cursor++];
+            setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
+            try {
+              const response = await fetch("/api/image", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  prompt: `${scene.imagePrompt || scene.visualGoal}. Fotografia cinematográfica vertical 9:16, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+                  plano: planoGeracao,
+                }),
+              });
+              const parsed = await parseApiJsonResponse<ImageResponse>(response);
+              if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
+              const img = new Image();
+              img.crossOrigin = "anonymous";
+              img.src = parsed.data.url;
+              await new Promise<void>((resolve, reject) => {
+                img.onload = () => resolve();
+                img.onerror = () => reject(new Error("Não foi possível carregar a imagem gerada."));
+              });
+              imageRefs.current[scene.id] = img;
+              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: parsed.data!.url, imageStatus: "ready" } : item));
+              requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+            } catch (imageError) {
+              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "kinetic", imageStatus: "error" } : item));
+              setError(imageError instanceof Error ? imageError.message : "Falha ao gerar uma imagem.");
+            } finally {
+              completed++;
+              setImageProgress({ done: completed, total: imageScenes.length });
+            }
+          }
         });
-        const whiteboardParsed = await parseApiJsonResponse<WhiteboardResponse>(whiteboardResponse);
-        if (!whiteboardParsed.ok || !whiteboardParsed.data?.scenesCode) {
-          throw new Error(whiteboardParsed.errorMessage || "O motor Whiteboard não conseguiu gerar as cenas.");
-        }
-        const html = buildWhiteboardPlayerHtml({
-          title: audio.name.replace(/\.[^.]+$/, "") || "Vídeo híbrido",
-          slug: "video-hibrido",
-          durationSeconds: duration,
-          words,
-          audioBase64: bytesToBase64(audioBytes),
-          scenesCode: whiteboardParsed.data.scenesCode,
-          trackNumber: 0,
-          theme: "dark",
-        });
-        setWhiteboardHtml(html);
-      } else {
-        setWhiteboardHtml("");
+        await Promise.all(workers);
       }
       setCurrent(0);
-      setStatus("Os dois motores foram preparados. A pré-visualização e a exportação estão prontas.");
+      setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas; as restantes cenas usam tipografia de impacto. Pré-visualização disponível.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao criar o vídeo híbrido.");
       setStatus("");
@@ -344,7 +357,7 @@ export default function HybridVideoWorkspace({
   useEffect(() => {
     if (!scenes.length) return;
     renderFrame(current);
-  }, [scenes, current, renderFrame, whiteboardHtml]);
+  }, [scenes, current, renderFrame]);
 
   useEffect(() => {
     if (!playing) return;
@@ -441,14 +454,13 @@ export default function HybridVideoWorkspace({
     }
   }
 
-  const whiteboardFrame = useMemo(() => whiteboardHtml, [whiteboardHtml]);
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <BrainCircuit className="h-6 w-6 text-violet-500" />
-          <div><h2 className="text-lg font-black">Hybrid Video Engine</h2><p className="text-xs text-slate-500">Renderização contínua com Kinetic Typography + Whiteboard.</p></div>
+          <div><h2 className="text-lg font-black">Hybrid Video Engine</h2><p className="text-xs text-slate-500">Renderização contínua com AI Image Engine + Kinetic Typography.</p></div>
         </div>
         <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Motor 03 · Híbrido</span>
       </header>
@@ -469,8 +481,8 @@ export default function HybridVideoWorkspace({
         <aside className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
           <h3 className="text-sm font-bold">Renderização por cena</h3>
           <div className="rounded-lg border border-violet-200 bg-white p-3 dark:border-violet-900 dark:bg-slate-950"><b className="text-xs text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-1 text-[11px] text-slate-500">Tipografia animada, palavras sincronizadas e frases de impacto.</p></div>
-          <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">Whiteboard</b><p className="mt-1 text-[11px] text-slate-500">Storyboard desenhado pelo motor Whiteboard original.</p></div>
-          <p className="text-[10px] leading-relaxed text-slate-500">A composição mantém uma única linha temporal e uma única faixa de áudio. A exportação grava os dois motores no mesmo vídeo.</p>
+          <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-1 text-[11px] text-slate-500">Imagens cinematográficas com zoom e deslocamento.</p></div>
+          <p className="text-[10px] leading-relaxed text-slate-500">O diretor visual evita imagens desnecessárias. A composição mantém uma única linha temporal e áudio contínuo.</p>
         </aside>
       </div>
 
@@ -493,17 +505,17 @@ export default function HybridVideoWorkspace({
           </div>
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
+            {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens preparadas: {imageProgress.done}/{imageProgress.total}</p>}
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Kinetic</option><option value="whiteboard">Whiteboard</option></select></div>
-              <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Impacto tipográfico</option><option value="image">Imagem dinâmica</option></select></div>
+              <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
             </article>)}
           </div>
         </div>
       )}
 
       {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>setCurrent(e.currentTarget.currentTime)} onEnded={()=>setPlaying(false)} className="hidden"/>}
-      {whiteboardFrame && <iframe ref={whiteboardFrameRef} title="Renderizador Whiteboard interno" srcDoc={whiteboardFrame} onLoad={() => renderFrame(current)} sandbox="allow-scripts allow-same-origin" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed -left-[12000px] top-0 h-px w-px opacity-0"/>}
-      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância dos dois renderizadores.</div>
+      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
 }
