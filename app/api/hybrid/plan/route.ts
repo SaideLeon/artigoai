@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
+import {
+  normalizeHybridScenes,
+  type HybridPlanScene,
+} from "@/lib/hybrid/plan-rules";
 import { pickUserTextProvider, resolveUserRuntimeKeysForRequest } from "@/lib/user-api-keys";
-import { clampWordsToDuration, type WhiteboardWord } from "@/lib/whiteboard/srt";
+import { clampWordsToDuration } from "@/lib/whiteboard/srt";
 
 export const maxDuration = 45;
-
-type HybridScene = {
-  id: string;
-  startTime: number;
-  endTime: number;
-  engine: "kinetic" | "image";
-  narration: string;
-  visualGoal: string;
-  kineticText: string;
-  imagePrompt: string;
-  transition: "cut" | "fade" | "wipe";
-  reason: string;
-};
 
 function extractJson(raw: string): unknown {
   const start = raw.indexOf("{");
@@ -54,11 +45,12 @@ DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
 
 CRITÉRIOS DE DIREÇÃO:
-- KINETIC: frases de impacto, conceitos abstratos, números, perguntas fortes, slogans e conclusões que merecem tipografia grande e ritmo.
-- IMAGE: situações, pessoas, lugares, histórias e exemplos em que uma fotografia cinematográfica acrescenta compreensão.
-- ECONOMIA: não gere imagem para cada frase. Use KINETIC quando a imagem for decorativa ou redundante. No máximo 8 cenas IMAGE por vídeo; em geral, mantenha entre 25% e 40% das cenas como IMAGE. Agrupe frases da mesma ideia para reutilizar uma imagem durante vários segundos.
+- MAIORIA DE IMAGENS (obrigatório): a maior parte do vídeo (entre 65% e 85% das cenas, até 14 cenas IMAGE) deve usar o motor "image". Sempre deve haver MAIS cenas "image" do que cenas "kinetic".
+- KINETIC (uso focado): use "kinetic" APENAS:
+  1) Nos PRIMEIROS SEGUNDOS do vídeo (cena 1, começando em 0s com duração aproximada de 2s a 5s) para gerar gancho e chamar atenção imediata;
+  2) Nas CITAÇÕES (frases citadas, entre aspas, provérbios ou falas atribuídas a alguém como "como disse...", "segundo...", "nas palavras de...").
+- IMAGE: use "image" em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Agrupe frases da mesma ideia em cenas visuais de 4s a 10s com composição rica e legendas em baixo.
 - imagePrompt deve descrever uma imagem vertical 9:16, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
-- Não alternar mecanicamente. Mantenha o mesmo motor quando a ideia visual ainda estiver em desenvolvimento.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. Primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal da transcrição.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
@@ -67,17 +59,17 @@ CRITÉRIOS DE DIREÇÃO:
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"prompt da imagem cinematográfica ou vazio","transition":"cut","reason":"justificativa"}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica 9:16","transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
-    const scenes: HybridScene[] = parsed.scenes.slice(0, 24).map((raw, index) => {
+    const rawScenes: HybridPlanScene[] = parsed.scenes.slice(0, 24).map((raw, index) => {
       const s = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const startTime = Math.max(0, Math.min(duration, Number(s.startTime ?? 0)));
       const endTime = Math.max(startTime + 0.5, Math.min(duration, Number(s.endTime ?? duration)));
-      const engine: HybridScene["engine"] = s.engine === "image" ? "image" : "kinetic";
+      const engine: HybridPlanScene["engine"] = s.engine === "image" ? "image" : "kinetic";
       return {
         id: typeof s.id === "string" ? s.id.slice(0, 40) : `scene-${index + 1}`,
         startTime, endTime, engine,
@@ -85,12 +77,12 @@ Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do in
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
         kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 100) : "",
         imagePrompt: typeof s.imagePrompt === "string" ? s.imagePrompt.slice(0, 1200) : "",
-        transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridScene["transition"],
+        transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridPlanScene["transition"],
         reason: typeof s.reason === "string" ? s.reason.slice(0, 220) : "",
       };
     }).filter(s => s.endTime > s.startTime && s.narration.trim());
-    if (!scenes.length) throw new Error("A IA não conseguiu montar cenas utilizáveis.");
-    scenes.sort((a, b) => a.startTime - b.startTime);
+    if (!rawScenes.length) throw new Error("A IA não conseguiu montar cenas utilizáveis.");
+    const scenes = normalizeHybridScenes(rawScenes, duration);
     return NextResponse.json({ scenes, durationSeconds: duration, provider: result.provedor, model: result.modelo, usedOwnKey: Boolean(result.usedOwnKey) });
   } catch (error) {
     return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao criar o plano híbrido." }, { status: 500 });
