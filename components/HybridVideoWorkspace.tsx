@@ -97,74 +97,66 @@ export default function HybridVideoWorkspace({
     return Math.max(0, index);
   }, []);
 
-  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, scene: Scene) => {
+  // Camada única de tipografia sincronizada. É desenhada por cima de ambos os motores,
+  // para que a escolha Whiteboard nunca esconda nem congele a palavra principal.
+  const drawKineticWord = useCallback((ctx: CanvasRenderingContext2D, time: number) => {
     const W = 1080, H = 1920;
-    const wordIndex = wordsRef.current.findIndex(word => time >= word.ini && time < word.fim);
-    const active = wordIndex >= 0 ? wordsRef.current[wordIndex] : undefined;
-    const previous = wordsRef.current.filter(word => word.fim <= time).slice(-4).map(word => word.w).join(" ");
-    const progress = active ? clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1) : 0;
-    const colors = ["#A78BFA", "#22D3EE", "#F9A8D4"];
+    const list = wordsRef.current;
+    if (!list.length) return;
 
+    // Preferir a palavra cujo intervalo contém o instante. Em pequenas lacunas
+    // entre timestamps, manter a palavra anterior até começar a seguinte.
+    let activeIndex = list.findIndex(word => time >= word.ini && time < word.fim);
+    if (activeIndex < 0) {
+      activeIndex = list.findIndex(word => time < word.ini);
+      activeIndex = activeIndex <= 0 ? 0 : activeIndex - 1;
+    }
+    const active = list[activeIndex];
+    if (!active) return;
+
+    const word = String(active.w ?? "").trim().toLocaleUpperCase();
+    if (!word) return;
+
+    const elapsed = clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1);
+    const fadeIn = clamp(elapsed / .14, 0, 1);
+    const scale = .82 + .18 * (1 - Math.pow(1 - elapsed, 3));
+    const maxWidth = W - 120;
+    let size = 300;
+    ctx.save();
+    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    while (ctx.measureText(word).width > maxWidth && size > 72) {
+      size -= 8;
+      ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    }
+    const palette = ["#A78BFA", "#22D3EE", "#F9A8D4"];
+    const color = palette[activeIndex % palette.length];
+    ctx.globalAlpha = fadeIn;
+    ctx.translate(W / 2, H * .5);
+    ctx.scale(scale, scale);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = "rgba(0,0,0,.72)";
+    ctx.strokeText(word, 0, 0, maxWidth);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 34;
+    ctx.fillStyle = color;
+    ctx.fillText(word, 0, 0, maxWidth);
+    ctx.restore();
+  }, []);
+
+  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
+    const W = 1080, H = 1920;
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, "#09090F");
     bg.addColorStop(.55, "#17132A");
     bg.addColorStop(1, "#050505");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = "#E5E7EB";
-    ctx.font = "700 30px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText("IDEIA / EM MOVIMENTO", 76, 110);
-    ctx.textAlign = "right";
-    ctx.fillText(`${Math.floor(time).toString().padStart(2, "0")}s`, W - 76, 110);
-    ctx.fillStyle = "#303044";
-    ctx.fillRect(76, 145, W - 152, 8);
-    ctx.fillStyle = "#22D3EE";
-    ctx.fillRect(76, 145, (W - 152) * clamp(time / Math.max(1, durationRef.current), 0, 1), 8);
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255,255,255,.48)";
-    ctx.font = "500 44px Arial";
-    ctx.fillText(previous.toUpperCase().slice(-38), 76, H * .34);
-
-    const phrase = (scene.kineticText || scene.narration).trim().toUpperCase();
-    const text = phrase.length > 58 ? phrase.slice(0, 55) + "…" : phrase;
-    ctx.save();
-    ctx.translate(W / 2, H * .51);
-    const pop = .92 + .08 * Math.min(1, progress * 2.5);
-    ctx.scale(pop, pop);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    let size = text.length > 28 ? 112 : text.length > 17 ? 150 : 205;
-    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-    while (ctx.measureText(text).width > W - 130 && size > 66) {
-      size -= 6;
-      ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-    }
-    const gradient = ctx.createLinearGradient(-W * .42, 0, W * .42, 0);
-    gradient.addColorStop(0, colors[0]);
-    gradient.addColorStop(.5, colors[1]);
-    gradient.addColorStop(1, colors[2]);
-    ctx.shadowColor = "rgba(34,211,238,.25)";
-    ctx.shadowBlur = 32;
-    ctx.fillStyle = gradient;
-    ctx.fillText(text, 0, 0, W - 120);
-    ctx.restore();
-
-    if (active) {
-      ctx.fillStyle = "#F8FAFC";
-      ctx.font = "700 44px Arial";
-      ctx.textAlign = "center";
-      ctx.fillText(active.w, W / 2, H - 180);
-    }
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#22D3EE";
-    ctx.fillRect(76, H - 105, 110, 8);
-    ctx.fillStyle = "#F2F2F2";
-    ctx.font = "700 28px monospace";
-    ctx.fillText("KINETIC TYPOGRAPHY", 76, H - 48);
-  }, []);
+    drawKineticWord(ctx, time);
+  }, [drawKineticWord]);
 
   const renderFrame = useCallback((time: number) => {
     const canvas = canvasRef.current;
@@ -221,7 +213,12 @@ export default function HybridVideoWorkspace({
         ctx.restore();
       }
     }
-  }, [activeSceneAt, drawKinetic]);
+    // No modo Whiteboard, preservar a ilustração original como fundo e colocar
+    // a palavra sincronizada em primeiro plano. Assim não há legendas pequenas
+    // a substituir o texto principal nem congelamento da palavra entre cenas.
+    if (scene.engine === "whiteboard") drawKineticWord(ctx, t);
+
+  }, [activeSceneAt, drawKinetic, drawKineticWord]);
 
   const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
     setError("");
