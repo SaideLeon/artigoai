@@ -8,6 +8,7 @@ import ArticleWorkspace from "@/components/ArticleWorkspace";
 import WhiteboardVideoWorkspace, {
   type ExternalWhiteboardPackage,
 } from "@/components/WhiteboardVideoWorkspace";
+import KineticTypographyWorkspace from "@/components/KineticTypographyWorkspace";
 import AudioStudioWorkspace, {
   type AudioToWhiteboardTransfer,
 } from "@/components/AudioStudioWorkspace";
@@ -3008,6 +3009,12 @@ export default function ArticleStudioApp() {
                   );
                 }}
               />
+            </div>
+          )}
+
+          {activeTab === "kinetic" && (
+            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
+              <KineticTypographyWorkspace />
             </div>
           )}
 
