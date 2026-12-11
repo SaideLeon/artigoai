@@ -35,6 +35,110 @@ type HybridVideoWorkspaceProps = {
   planoGeracao?: PlanoGeracao;
 };
 
+const ENABLE_CAMERA_FX = true;
+
+const DUST_COUNT_NORMAL = 40;
+const DUST_COUNT_REDUCED = 20;
+
+type DustParticle = {
+  x0: number;
+  y0: number;
+  radius: number;
+  speedY: number;
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
+  alpha: number;
+};
+
+type MistFxAssets = {
+  layerA: HTMLCanvasElement;
+  layerB: HTMLCanvasElement;
+  dustSprite: HTMLCanvasElement;
+  shade: CanvasGradient;
+};
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) || 1;
+}
+
+function createSeededRng(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildSceneDustParticles(sceneId: string, width: number, height: number): DustParticle[] {
+  const rng = createSeededRng(hashSeed(sceneId));
+  const particles: DustParticle[] = new Array(DUST_COUNT_NORMAL);
+  for (let i = 0; i < DUST_COUNT_NORMAL; i++) {
+    particles[i] = {
+      x0: rng() * width,
+      y0: rng() * height,
+      radius: 1.6 + rng() * 2.4,
+      speedY: 18 + rng() * 34,
+      swayAmp: 8 + rng() * 18,
+      swayFreq: 0.6 + rng() * 1.1,
+      swayPhase: rng() * Math.PI * 2,
+      alpha: 0.3 + rng() * 0.3,
+    };
+  }
+  return particles;
+}
+
+function createMistTextureCanvas(
+  width: number,
+  height: number,
+  seed: number,
+  blobs: number
+): HTMLCanvasElement {
+  const off = document.createElement("canvas");
+  off.width = width;
+  off.height = height;
+  const ctx = off.getContext("2d");
+  if (!ctx) return off;
+  const rng = createSeededRng(seed);
+  for (let i = 0; i < blobs; i++) {
+    const cx = rng() * width;
+    const cy = height * (0.18 + rng() * 0.76);
+    const r = 140 + rng() * 220;
+    const peak = 0.28 + rng() * 0.34;
+    for (let dx = -width; dx <= width; dx += width) {
+      const grad = ctx.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, r);
+      grad.addColorStop(0, `rgba(235,244,255,${peak})`);
+      grad.addColorStop(0.5, `rgba(220,235,255,${peak * 0.38})`);
+      grad.addColorStop(1, "rgba(220,235,255,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx + dx - r, cy - r, r * 2, r * 2);
+    }
+  }
+  return off;
+}
+
+function createDustSpriteCanvas(): HTMLCanvasElement {
+  const sprite = document.createElement("canvas");
+  sprite.width = 32;
+  sprite.height = 32;
+  const ctx = sprite.getContext("2d");
+  if (!ctx) return sprite;
+  const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, "rgba(255,252,240,1)");
+  grad.addColorStop(0.45, "rgba(255,250,235,0.55)");
+  grad.addColorStop(1, "rgba(255,250,235,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 32);
+  return sprite;
+}
+
 const stamp = (value: number) => {
   const m = Math.floor(value / 60);
   return `${m}:${(value % 60).toFixed(1).padStart(4, "0")}`;
@@ -77,6 +181,11 @@ export default function HybridVideoWorkspace({
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
   const durationRef = useRef(0);
+  const mistAssetsRef = useRef<MistFxAssets | null>(null);
+  const dustBySceneRef = useRef<Record<string, DustParticle[]>>({});
+  const dustCountRef = useRef<number>(DUST_COUNT_NORMAL);
+  const lastFrameAtRef = useRef<number>(0);
+  const slowFramesRef = useRef<number>(0);
 
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [audio, setAudio] = useState<File | null>(null);
@@ -193,18 +302,113 @@ export default function HybridVideoWorkspace({
         const W = canvas.width, H = canvas.height;
         const scale = Math.max(W / image.naturalWidth, H / image.naturalHeight);
         const baseW = image.naturalWidth * scale, baseH = image.naturalHeight * scale;
-        const progress = clamp((t - scene.startTime) / Math.max(.1, scene.endTime - scene.startTime), 0, 1);
-        const zoom = 1.04 + progress * .10;
-        const drift = Math.sin(progress * Math.PI) * 22;
-        const dw = baseW * zoom, dh = baseH * zoom;
-        ctx.save();
-        ctx.translate(W / 2 + drift, H / 2);
-        ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
-        ctx.restore();
-        const shade = ctx.createLinearGradient(0, 0, 0, H);
-        shade.addColorStop(0, "rgba(0,0,0,.12)");
-        shade.addColorStop(1, "rgba(0,0,0,.30)");
-        ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+        const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
+        const sceneDuration = Math.max(.1, sceneEnd - scene.startTime);
+        const sceneElapsed = Math.max(0, t - scene.startTime);
+        const progress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        if (ENABLE_CAMERA_FX) {
+          let zoom = 1;
+          try {
+            zoom = 1 + 0.12 * (1 - Math.cos(2 * Math.PI * progress)) / 2;
+            if (zoom > 1.12) zoom = 1.12;
+          } catch {
+            zoom = 1;
+          }
+          const dw = baseW * zoom, dh = baseH * zoom;
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.translate(W / 2, H / 2);
+          ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
+
+          const fxShade = mistAssetsRef.current?.shade;
+          if (fxShade) {
+            ctx.fillStyle = fxShade; ctx.fillRect(0, 0, W, H);
+          } else {
+            const shade = ctx.createLinearGradient(0, 0, 0, H);
+            shade.addColorStop(0, "rgba(0,0,0,.12)");
+            shade.addColorStop(1, "rgba(0,0,0,.30)");
+            ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+          }
+
+          try {
+            if (!mistAssetsRef.current) {
+              const shade = ctx.createLinearGradient(0, 0, 0, H);
+              shade.addColorStop(0, "rgba(0,0,0,.12)");
+              shade.addColorStop(1, "rgba(0,0,0,.30)");
+              mistAssetsRef.current = {
+                layerA: createMistTextureCanvas(W, H, 104729, 10),
+                layerB: createMistTextureCanvas(W, H, 224737, 10),
+                dustSprite: createDustSpriteCanvas(),
+                shade,
+              };
+            }
+            const fxAssets = mistAssetsRef.current;
+
+            const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
+            if (nowMs > 0) {
+              const dtMs = nowMs - lastFrameAtRef.current;
+              if (lastFrameAtRef.current > 0 && dtMs > 28 && dtMs < 500) {
+                slowFramesRef.current += 1;
+                if (slowFramesRef.current >= 6) {
+                  dustCountRef.current = DUST_COUNT_REDUCED;
+                }
+              } else if (dtMs > 0 && dtMs <= 24) {
+                slowFramesRef.current = 0;
+              }
+              lastFrameAtRef.current = nowMs;
+            }
+
+            let dustList = dustBySceneRef.current[scene.id];
+            if (!dustList) {
+              dustList = buildSceneDustParticles(scene.id, W, H);
+              dustBySceneRef.current[scene.id] = dustList;
+            }
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+
+            // Névoa: 2 camadas pré-renderizadas movendo-se lentamente em direções opostas
+            const mistAOffset = ((sceneElapsed * 24) % W + W) % W;
+            ctx.globalAlpha = 0.21;
+            ctx.drawImage(fxAssets.layerA, mistAOffset - W, 0, W, H);
+            ctx.drawImage(fxAssets.layerA, mistAOffset, 0, W, H);
+
+            const mistBOffset = ((-sceneElapsed * 18) % W + W) % W;
+            ctx.globalAlpha = 0.16;
+            ctx.drawImage(fxAssets.layerB, mistBOffset - W, 0, W, H);
+            ctx.drawImage(fxAssets.layerB, mistBOffset, 0, W, H);
+
+            // Poeira: partículas pré-geradas com seed por cena (40 ou 20 se houver queda de FPS)
+            const activeCount = Math.min(dustCountRef.current, dustList.length);
+            for (let i = 0; i < activeCount; i++) {
+              const p = dustList[i];
+              const px = p.x0 + Math.sin(sceneElapsed * p.swayFreq + p.swayPhase) * p.swayAmp;
+              const py = ((p.y0 - sceneElapsed * p.speedY) % H + H) % H;
+              const size = p.radius * 2;
+              ctx.globalAlpha = p.alpha;
+              ctx.drawImage(fxAssets.dustSprite, px - p.radius, py - p.radius, size, size);
+            }
+            ctx.restore();
+          } catch {
+            // Falha nos efeitos não interrompe a renderização da imagem
+          }
+        } else {
+          const zoom = 1.04 + progress * .10;
+          const drift = Math.sin(progress * Math.PI) * 22;
+          const dw = baseW * zoom, dh = baseH * zoom;
+          ctx.save();
+          ctx.translate(W / 2 + drift, H / 2);
+          ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+          ctx.restore();
+          const shade = ctx.createLinearGradient(0, 0, 0, H);
+          shade.addColorStop(0, "rgba(0,0,0,.12)");
+          shade.addColorStop(1, "rgba(0,0,0,.30)");
+          ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
+        }
       } else {
         ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "#A78BFA"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
