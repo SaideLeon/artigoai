@@ -167,7 +167,7 @@ export default function KineticTypographyWorkspace() {
   const exportVideo = async () => {
     const canvas = canvasRef.current, audio = audioRef.current;
     if (!canvas || !audio || !audioUrl) return;
-    if (!("captureStream" in canvas) || typeof MediaRecorder === "undefined" || !audio.captureStream) {
+    const audioWithCapture = audio as HTMLAudioElement & { captureStream?: () => MediaStream };\n    if (!("captureStream" in canvas) || typeof MediaRecorder === "undefined" || !audioWithCapture.captureStream) {
       setError("Este navegador não oferece gravação sincronizada. Use Chrome atualizado ou exporte no computador.");
       return;
     }
@@ -175,7 +175,7 @@ export default function KineticTypographyWorkspace() {
     try {
       audio.pause(); audio.currentTime = 0;
       const canvasStream = canvas.captureStream(30);
-      const audioStream = audio.captureStream();
+      const audioStream = audioWithCapture.captureStream();
       const stream = new MediaStream([...canvasStream.getVideoTracks(), ...audioStream.getAudioTracks()]);
       const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((x) => MediaRecorder.isTypeSupported(x));
       if (!mime) throw new Error("Formato WebM não suportado neste navegador.");
