@@ -226,6 +226,77 @@ function cameraZoom(progress: number, maxScale: number): number {
   return 1 + (maxScale - 1) * eased;
 }
 
+type ImageSubtitleChunk = {
+  startTime: number;
+  endTime: number;
+  words: WhiteboardWord[];
+};
+
+function buildImageSubtitleChunks(words: WhiteboardWord[]): ImageSubtitleChunk[] {
+  if (!words.length) return [];
+  const chunks: ImageSubtitleChunk[] = [];
+  let currentWords: WhiteboardWord[] = [];
+  let charCount = 0;
+
+  const flush = () => {
+    if (!currentWords.length) return;
+    chunks.push({
+      startTime: currentWords[0].ini,
+      endTime: currentWords[currentWords.length - 1].fim,
+      words: currentWords,
+    });
+    currentWords = [];
+    charCount = 0;
+  };
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const token = String(word.w ?? "").trim();
+    if (!token) continue;
+    const prev = currentWords[currentWords.length - 1];
+    const pauseGap = prev ? word.ini - prev.fim : 0;
+    const nextChars = charCount + (currentWords.length ? 1 : 0) + token.length;
+
+    if (
+      currentWords.length > 0 &&
+      (pauseGap > 0.55 || currentWords.length >= 4 || nextChars > 28)
+    ) {
+      flush();
+    }
+
+    currentWords.push({ ...word, w: token });
+    charCount += (currentWords.length > 1 ? 1 : 0) + token.length;
+
+    if (/[.!?;:…]$/.test(token)) {
+      flush();
+    }
+  }
+  flush();
+  return chunks;
+}
+
+function drawRoundedBoxPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
 function isRenderedImageSolidBlack(img: HTMLImageElement): boolean {
   try {
     const sampleCanvas = document.createElement("canvas");
@@ -262,6 +333,7 @@ export default function HybridVideoWorkspace({
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
+  const subtitleChunksRef = useRef<ImageSubtitleChunk[]>([]);
   const durationRef = useRef(0);
   const playingRef = useRef(false);
   const mistAssetsRef = useRef<MistFxAssets | null>(null);
@@ -290,7 +362,10 @@ export default function HybridVideoWorkspace({
   const [videoMime, setVideoMime] = useState("");
 
   useEffect(() => { scenesRef.current = scenes; }, [scenes]);
-  useEffect(() => { wordsRef.current = words; }, [words]);
+  useEffect(() => {
+    wordsRef.current = words;
+    subtitleChunksRef.current = buildImageSubtitleChunks(words);
+  }, [words]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
 
   useEffect(() => () => {
@@ -372,6 +447,126 @@ export default function HybridVideoWorkspace({
     ctx.fillRect(0, 0, W, H);
     drawKineticWord(ctx, time);
   }, [drawKineticWord]);
+
+  const drawImageSubtitle = useCallback((ctx: CanvasRenderingContext2D, time: number) => {
+    const chunks = subtitleChunksRef.current;
+    if (!chunks.length) return;
+
+    let chunkIndex = -1;
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const nextStart = i + 1 < chunks.length ? chunks[i + 1].startTime : chunk.endTime + 0.35;
+      const holdUntil = Math.min(chunk.endTime + 0.3, nextStart);
+      if (time >= chunk.startTime && time <= holdUntil) {
+        chunkIndex = i;
+        break;
+      }
+    }
+    if (chunkIndex < 0) return;
+
+    const chunk = chunks[chunkIndex];
+    let activeWordIdx = chunk.words.findIndex(w => time >= w.ini && time < w.fim);
+    if (activeWordIdx < 0) {
+      for (let i = chunk.words.length - 1; i >= 0; i--) {
+        if (time >= chunk.words[i].ini) {
+          activeWordIdx = i;
+          break;
+        }
+      }
+    }
+
+    const W = 1080, H = 1920;
+    const maxTextWidth = W - 150;
+    let fontSize = 52;
+
+    ctx.save();
+    const layoutLines = (size: number) => {
+      ctx.font = `700 ${size}px "Inter", "Segoe UI", Arial, sans-serif`;
+      const spaceW = ctx.measureText(" ").width;
+      const measured = chunk.words.map((word, idx) => ({
+        word,
+        idx,
+        width: ctx.measureText(word.w).width,
+      }));
+      const totalSingle =
+        measured.reduce((sum, item) => sum + item.width, 0) +
+        Math.max(0, measured.length - 1) * spaceW;
+
+      if (totalSingle <= maxTextWidth || measured.length <= 1) {
+        return {
+          spaceW,
+          lines: [{ items: measured, width: totalSingle }],
+        };
+      }
+
+      const splitAt = Math.ceil(measured.length / 2);
+      const first = measured.slice(0, splitAt);
+      const second = measured.slice(splitAt);
+      const widthA =
+        first.reduce((sum, item) => sum + item.width, 0) +
+        Math.max(0, first.length - 1) * spaceW;
+      const widthB =
+        second.reduce((sum, item) => sum + item.width, 0) +
+        Math.max(0, second.length - 1) * spaceW;
+      return {
+        spaceW,
+        lines: [
+          { items: first, width: widthA },
+          { items: second, width: widthB },
+        ],
+      };
+    };
+
+    let layout = layoutLines(fontSize);
+    while (
+      fontSize > 38 &&
+      layout.lines.some(line => line.width > maxTextWidth)
+    ) {
+      fontSize -= 2;
+      layout = layoutLines(fontSize);
+    }
+
+    const lineHeight = Math.round(fontSize * 1.28);
+    const maxLineWidth = Math.max(...layout.lines.map(line => line.width));
+    const padX = 32;
+    const padY = 18;
+    const boxW = Math.min(W - 88, maxLineWidth + padX * 2);
+    const boxH = layout.lines.length * lineHeight + padY * 2;
+    const fadeIn = clamp((time - chunk.startTime) / 0.12, 0, 1);
+    const offsetY = (1 - fadeIn) * 6;
+    const centerY = H * 0.83 + offsetY;
+    const boxX = (W - boxW) / 2;
+    const boxY = centerY - boxH / 2;
+
+    ctx.globalAlpha = fadeIn;
+    drawRoundedBoxPath(ctx, boxX, boxY, boxW, boxH, 22);
+    ctx.fillStyle = "rgba(8, 10, 16, 0.58)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+
+    for (let li = 0; li < layout.lines.length; li++) {
+      const line = layout.lines[li];
+      const lineY = boxY + padY + lineHeight * (li + 0.5);
+      let cursorX = (W - line.width) / 2;
+      for (const item of line.items) {
+        const isActive = item.idx === activeWordIdx;
+        ctx.strokeText(item.word.w, cursorX, lineY);
+        ctx.fillStyle = isActive ? "#FDE047" : "#F8FAFC";
+        ctx.fillText(item.word.w, cursorX, lineY);
+        cursorX += item.width + layout.spaceW;
+      }
+    }
+
+    ctx.restore();
+  }, []);
 
   const renderFrame = useCallback((time: number) => {
     const canvas = canvasRef.current;
@@ -565,11 +760,15 @@ export default function HybridVideoWorkspace({
         ctx.restore();
       }
     }
+    if (scene.engine !== "kinetic") {
+      drawImageSubtitle(ctx, t);
+    }
+
     // Os motores são exclusivos por cena: no Whiteboard, o lápis e os desenhos
     // ocupam o ecrã sem a camada cinética. A tipografia colorida só aparece
     // nas cenas Kinetic, incluindo os segmentos de fundo preto.
 
-  }, [activeSceneAt, drawKinetic]);
+  }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
 
   const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
     setError("");
