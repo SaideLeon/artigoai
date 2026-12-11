@@ -36,6 +36,7 @@ type HybridVideoWorkspaceProps = {
 };
 
 const ENABLE_CAMERA_FX = true;
+const TEXT_GLOW_INTENSITY = 0.3;
 
 const DUST_COUNT_NORMAL = 40;
 const DUST_COUNT_REDUCED = 20;
@@ -269,8 +270,17 @@ export default function HybridVideoWorkspace({
     ctx.lineWidth = 12;
     ctx.strokeStyle = "rgba(0,0,0,.72)";
     ctx.strokeText(word, 0, 0, maxWidth);
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 34;
+    const glowIntensity = clamp(TEXT_GLOW_INTENSITY, 0, 1);
+    if (glowIntensity > 0) {
+      ctx.globalAlpha = fadeIn * glowIntensity;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = color;
+      ctx.fillText(word, 0, 0, maxWidth);
+    }
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "transparent";
+    ctx.globalAlpha = fadeIn;
     ctx.fillStyle = color;
     ctx.fillText(word, 0, 0, maxWidth);
     ctx.restore();
