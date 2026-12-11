@@ -444,7 +444,7 @@ export default function KineticTypographyWorkspace() {
                 {words.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{words.slice(0, 10).map((word, i) => <span key={i} className="rounded bg-white px-1.5 py-1 text-[10px] dark:bg-slate-800">{word.w}</span>)}{words.length > 10 && <span className="px-1 text-slate-500">+{words.length - 10}</span>}</div>}
                 <div className="mt-2 flex flex-wrap gap-3">
                   {words.length > 0 && <button type="button" onClick={downloadSrt} className="font-semibold text-indigo-600 dark:text-indigo-400">Baixar SRT</button>}
-                  <button type="button" onClick={() => downloadFile(audioName || "locucao", audioBytes || new Uint8Array(), audioMime || "audio/mpeg")} className="font-semibold text-slate-600 dark:text-slate-300">Baixar áudio</button>
+                  <button type="button" onClick={() => downloadFile(audioName || "locucao", new Uint8Array(audioBytes || []).buffer, audioMime || "audio/mpeg")} className="font-semibold text-slate-600 dark:text-slate-300">Baixar áudio</button>
                 </div>
               </div>
             )}
