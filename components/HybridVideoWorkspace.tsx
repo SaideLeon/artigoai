@@ -213,10 +213,9 @@ export default function HybridVideoWorkspace({
         ctx.restore();
       }
     }
-    // No modo Whiteboard, preservar a ilustração original como fundo e colocar
-    // a palavra sincronizada em primeiro plano. Assim não há legendas pequenas
-    // a substituir o texto principal nem congelamento da palavra entre cenas.
-    if (scene.engine === "whiteboard") drawKineticWord(ctx, t);
+    // Os motores são exclusivos por cena: no Whiteboard, o lápis e os desenhos
+    // ocupam o ecrã sem a camada cinética. A tipografia colorida só aparece
+    // nas cenas Kinetic, incluindo os segmentos de fundo preto.
 
   }, [activeSceneAt, drawKinetic, drawKineticWord]);
 
