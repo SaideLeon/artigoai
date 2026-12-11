@@ -220,6 +220,12 @@ const stamp = (value: number) => {
 };
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
+function cameraZoom(progress: number, maxScale: number): number {
+  const tri = progress < 0.5 ? progress * 2 : (1 - progress) * 2; // 0 → 1 → 0
+  const eased = 1 - (1 - tri) * (1 - tri); // com velocidade nas pontas, suave só no pico
+  return 1 + (maxScale - 1) * eased;
+}
+
 function isRenderedImageSolidBlack(img: HTMLImageElement): boolean {
   try {
     const sampleCanvas = document.createElement("canvas");
@@ -411,8 +417,7 @@ export default function HybridVideoWorkspace({
           let zoom = 1;
           try {
             const maxScale = Math.min(ZOOM_MAX_SCALE, 1.12);
-            zoom = 1 + (maxScale - 1) * (1 - Math.cos(2 * Math.PI * progress)) / 2;
-            if (zoom > maxScale) zoom = maxScale;
+            zoom = cameraZoom(progress, maxScale);
           } catch {
             zoom = 1;
           }
@@ -449,10 +454,10 @@ export default function HybridVideoWorkspace({
             }
             const fxAssets = mistAssetsRef.current;
 
-            let dustList = dustBySceneRef.current[scene.id];
+            let dustList = dustBySceneRef.current["global"];
             if (!dustList) {
-              dustList = buildSceneDustParticles(scene.id, W, H);
-              dustBySceneRef.current[scene.id] = dustList;
+              dustList = buildSceneDustParticles("global", W, H);
+              dustBySceneRef.current["global"] = dustList;
             }
 
             ctx.save();
@@ -462,12 +467,12 @@ export default function HybridVideoWorkspace({
             // Névoa: 2 camadas pré-renderizadas movendo-se lentamente em direções opostas
             const fogA = clamp(FOG_OPACITY, 0.2, 0.35);
             const fogB = clamp(fogA * 0.78, 0.2, 0.35);
-            const mistAOffset = ((sceneElapsed * 24) % W + W) % W;
+            const mistAOffset = ((t * 24) % W + W) % W;
             ctx.globalAlpha = fogA;
             ctx.drawImage(fxAssets.layerA, mistAOffset - W, 0, W, H);
             ctx.drawImage(fxAssets.layerA, mistAOffset, 0, W, H);
 
-            const mistBOffset = ((-sceneElapsed * 18) % W + W) % W;
+            const mistBOffset = ((-t * 18) % W + W) % W;
             ctx.globalAlpha = fogB;
             ctx.drawImage(fxAssets.layerB, mistBOffset - W, 0, W, H);
             ctx.drawImage(fxAssets.layerB, mistBOffset, 0, W, H);
@@ -476,8 +481,8 @@ export default function HybridVideoWorkspace({
             const activeCount = Math.min(dustCountRef.current, dustList.length);
             for (let i = 0; i < activeCount; i++) {
               const p = dustList[i];
-              const px = ((p.x0 + Math.sin(sceneElapsed * p.swayFreq + p.swayPhase) * p.swayAmp) % W + W) % W;
-              const py = ((p.y0 - sceneElapsed * p.speedY) % H + H) % H;
+              const px = ((p.x0 + Math.sin(t * p.swayFreq + p.swayPhase) * p.swayAmp) % W + W) % W;
+              const py = ((p.y0 - t * p.speedY) % H + H) % H;
               const size = p.radius * 2;
               ctx.globalAlpha = p.alpha;
               ctx.drawImage(
@@ -530,8 +535,32 @@ export default function HybridVideoWorkspace({
         const previous = list[index - 1];
         if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
         else {
-          const previousImage = imageRefs.current[previous.id];
-          if (previousImage?.complete && previousImage.naturalWidth) ctx.drawImage(previousImage, 0, 0, canvas.width, canvas.height);
+          const previousImage = preparedImageRefs.current[previous.id] || imageRefs.current[previous.id];
+          const prevW = previousImage
+            ? previousImage instanceof HTMLImageElement
+              ? previousImage.naturalWidth
+              : previousImage.width
+            : 0;
+          const prevH = previousImage
+            ? previousImage instanceof HTMLImageElement
+              ? previousImage.naturalHeight
+              : previousImage.height
+            : 0;
+          const prevReady = Boolean(
+            previousImage &&
+              prevW > 0 &&
+              prevH > 0 &&
+              (!(previousImage instanceof HTMLImageElement) || previousImage.complete)
+          );
+          if (previousImage && prevReady) {
+            const W = canvas.width, H = canvas.height;
+            const prevScale = Math.max(W / prevW, H / prevH);
+            const drawW = prevW * prevScale;
+            const drawH = prevH * prevScale;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(previousImage, (W - drawW) / 2, (H - drawH) / 2, drawW, drawH);
+          }
         }
         ctx.restore();
       }
@@ -673,8 +702,8 @@ export default function HybridVideoWorkspace({
               }
               imageRefs.current[scene.id] = img;
               preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
-              if (!dustBySceneRef.current[scene.id]) {
-                dustBySceneRef.current[scene.id] = buildSceneDustParticles(scene.id, 1080, 1920);
+              if (!dustBySceneRef.current["global"]) {
+                dustBySceneRef.current["global"] = buildSceneDustParticles("global", 1080, 1920);
               }
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
@@ -738,8 +767,8 @@ export default function HybridVideoWorkspace({
           }
           imageRefs.current[scene.id] = img;
           preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
-          if (!dustBySceneRef.current[scene.id]) {
-            dustBySceneRef.current[scene.id] = buildSceneDustParticles(scene.id, 1080, 1920);
+          if (!dustBySceneRef.current["global"]) {
+            dustBySceneRef.current["global"] = buildSceneDustParticles("global", 1080, 1920);
           }
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
