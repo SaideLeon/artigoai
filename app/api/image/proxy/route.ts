@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-export const runtime = "nodejs";
 export const maxDuration = 20;
 
 const ALLOWED_HOSTS = new Set(["files.oaiusercontent.com", "oaidalleapiprodscus.blob.core.windows.net"]);
