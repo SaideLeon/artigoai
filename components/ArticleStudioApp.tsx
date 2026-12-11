@@ -2756,7 +2756,7 @@ export default function ArticleStudioApp() {
   const totalFavoritos = artigosSalvos.filter((a) => a.favorito).length;
 
   return (
-    <div className="flex min-h-screen xl:h-screen xl:overflow-hidden bg-[#F4F6FB] dark:bg-slate-950 transition-colors duration-150">
+    <div className="flex h-dvh min-h-0 overflow-hidden bg-[#F4F6FB] dark:bg-slate-950 transition-colors duration-150">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -2778,7 +2778,7 @@ export default function ArticleStudioApp() {
         unreadInboxCount={unreadInboxCount}
       />
 
-      <div className="flex min-w-0 min-h-0 flex-1 flex-col xl:overflow-hidden px-2.5 py-2 sm:px-4">
+      <div className="flex h-full min-w-0 min-h-0 flex-1 flex-col overflow-hidden px-2.5 py-2 sm:px-4">
         <div className="shrink-0">
           <TopBar
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -2792,7 +2792,7 @@ export default function ArticleStudioApp() {
           />
         </div>
 
-        <div className="mx-auto flex min-h-0 w-full maximize-container flex-1 flex-col gap-4 pb-6 xl:pb-1">
+        <div className="studio-scroll mx-auto flex min-h-0 w-full maximize-container flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pb-6 xl:pb-1">
 
           {activeTab === "inicio" && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 xl:grid-cols-[410px_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]">
