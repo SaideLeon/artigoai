@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient as createSupabaseServerClient } from "@/utils/supabase/server";
 import {
@@ -50,6 +50,8 @@ function orderBelongsToUser(
 
 export async function GET(req: NextRequest) {
   try {
+    // This endpoint depends on the authenticated request cookies; do not prerender it.
+    await connection();
     const cookieStore = await cookies();
     const supabase = createSupabaseServerClient(cookieStore);
     const {
