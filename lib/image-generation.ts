@@ -1339,7 +1339,8 @@ export async function generatePollinationsImage(
 
 export async function generateImageWithProvider(
   prompt: string,
-  userImageProvider?: ResolvedUserProviderCredential | null
+  userImageProvider?: ResolvedUserProviderCredential | null,
+  options?: { width?: number; height?: number }
 ): Promise<{
   url: string;
   provedor: "pollinations" | "nvidia" | "openai";
@@ -1380,7 +1381,10 @@ export async function generateImageWithProvider(
 
   // Provedor principal da plataforma: Pollinations (NVIDIA atua apenas como fallback/callback)
   try {
-    const out = await generatePollinationsImageDetailed(prompt);
+    const out = await generatePollinationsImageDetailed(prompt, {
+      width: options?.width,
+      height: options?.height,
+    });
     return {
       url: out.url,
       provedor: "pollinations",

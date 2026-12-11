@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
-  Film, Image as ImageIcon, Loader2, Music, Pause, Play, Sparkles, Square, Video, Volume2, X,
+  Film, Image as ImageIcon, Loader2, Music, Pause, Play,
+  RectangleHorizontal, RectangleVertical, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
@@ -44,6 +45,30 @@ type HybridVideoWorkspaceProps = {
   idiomaPadrao?: string;
   planoGeracao?: PlanoGeracao;
 };
+
+type VideoFormat = "vertical" | "horizontal";
+
+function getVideoDimensions(format: VideoFormat) {
+  return format === "horizontal"
+    ? {
+        W: 1920,
+        H: 1080,
+        imgW: 1344,
+        imgH: 768,
+        aspectLabel: "16:9",
+        aspectClass: "aspect-video",
+        promptDesc: "Fotografia cinematográfica horizontal widescreen 16:9",
+      }
+    : {
+        W: 1080,
+        H: 1920,
+        imgW: 768,
+        imgH: 1344,
+        aspectLabel: "9:16",
+        aspectClass: "aspect-[9/16]",
+        promptDesc: "Fotografia cinematográfica vertical 9:16",
+      };
+}
 
 const ENABLE_CAMERA_FX = true;
 const TEXT_GLOW_INTENSITY = 0.3;
@@ -457,6 +482,9 @@ export default function HybridVideoWorkspace({
   const dustCountRef = useRef<number>(Math.max(DUST_MIN_COUNT, DUST_COUNT));
 
   const [idioma, setIdioma] = useState(idiomaPadrao);
+  const [videoFormat, setVideoFormat] = useState<VideoFormat>("vertical");
+  const videoFormatRef = useRef<VideoFormat>("vertical");
+  const canvasDims = getVideoDimensions(videoFormat);
   const [audio, setAudio] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [audioBytes, setAudioBytes] = useState<Uint8Array | null>(null);
@@ -562,7 +590,8 @@ export default function HybridVideoWorkspace({
   // Camada única de tipografia sincronizada. É desenhada por cima de ambos os motores,
   // para que a escolha Whiteboard nunca esconda nem congele a palavra principal.
   const drawKineticWord = useCallback((ctx: CanvasRenderingContext2D, time: number) => {
-    const W = 1080, H = 1920;
+    const W = ctx.canvas.width || getVideoDimensions(videoFormatRef.current).W;
+    const H = ctx.canvas.height || getVideoDimensions(videoFormatRef.current).H;
     const list = wordsRef.current;
     if (!list.length) return;
 
@@ -582,11 +611,11 @@ export default function HybridVideoWorkspace({
     const elapsed = clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1);
     const fadeIn = clamp(elapsed / .14, 0, 1);
     const scale = .82 + .18 * (1 - Math.pow(1 - elapsed, 3));
-    const maxWidth = W - 120;
-    let size = 300;
+    const maxWidth = W - (W > H ? 240 : 120);
+    let size = Math.min(300, Math.round(H * 0.24));
     ctx.save();
     ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-    while (ctx.measureText(word).width > maxWidth && size > 72) {
+    while (ctx.measureText(word).width > maxWidth && size > 64) {
       size -= 8;
       ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
     }
@@ -619,7 +648,8 @@ export default function HybridVideoWorkspace({
   }, []);
 
   const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
-    const W = 1080, H = 1920;
+    const W = ctx.canvas.width || getVideoDimensions(videoFormatRef.current).W;
+    const H = ctx.canvas.height || getVideoDimensions(videoFormatRef.current).H;
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, H);
     drawKineticWord(ctx, time);
@@ -652,9 +682,11 @@ export default function HybridVideoWorkspace({
       }
     }
 
-    const W = 1080, H = 1920;
-    const maxTextWidth = W - 150;
-    let fontSize = 52;
+    const W = ctx.canvas.width || getVideoDimensions(videoFormatRef.current).W;
+    const H = ctx.canvas.height || getVideoDimensions(videoFormatRef.current).H;
+    const isHorizontal = W > H;
+    const maxTextWidth = isHorizontal ? Math.min(1360, W - 260) : W - 150;
+    let fontSize = isHorizontal ? 48 : 52;
 
     ctx.save();
     const layoutLines = (size: number) => {
@@ -711,7 +743,7 @@ export default function HybridVideoWorkspace({
     const boxH = layout.lines.length * lineHeight + padY * 2;
     const fadeIn = clamp((time - chunk.startTime) / 0.12, 0, 1);
     const offsetY = (1 - fadeIn) * 6;
-    const centerY = H * 0.83 + offsetY;
+    const centerY = (isHorizontal ? H * 0.86 : H * 0.83) + offsetY;
     const boxX = (W - boxW) / 2;
     const boxY = centerY - boxH / 2;
 
@@ -887,7 +919,7 @@ export default function HybridVideoWorkspace({
       } else {
         ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "#A78BFA"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
-        ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", 540, 960);
+        ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", canvas.width / 2, canvas.height / 2);
       }
     }
 
@@ -1150,10 +1182,11 @@ export default function HybridVideoWorkspace({
     try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
     setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
     try {
+      const activeDims = getVideoDimensions(videoFormat);
       const planResponse = await fetch("/api/hybrid/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ words, durationSeconds: duration, idioma, styleNotes: notes }),
+        body: JSON.stringify({ words, durationSeconds: duration, idioma, styleNotes: notes, format: videoFormat }),
         signal: AbortSignal.timeout(45_000),
       });
       const planParsed = await parseApiJsonResponse<PlanResponse>(planResponse);
@@ -1183,12 +1216,13 @@ export default function HybridVideoWorkspace({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  prompt: `${scene.imagePrompt || scene.visualGoal}. Fotografia cinematográfica vertical 9:16, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+                  prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
                   plano: planoGeracao,
                   videoId: videoIdRef.current,
                   sceneId: scene.id,
                   startTime: scene.startTime,
                   endTime: scene.endTime,
+                  format: videoFormat,
                 }),
               });
               const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
@@ -1205,9 +1239,10 @@ export default function HybridVideoWorkspace({
                 throw new Error("A imagem devolvida está totalmente preta.");
               }
               imageRefs.current[scene.id] = img;
-              preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
+              const currentDims = getVideoDimensions(videoFormatRef.current);
+              preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, currentDims.W, currentDims.H);
               if (!dustBySceneRef.current["global"]) {
-                dustBySceneRef.current["global"] = buildSceneDustParticles("global", 1080, 1920);
+                dustBySceneRef.current["global"] = buildSceneDustParticles("global", currentDims.W, currentDims.H);
               }
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
@@ -1270,9 +1305,10 @@ export default function HybridVideoWorkspace({
             throw new Error("Imagem totalmente preta.");
           }
           imageRefs.current[scene.id] = img;
-          preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
+          const currentDims = getVideoDimensions(videoFormatRef.current);
+          preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, currentDims.W, currentDims.H);
           if (!dustBySceneRef.current["global"]) {
-            dustBySceneRef.current["global"] = buildSceneDustParticles("global", 1080, 1920);
+            dustBySceneRef.current["global"] = buildSceneDustParticles("global", currentDims.W, currentDims.H);
           }
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
@@ -1284,6 +1320,32 @@ export default function HybridVideoWorkspace({
       setStatus("");
     }
   }
+
+  useEffect(() => {
+    videoFormatRef.current = videoFormat;
+    mistAssetsRef.current = null;
+    dustBySceneRef.current = {};
+    const dims = getVideoDimensions(videoFormat);
+    const entries = Object.entries(imageRefs.current);
+    let cancelled = false;
+    if (entries.length > 0) {
+      void Promise.all(
+        entries.map(async ([id, img]) => {
+          const prepared = await prepareOptimizedSceneImage(img, dims.W, dims.H);
+          if (!cancelled) preparedImageRefs.current[id] = prepared;
+        })
+      ).then(() => {
+        if (!cancelled && scenesRef.current.length && !playingRef.current) {
+          requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+        }
+      });
+    } else if (scenesRef.current.length && !playingRef.current) {
+      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [videoFormat, renderFrame]);
 
   useEffect(() => {
     playingRef.current = playing;
@@ -1532,7 +1594,40 @@ export default function HybridVideoWorkspace({
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileAudio className="h-4 w-4" /> Enviar áudio<input type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f); }} /></label>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileArchive className="h-4 w-4" /> Enviar ZIP<input type="file" accept=".zip,application/zip" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f,"zip"); }} /></label>
           </div>
-          <label className="block text-[11px] text-slate-500">Idioma<select value={idioma} onChange={e=>setIdioma(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900">{IDIOMAS.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="block text-[11px] text-slate-500">Idioma<select value={idioma} onChange={e=>setIdioma(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900">{IDIOMAS.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+            <div className="text-[11px] text-slate-500">
+              <span>Formato do vídeo</span>
+              <div className="mt-1 grid grid-cols-2 gap-1.5" role="group" aria-label="Formato do vídeo">
+                <button
+                  type="button"
+                  aria-pressed={videoFormat === "vertical"}
+                  onClick={() => setVideoFormat("vertical")}
+                  className={
+                    videoFormat === "vertical"
+                      ? "flex items-center justify-center gap-1.5 rounded-lg border border-violet-500 bg-violet-50 px-2 py-2 text-xs font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
+                      : "flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }
+                >
+                  <RectangleVertical className="h-3.5 w-3.5" />
+                  <span>9:16 Vertical</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={videoFormat === "horizontal"}
+                  onClick={() => setVideoFormat("horizontal")}
+                  className={
+                    videoFormat === "horizontal"
+                      ? "flex items-center justify-center gap-1.5 rounded-lg border border-violet-500 bg-violet-50 px-2 py-2 text-xs font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
+                      : "flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }
+                >
+                  <RectangleHorizontal className="h-3.5 w-3.5" />
+                  <span>16:9 Horiz.</span>
+                </button>
+              </div>
+            </div>
+          </div>
           {audio && <div className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900"><b>{audio.name}</b><span className="ml-2 text-slate-500">{stamp(duration)} · {words.length} palavras</span></div>}
           <label className="block text-[11px] text-slate-500">Orientação visual<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Ex.: cinematográfico, cores fortes, ritmo moderado…" className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900" /></label>
           <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar vídeo híbrido</button>
@@ -1701,7 +1796,7 @@ export default function HybridVideoWorkspace({
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {scenes.filter(scene => scene.imagePrompt || scene.imageStatus).map((scene, index) => (
                   <article key={scene.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-                    <div className="relative aspect-[9/16] bg-slate-950">
+                    <div className={`relative ${canvasDims.aspectClass} bg-slate-950`}>
                       {scene.imageUrl ? <img src={scene.imageUrl} alt={"Imagem da cena " + (index + 1)} className="h-full w-full object-cover" /> : (
                         <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
                           {scene.imageStatus === "generating" ? <Loader2 className="h-6 w-6 animate-spin"/> : <ImageIcon className="h-7 w-7"/>}
@@ -1724,7 +1819,7 @@ export default function HybridVideoWorkspace({
         <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-2">
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-black dark:border-slate-800">
-              <canvas ref={canvasRef} width={1080} height={1920} className="mx-auto max-h-[72dvh] w-auto max-w-full" />
+              <canvas ref={canvasRef} width={canvasDims.W} height={canvasDims.H} className="mx-auto h-auto max-h-[72dvh] w-auto max-w-full" />
             </div>
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
               <button type="button" onClick={()=>void togglePlayback()} className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white dark:bg-white dark:text-black">{playing?<Pause className="h-4 w-4"/>:<Play className="h-4 w-4"/>}{playing?"Pausar":"Pré-visualizar"}</button>

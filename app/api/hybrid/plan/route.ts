@@ -18,7 +18,12 @@ function extractJson(raw: string): unknown {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json() as { words?: unknown; durationSeconds?: unknown; idioma?: unknown; styleNotes?: unknown };
+    const body = await req.json() as { words?: unknown; durationSeconds?: unknown; idioma?: unknown; styleNotes?: unknown; format?: unknown };
+    const format = body.format === "horizontal" ? "horizontal" : "vertical";
+    const formatDesc =
+      format === "horizontal"
+        ? "horizontal widescreen 16:9 (1920x1080)"
+        : "vertical 9:16 (1080x1920)";
     const duration = Number(body.durationSeconds);
     if (!Number.isFinite(duration) || duration < 2 || duration > 600) {
       return NextResponse.json({ erro: "A duração deve estar entre 2 segundos e 10 minutos." }, { status: 400 });
@@ -50,7 +55,7 @@ CRITÉRIOS DE DIREÇÃO:
   1) Nos PRIMEIROS SEGUNDOS do vídeo (cena 1, começando em 0s com duração aproximada de 2s a 5s) para gerar gancho e chamar atenção imediata;
   2) Nas CITAÇÕES (frases citadas, entre aspas, provérbios ou falas atribuídas a alguém como "como disse...", "segundo...", "nas palavras de...").
 - IMAGE: use "image" em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Agrupe frases da mesma ideia em cenas visuais de 4s a 10s com composição rica e legendas em baixo.
-- imagePrompt deve descrever uma imagem vertical 9:16, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
+- imagePrompt deve descrever uma imagem ${formatDesc}, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. Primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal da transcrição.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
@@ -59,7 +64,7 @@ CRITÉRIOS DE DIREÇÃO:
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica 9:16","transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : "9:16"}","transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
@@ -82,7 +87,7 @@ Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do in
       };
     }).filter(s => s.endTime > s.startTime && s.narration.trim());
     if (!rawScenes.length) throw new Error("A IA não conseguiu montar cenas utilizáveis.");
-    const scenes = normalizeHybridScenes(rawScenes, duration);
+    const scenes = normalizeHybridScenes(rawScenes, duration, format);
     return NextResponse.json({ scenes, durationSeconds: duration, provider: result.provedor, model: result.modelo, usedOwnKey: Boolean(result.usedOwnKey) });
   } catch (error) {
     return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao criar o plano híbrido." }, { status: 500 });

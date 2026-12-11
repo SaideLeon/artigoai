@@ -53,10 +53,13 @@ async function context() {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { prompt?: unknown; plano?: unknown; videoId?: unknown; sceneId?: unknown; startTime?: unknown; endTime?: unknown };
+    const body = await request.json() as { prompt?: unknown; plano?: unknown; videoId?: unknown; sceneId?: unknown; startTime?: unknown; endTime?: unknown; format?: unknown };
     const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0,4000) : "";
     const videoId = segment(body.videoId);
     const sceneId = segment(body.sceneId);
+    const format = body.format === "horizontal" ? "horizontal" : "vertical";
+    const imgWidth = format === "horizontal" ? 1344 : 768;
+    const imgHeight = format === "horizontal" ? 768 : 1344;
     if (!prompt || !videoId || !sceneId) return NextResponse.json({ erro: "Prompt, vídeo e cena são obrigatórios." }, { status: 400 });
 
     const { supabase, user } = await context();
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
     if (cookie) headers.set("cookie", cookie);
     if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
     const generatedResponse = await fetch(new URL("/api/image", request.url), {
-      method: "POST", headers, body: JSON.stringify({ prompt, plano: body.plano }),
+      method: "POST", headers, body: JSON.stringify({ prompt, plano: body.plano, width: imgWidth, height: imgHeight }),
       cache: "no-store", signal: AbortSignal.timeout(55000),
     });
     const generated = await generatedResponse.json().catch(() => null) as { url?: unknown; erro?: string; provedor?: string; modelo?: string } | null;

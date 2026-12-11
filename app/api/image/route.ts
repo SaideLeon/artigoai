@@ -21,7 +21,17 @@ export async function POST(req: Request) {
       plano: rawPlano,
       sessionKey,
       articleId,
+      width: rawWidth,
+      height: rawHeight,
     } = await req.json();
+    const safeDim = (value: unknown) => {
+      const n = Number(value);
+      return Number.isFinite(n) && n >= 512 && n <= 1536
+        ? Math.round(n / 16) * 16
+        : undefined;
+    };
+    const requestedWidth = safeDim(rawWidth);
+    const requestedHeight = safeDim(rawHeight);
     const requestedPlano = normalizePlano(rawPlano);
     const styleConfig = getEstiloImagemConfig(estiloImagem);
     const resolvedSessionKey =
@@ -69,7 +79,10 @@ export async function POST(req: Request) {
 
     const generated = await generateImageWithProvider(
       promptCompleto,
-      userImageProvider
+      userImageProvider,
+      requestedWidth && requestedHeight
+        ? { width: requestedWidth, height: requestedHeight }
+        : undefined
     );
     const response = NextResponse.json({
       url: generated.url,

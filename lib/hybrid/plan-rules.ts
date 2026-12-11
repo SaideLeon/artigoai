@@ -29,16 +29,24 @@ function buildFallbackKineticText(narration: string): string {
   return words.slice(0, 4).join(" ").toLocaleUpperCase() || "DESTAQUE";
 }
 
-function buildFallbackImagePrompt(scene: HybridPlanScene): string {
+function buildFallbackImagePrompt(
+  scene: HybridPlanScene,
+  format: "vertical" | "horizontal" = "vertical"
+): string {
   const base = (scene.visualGoal || scene.narration || "").trim();
+  const orientation =
+    format === "horizontal"
+      ? "horizontal widescreen 16:9"
+      : "vertical 9:16";
   return base
-    ? `Fotografia cinematográfica vertical 9:16 representando: ${base}. Iluminação natural dramática, profundidade de campo, sem texto, sem letras, sem logótipos.`
-    : "Fotografia cinematográfica vertical 9:16 atmosférica e realista, sem texto, sem letras, sem logótipos.";
+    ? `Fotografia cinematográfica ${orientation} representando: ${base}. Iluminação natural dramática, profundidade de campo, sem texto, sem letras, sem logótipos.`
+    : `Fotografia cinematográfica ${orientation} atmosférica e realista, sem texto, sem letras, sem logótipos.`;
 }
 
 export function normalizeHybridScenes(
   inputScenes: HybridPlanScene[],
-  duration: number
+  duration: number,
+  format: "vertical" | "horizontal" = "vertical"
 ): HybridPlanScene[] {
   if (!inputScenes.length) return [];
 
@@ -88,7 +96,7 @@ export function normalizeHybridScenes(
               narration: restNarration,
               kineticText: "",
               imagePrompt:
-                first.imagePrompt || buildFallbackImagePrompt(first),
+                first.imagePrompt || buildFallbackImagePrompt(first, format),
             }
           );
         } else {
@@ -138,7 +146,7 @@ export function normalizeHybridScenes(
       if (imageCount > kineticCount) break;
       candidate.s.engine = "image";
       candidate.s.imagePrompt =
-        candidate.s.imagePrompt || buildFallbackImagePrompt(candidate.s);
+        candidate.s.imagePrompt || buildFallbackImagePrompt(candidate.s, format);
       candidate.s.kineticText = "";
       imageCount++;
       kineticCount--;
@@ -155,7 +163,7 @@ export function normalizeHybridScenes(
         if (imageCount > kineticCount) break;
         candidate.s.engine = "image";
         candidate.s.imagePrompt =
-          candidate.s.imagePrompt || buildFallbackImagePrompt(candidate.s);
+          candidate.s.imagePrompt || buildFallbackImagePrompt(candidate.s, format);
         candidate.s.kineticText = "";
         imageCount++;
         kineticCount--;
@@ -168,7 +176,7 @@ export function normalizeHybridScenes(
   ) {
     scenes[1].engine = "image";
     scenes[1].imagePrompt =
-      scenes[1].imagePrompt || buildFallbackImagePrompt(scenes[1]);
+      scenes[1].imagePrompt || buildFallbackImagePrompt(scenes[1], format);
     scenes[1].kineticText = "";
   }
 
@@ -182,7 +190,8 @@ export function normalizeHybridScenes(
         startTime,
         endTime,
         kineticText: "",
-        imagePrompt: scene.imagePrompt.trim() || buildFallbackImagePrompt(scene),
+        imagePrompt:
+          scene.imagePrompt.trim() || buildFallbackImagePrompt(scene, format),
       };
     }
     return {
