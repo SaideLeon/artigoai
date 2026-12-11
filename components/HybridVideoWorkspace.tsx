@@ -97,52 +97,66 @@ export default function HybridVideoWorkspace({
     return Math.max(0, index);
   }, []);
 
-  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
+  // Camada única de tipografia sincronizada. É desenhada por cima de ambos os motores,
+  // para que a escolha Whiteboard nunca esconda nem congele a palavra principal.
+  const drawKineticWord = useCallback((ctx: CanvasRenderingContext2D, time: number) => {
     const W = 1080, H = 1920;
-    const words = wordsRef.current;
-    const activeIndex = words.findIndex(word => time >= word.ini && time < word.fim);
-    const active = activeIndex >= 0 ? words[activeIndex] : undefined;
+    const list = wordsRef.current;
+    if (!list.length) return;
 
-    // O Kinetic híbrido deve exibir uma única palavra em destaque.
-    // Não desenhar cabeçalhos, frases fixas, legendas ou rodapés.
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#09090F");
-    bg.addColorStop(.55, "#17132A");
-    bg.addColorStop(1, "#050505");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
+    // Preferir a palavra cujo intervalo contém o instante. Em pequenas lacunas
+    // entre timestamps, manter a palavra anterior até começar a seguinte.
+    let activeIndex = list.findIndex(word => time >= word.ini && time < word.fim);
+    if (activeIndex < 0) {
+      activeIndex = list.findIndex(word => time < word.ini);
+      activeIndex = activeIndex <= 0 ? 0 : activeIndex - 1;
+    }
+    const active = list[activeIndex];
     if (!active) return;
 
-    const word = active.w.trim().toLocaleUpperCase();
+    const word = String(active.w ?? "").trim().toLocaleUpperCase();
     if (!word) return;
 
     const elapsed = clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1);
-    const fadeIn = clamp(elapsed / .18, 0, 1);
-    const scale = .72 + .28 * (1 - Math.pow(1 - elapsed, 3));
+    const fadeIn = clamp(elapsed / .14, 0, 1);
+    const scale = .82 + .18 * (1 - Math.pow(1 - elapsed, 3));
     const maxWidth = W - 120;
     let size = 300;
+    ctx.save();
     ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
     while (ctx.measureText(word).width > maxWidth && size > 72) {
       size -= 8;
       ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
     }
-
     const palette = ["#A78BFA", "#22D3EE", "#F9A8D4"];
     const color = palette[activeIndex % palette.length];
-    ctx.save();
     ctx.globalAlpha = fadeIn;
     ctx.translate(W / 2, H * .5);
     ctx.scale(scale, scale);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = "rgba(0,0,0,.72)";
+    ctx.strokeText(word, 0, 0, maxWidth);
     ctx.shadowColor = color;
     ctx.shadowBlur = 34;
     ctx.fillStyle = color;
     ctx.fillText(word, 0, 0, maxWidth);
     ctx.restore();
   }, []);
+
+  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
+    const W = 1080, H = 1920;
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#09090F");
+    bg.addColorStop(.55, "#17132A");
+    bg.addColorStop(1, "#050505");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    drawKineticWord(ctx, time);
+  }, [drawKineticWord]);
 
   const renderFrame = useCallback((time: number) => {
     const canvas = canvasRef.current;
@@ -199,7 +213,12 @@ export default function HybridVideoWorkspace({
         ctx.restore();
       }
     }
-  }, [activeSceneAt, drawKinetic]);
+    // No modo Whiteboard, preservar a ilustração original como fundo e colocar
+    // a palavra sincronizada em primeiro plano. Assim não há legendas pequenas
+    // a substituir o texto principal nem congelamento da palavra entre cenas.
+    if (scene.engine === "whiteboard") drawKineticWord(ctx, t);
+
+  }, [activeSceneAt, drawKinetic, drawKineticWord]);
 
   const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
     setError("");
