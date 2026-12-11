@@ -95,6 +95,7 @@ type GenerateScenesResponse = {
   provedor?: string;
   modelo?: string;
   usedOwnKey?: boolean;
+  review?: { sceneReviews: Array<{ sceneIndex: number; status: "approved" | "corrected" | "warning"; summary: string }>; correctedItems: number; appliedChanges: number; provider?: string; model?: string; status: "completed" | "skipped"; note?: string };
   quota?: unknown;
 };
 
@@ -210,7 +211,8 @@ export default function WhiteboardVideoWorkspace({
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [scenePlan, setScenePlan] = useState<WhiteboardScenePlan | null>(null);
-  const [scenesCode, setScenesCode] = useState("");\n  const [sceneReview, setSceneReview] = useState<NonNullable<GenerateScenesResponse["review"]> | null>(null);
+  const [scenesCode, setScenesCode] = useState("");
+  const [sceneReview, setSceneReview] = useState<NonNullable<GenerateScenesResponse["review"]> | null>(null);
   const [generationMeta, setGenerationMeta] = useState<{
     provedor: string;
     modelo: string;
@@ -399,6 +401,7 @@ export default function WhiteboardVideoWorkspace({
       setErrorMessage("");
       setScenePlan(null);
       setScenesCode("");
+      setSceneReview(null);
       setGenerationMeta(null);
 
       const { bytes, filename, mime } = params;
@@ -817,6 +820,7 @@ export default function WhiteboardVideoWorkspace({
       const plan = parsed.data.plan;
       setScenePlan(plan);
       setScenesCode(parsed.data.scenesCode);
+      setSceneReview(parsed.data.review ?? null);
       setPostTitulo(plan.post.titulo);
       setPostDescricao(plan.post.descricao);
       setPostHashtags(plan.post.hashtags.join(" "));
