@@ -334,7 +334,7 @@ export default function HybridVideoWorkspace({
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: parsed.data!.url, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
             } catch (imageError) {
-              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
+              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "kinetic", imageStatus: "error" } : item));
               setError(imageError instanceof Error ? imageError.message : "Falha ao gerar uma imagem.");
             } finally {
               completed++;
@@ -507,7 +507,7 @@ export default function HybridVideoWorkspace({
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
             {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens preparadas: {imageProgress.done}/{imageProgress.total}</p>}
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Kinetic</option><option value="image">Imagem dinâmica</option></select></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Impacto tipográfico</option><option value="image">Imagem dinâmica</option></select></div>
               <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
             </article>)}
           </div>
