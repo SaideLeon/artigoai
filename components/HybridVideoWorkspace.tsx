@@ -29,6 +29,7 @@ type Scene = {
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
+type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
 type HybridVideoWorkspaceProps = {
   idiomaPadrao?: string;
   planoGeracao?: PlanoGeracao;
@@ -47,6 +48,7 @@ export default function HybridVideoWorkspace({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
+  const videoIdRef = useRef("");
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
@@ -283,6 +285,8 @@ export default function HybridVideoWorkspace({
     setError("");
     imageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
+    videoIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now();
+    try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
     setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
     try {
       const planResponse = await fetch("/api/hybrid/plan", {
@@ -314,20 +318,23 @@ export default function HybridVideoWorkspace({
             const scene = imageScenes[cursor++];
             setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
             try {
-              const response = await fetch("/api/image", {
+              const response = await fetch("/api/hybrid/images", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   prompt: `${scene.imagePrompt || scene.visualGoal}. Fotografia cinematográfica vertical 9:16, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
                   plano: planoGeracao,
+                  videoId: videoIdRef.current,
+                  sceneId: scene.id,
+                  startTime: scene.startTime,
+                  endTime: scene.endTime,
                 }),
               });
-              const parsed = await parseApiJsonResponse<ImageResponse>(response);
+              const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
               if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
-              const imageSource = parsed.data.url.startsWith("http")
-                ? "/api/image/proxy?url=" + encodeURIComponent(parsed.data.url)
-                : parsed.data.url;
+              const imageSource = parsed.data.url;
               const img = new Image();
+              img.crossOrigin = "anonymous";
               img.src = imageSource;
               await new Promise<void>((resolve, reject) => {
                 img.onload = () => resolve();
@@ -354,6 +361,51 @@ export default function HybridVideoWorkspace({
       setStatus("");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function restoreSavedImages() {
+    setError("");
+    setStatus("A recuperar imagens guardadas no Supabase…");
+    try {
+      const savedVideoId = localStorage.getItem("hybrid-video:last-id");
+      if (!savedVideoId) throw new Error("Ainda não existe uma biblioteca de vídeo guardada neste navegador.");
+      const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(savedVideoId), { cache: "no-store" });
+      const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
+      if (!parsed.ok || !parsed.data?.images?.length) throw new Error(parsed.errorMessage || "Não foram encontradas imagens guardadas para este vídeo.");
+      const restored: Scene[] = parsed.data.images.map((item, index) => ({
+        id: item.scene_id || "saved-scene-" + index,
+        startTime: Number(item.start_time || 0),
+        endTime: Number(item.end_time || Number(item.start_time || 0) + 3),
+        engine: "image",
+        narration: "",
+        visualGoal: item.prompt,
+        kineticText: "",
+        imagePrompt: item.prompt,
+        imageUrl: item.url,
+        imageStatus: "ready",
+        transition: "cut",
+        reason: "Imagem recuperada do Supabase Storage.",
+      }));
+      imageRefs.current = {};
+      setScenes(restored);
+      setImageProgress({ done: restored.length, total: restored.length });
+      setVisualTab("library");
+      await Promise.all(restored.map(async scene => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = scene.imageUrl || "";
+        try {
+          await img.decode();
+          imageRefs.current[scene.id] = img;
+        } catch {
+          setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
+        }
+      }));
+      setStatus(restored.length + " imagem(ns) recuperada(s) da biblioteca persistente.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível recuperar as imagens guardadas.");
+      setStatus("");
     }
   }
 
@@ -489,6 +541,7 @@ export default function HybridVideoWorkspace({
         </aside>
       </div>
 
+      <button type="button" onClick={() => void restoreSavedImages()} disabled={busy || exporting} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-40 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950">Recuperar imagens guardadas</button>
       {status && <p role="status" className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{status}{provider ? ` · Direção IA: ${provider}` : ""}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
 
