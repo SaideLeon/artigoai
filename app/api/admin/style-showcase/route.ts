@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { generateNvidiaImage } from "@/lib/image-generation";
+import { generateImageWithProvider } from "@/lib/image-generation";
 import { requireSupremeAdmin } from "@/lib/partners-server";
 import {
   DEFAULT_STYLE_SHOWCASE_PROMPTS,
@@ -78,13 +78,16 @@ export async function POST(req: Request) {
     const scenePrompt = sanitizeScenePrompt(body.styleId, body.customPrompt);
     const fullPrompt = `${styleConfig.promptPrefix}${scenePrompt}`;
 
-    const rawImage = await generateNvidiaImage(fullPrompt);
+    const generated = await generateImageWithProvider(fullPrompt);
     const savedItem = await persistStyleShowcaseImage({
       admin: auth.admin,
       styleId: body.styleId,
-      rawImagePayload: rawImage,
+      rawImagePayload: generated.url,
       promptUsed: scenePrompt,
       generatedBy: auth.user.email ?? auth.user.id,
+      width: generated.width,
+      height: generated.height,
+      modelo: generated.modelo,
     });
 
     const { items, migrationPending } = await listStyleShowcaseImages(

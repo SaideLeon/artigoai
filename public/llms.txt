@@ -1,6 +1,6 @@
 # Mulebi
 
-> Plataforma web completa (Next.js + Supabase + Google Gemini + NVIDIA FLUX.3 Klein + Groq Whisper + Google Blogger + Cakto + Resend) para criação, pesquisa web em tempo real, descoberta de pautas pelo link do blog, ilustração automática em 16:9, auditoria SEO, edição ao vivo, gestão de biblioteca, publicação direta ou automática no Google Blogger e exportação em HTML limpo — com estúdio interativo, narração por voz, leitura de links primários, mascote 3D oficial (Mulébi), programa de parceiros com comissões recorrentes e painel administrativo de prospecção inteligente e e-mails.
+> Plataforma web completa (Next.js + Supabase + Google Gemini + Pollinations FLUX.1 Schnell com fallback NVIDIA FLUX.3 Klein + Groq Whisper + Google Blogger + Cakto + Resend) para criação, pesquisa web em tempo real, descoberta de pautas pelo link do blog, ilustração automática em 16:9, auditoria SEO, edição ao vivo, gestão de biblioteca, publicação direta ou automática no Google Blogger e exportação em HTML limpo — com estúdio interativo, narração por voz, leitura de links primários, mascote 3D oficial (Mulébi), programa de parceiros com comissões recorrentes e painel administrativo de prospecção inteligente e e-mails.
 
 Site oficial: https://criador.artificializar.site
 Contato oficial: contato@artificializar.site
@@ -52,8 +52,9 @@ Diferenciais estruturais do sistema:
      3. `gemini-3.1-flash-lite`
    - Retorna resumo factual, pontos-chave verificados e lista de fontes com título e URL clicáveis (marcadas como `primaria`, `secundaria` ou `leia_tambem`).
 3. **Geração de Imagens por Seção**:
-   - **NVIDIA NIM — Black Forest Labs `black-forest-labs/flux-3-image-klein`** (`https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein`).
-   - Parâmetros padrão: resolução retangular **1344×768 px (16:9)** (com fallback automático para `1024×1024` apenas se o provedor rejeitar o formato), **50 steps** (`NVIDIA_IMAGE_STEPS`), prompt em inglês composto pelo prefixo do estilo visual escolhido + descrição cênica específica gerada na última linha de cada seção (`IMAGEM: ...`), sempre reforçando ausência absoluta de texto, letras, números ou marcas d'água na imagem.
+   - **Motor principal — Pollinations (`https://gen.pollinations.ai/image`, modelo padrão `black-forest-labs/flux.1-schnell`)**, com fallback interno para `black-forest-labs/flux.2-klein-4b` / `tongyi-mai/z-image-turbo`.
+   - **Callback / Reserva — NVIDIA NIM (`black-forest-labs/flux-3-image-klein`)** (`https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein`), acionado automaticamente apenas quando a geração principal falha ou está indisponível.
+   - Parâmetros padrão: resolução retangular **1344×768 px (16:9)** (com fallback automático para `1024×1024` se necessário), validação de pixels contra imagens pretas/vazias, prompt em inglês composto pelo prefixo do estilo visual escolhido + descrição cênica específica gerada na última linha de cada seção (`IMAGEM: ...`), sempre reforçando ausência absoluta de texto, letras, números ou marcas d'água na imagem.
 4. **Transcrição de Áudio (Narração por Voz)**:
    - **Groq Whisper** (`whisper-large-v3-turbo` via `GROQ_API_KEY` em `/api/transcribe`), aceitando áudios gravados ao vivo ou enviados nos formatos `flac`, `mp3`, `mp4`, `mpeg`, `mpga`, `m4a`, `ogg`, `wav`, `webm` até **24 MB**.
 
@@ -260,7 +261,7 @@ Cada campo e controle disponível no painel esquerdo:
     - `2000-2500`: 2.000 – 2.500 palavras (alvo ~2.300 palavras, **7 seções** H2 — **padrão**)
     - `2500-3200`: 2.500 – 3.200 palavras (alvo ~2.850 palavras, **8 seções** H2)
 11. **Ilustrações e Design das Imagens Geradas**:
-    - Interruptor `Incluir imagens` (ligado por padrão). Quando ativado, cada seção do artigo recebe uma imagem dedicada (**1344×768 px · 16:9** via NVIDIA FLUX.3 Klein).
+    - Interruptor `Incluir imagens` (ligado por padrão). Quando ativado, cada seção do artigo recebe uma imagem dedicada (**1344×768 px · 16:9** via Pollinations FLUX.1 Schnell, com NVIDIA NIM como callback de reserva).
     - Seletor **Design das imagens do artigo** disponível para **todos os usuários** (visitantes, Grátis, Starter, Pro e Agência) com **6 estilos visuais**:
       1. `editorial-flat` — **Ilustração Editorial (Padrão)**: traço limpo moderno com paleta azul-petróleo (`#0F766E`), areia (`#E6D5B8`) e grafite (`#1E293B`).
       2. `fotografia-realista` — **Fotografia Realista**: fotos naturais em alta definição com luz do dia ou estúdio suave e profundidade DSLR 35mm.
@@ -516,7 +517,7 @@ Qualquer IA ou instrutor que ler este arquivo pode estruturar aulas, manuais esc
 5. **Módulo 5 — Método 4: Sugestões pelo Link do Blog & Bloco "Leia também"**:
    - Informar o endereço do próprio blog para que o Mulebi leia os sitemaps, sugira de 4 a 8 pautas inéditas com histórico anti-repetição e habilite automaticamente o bloco `"Leia também"` com links internos exclusivos do domínio do usuário.
 6. **Módulo 6 — Personalizando o Design das Imagens 16:9 em Qualquer Plano**:
-   - Mostrar o seletor **Design das imagens do artigo** (tanto no painel de criação quanto nos padrões em **Configurações**) com os 6 estilos: `Ilustração Editorial`, `Fotografia Realista`, `Realismo Cinematográfico`, `3D Minimalista & Tech`, `Aquarela & Arte Orgânica` e `Minimalista Geométrico`, todos gerados em **1344×768 px (16:9)** via NVIDIA FLUX.3 Klein.
+   - Mostrar o seletor **Design das imagens do artigo** (tanto no painel de criação quanto nos padrões em **Configurações**) com os 6 estilos: `Ilustração Editorial`, `Fotografia Realista`, `Realismo Cinematográfico`, `3D Minimalista & Tech`, `Aquarela & Arte Orgânica` e `Minimalista Geométrico`, todos gerados em **1344×768 px (16:9)** via Pollinations FLUX.1 Schnell (com NVIDIA FLUX.3 Klein como callback de reserva).
    - Explicar a regra de cota visual: até 7 imagens incluídas por artigo, e conversão automática de 1 crédito de artigo disponível em +7 slots caso o usuário gere a 8ª imagem ou regenere acima de 7 no mesmo artigo.
 7. **Módulo 7 — Edição Ao Vivo, Auditoria SEO, 4 Saídas HTML e Publicação Automática no Blogger**:
    - Demonstrar as 3 abas do `ArticleWorkspace`: `Prévia` (leitura completa + links contextuais + `"Leia também"`), `Editor` (edição de título, textos, pré-visualização da imagem diretamente no bloco da seção, edição do prompt visual e regeneração ao vivo) e `SEO` (score de 5 critérios + tabela de densidade de palavras-chave no título, subtítulos H2 e corpo).

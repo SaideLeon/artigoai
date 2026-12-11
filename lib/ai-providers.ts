@@ -25,7 +25,27 @@ export const GEMINI_RESEARCH_CANDIDATE_MODELS = Array.from(
   ])
 );
 
-// Geração de imagem via NVIDIA NIM (black-forest-labs/flux-3-image-klein)
+// Geração de imagem principal via Pollinations (black-forest-labs/flux.1-schnell)
+export const POLLINATIONS_IMAGE_BASE_URL =
+  process.env.POLLINATIONS_IMAGE_BASE_URL?.trim().replace(/\/+$/, "") ||
+  "https://gen.pollinations.ai/image";
+export const POLLINATIONS_IMAGE_MODEL =
+  process.env.POLLINATIONS_IMAGE_MODEL?.trim() ||
+  "black-forest-labs/flux.1-schnell";
+export const POLLINATIONS_IMAGE_WIDTH = (() => {
+  const parsed = Number(process.env.POLLINATIONS_IMAGE_WIDTH ?? "1344");
+  return Number.isFinite(parsed) && parsed >= 256 && parsed <= 2048
+    ? Math.round(parsed / 16) * 16
+    : 1344;
+})();
+export const POLLINATIONS_IMAGE_HEIGHT = (() => {
+  const parsed = Number(process.env.POLLINATIONS_IMAGE_HEIGHT ?? "768");
+  return Number.isFinite(parsed) && parsed >= 256 && parsed <= 2048
+    ? Math.round(parsed / 16) * 16
+    : 768;
+})();
+
+// Fallback ("callback") de geração de imagem via NVIDIA NIM (black-forest-labs/flux-3-image-klein)
 export const NVIDIA_IMAGE_URL =
   process.env.NVIDIA_IMAGE_URL?.trim() ||
   "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein";

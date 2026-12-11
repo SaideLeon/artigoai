@@ -68,7 +68,7 @@ describe("Vitrine dos 6 Estilos Visuais (Admin + Banco + Landing Page)", () => {
 
     assert.ok(adminRoute.includes("requireSupremeAdmin"));
     assert.ok(adminRoute.includes("isValidEstiloImagemId"));
-    assert.ok(adminRoute.includes("generateNvidiaImage"));
+    assert.ok(adminRoute.includes("generateImageWithProvider"));
     assert.ok(adminRoute.includes("persistStyleShowcaseImage"));
     assert.ok(adminRoute.includes("removeStyleShowcaseImage"));
 

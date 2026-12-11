@@ -5,6 +5,10 @@ import {
   NVIDIA_IMAGE_STEPS,
   NVIDIA_IMAGE_URL,
   NVIDIA_IMAGE_WIDTH,
+  POLLINATIONS_IMAGE_BASE_URL,
+  POLLINATIONS_IMAGE_HEIGHT,
+  POLLINATIONS_IMAGE_MODEL,
+  POLLINATIONS_IMAGE_WIDTH,
 } from "@/lib/ai-providers";
 import type { ResolvedUserProviderCredential } from "@/lib/user-api-keys";
 
@@ -1102,12 +1106,243 @@ export async function generateOpenAiImage(
   throw new Error("A API da OpenAI não devolveu imagem válida.");
 }
 
+const POLLINATIONS_FALLBACK_MODELS = [
+  "black-forest-labs/flux.2-klein-4b",
+  "tongyi-mai/z-image-turbo",
+] as const;
+
+function sanitizePollinationsPathPrompt(prompt: string): string {
+  const cleaned = prompt
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\//g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(0, 1200) || "Editorial illustration";
+}
+
+function buildPollinationsAttemptPlan(
+  primaryModel: string,
+  width: number,
+  height: number
+): Array<{ label: string; model: string; width: number; height: number }> {
+  const plan: Array<{
+    label: string;
+    model: string;
+    width: number;
+    height: number;
+  }> = [
+    {
+      label: "pollinations-primary",
+      model: primaryModel,
+      width,
+      height,
+    },
+  ];
+
+  if (width !== 1024 || height !== 1024) {
+    plan.push({
+      label: "pollinations-square",
+      model: primaryModel,
+      width: 1024,
+      height: 1024,
+    });
+  }
+
+  for (const fallbackModel of POLLINATIONS_FALLBACK_MODELS) {
+    if (fallbackModel !== primaryModel) {
+      plan.push({
+        label: `pollinations-${fallbackModel}`,
+        model: fallbackModel,
+        width: 1024,
+        height: 1024,
+      });
+    }
+  }
+
+  return plan;
+}
+
+/**
+ * Gera imagens com a API Pollinations (gen.pollinations.ai) usando
+ * o modelo padrão black-forest-labs/flux.1-schnell, valida os pixels para
+ * rejeitar imagens pretas/vazias e aplica fallback interno entre modelos ativos.
+ */
+export async function generatePollinationsImageDetailed(
+  prompt: string,
+  options?: {
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+    width?: number;
+    height?: number;
+  }
+): Promise<NvidiaImageOutput> {
+  const apiKey =
+    options?.apiKey?.trim() || process.env.POLLINATIONS_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(
+      "POLLINATIONS_API_KEY não configurada no servidor para gerar imagens."
+    );
+  }
+
+  const baseUrl = (
+    options?.baseUrl?.trim() || POLLINATIONS_IMAGE_BASE_URL
+  ).replace(/\/+$/, "");
+  const primaryModel = options?.model?.trim() || POLLINATIONS_IMAGE_MODEL;
+  const primaryWidth = options?.width ?? POLLINATIONS_IMAGE_WIDTH;
+  const primaryHeight = options?.height ?? POLLINATIONS_IMAGE_HEIGHT;
+  const cleanPrompt = sanitizePollinationsPathPrompt(prompt);
+  const attempts = buildPollinationsAttemptPlan(
+    primaryModel,
+    primaryWidth,
+    primaryHeight
+  );
+
+  const deadlineAt = Date.now() + 42_000;
+  let lastErrorReason =
+    "Não foi possível gerar uma imagem válida pela API Pollinations.";
+
+  for (const spec of attempts) {
+    const remaining = deadlineAt - Date.now();
+    if (remaining < 4_000) {
+      break;
+    }
+
+    const seed = Math.floor(Math.random() * 2_147_483_646) + 1;
+    const url = new URL(`${baseUrl}/${encodeURIComponent(cleanPrompt)}`);
+    url.searchParams.set("model", spec.model);
+    url.searchParams.set("width", String(spec.width));
+    url.searchParams.set("height", String(spec.height));
+    url.searchParams.set("seed", String(seed));
+    url.searchParams.set("nologo", "true");
+
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "image/*,application/json",
+        },
+        signal: AbortSignal.timeout(Math.min(20_000, remaining)),
+      });
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        (err.name === "TimeoutError" || err.name === "AbortError")
+      ) {
+        lastErrorReason =
+          "A API Pollinations demorou além do tempo limite para gerar a imagem.";
+        console.warn(`[Pollinations][${spec.label}] timeout`);
+        continue;
+      }
+      throw err;
+    }
+
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => "");
+      lastErrorReason = `Falha na Pollinations (${response.status}): ${
+        errBody.slice(0, 260) || "erro desconhecido"
+      }`;
+      console.warn(`[Pollinations][${spec.label}] ${lastErrorReason}`);
+      if (response.status === 401 || response.status === 403) {
+        break;
+      }
+      continue;
+    }
+
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (contentType.startsWith("image/")) {
+      const buf = Buffer.from(await response.arrayBuffer());
+      const blackCheck = isSolidBlackOrBlankImageBuffer(buf);
+      if (blackCheck.blank) {
+        lastErrorReason =
+          blackCheck.reason ||
+          "A API Pollinations devolveu uma imagem totalmente preta.";
+        console.warn(`[Pollinations][${spec.label}] rejeitado: ${lastErrorReason}`);
+        continue;
+      }
+      const cleanMime = contentType.split(";")[0].trim() || "image/png";
+      return {
+        url: `data:${cleanMime};base64,${buf.toString("base64")}`,
+        modelo: spec.model,
+        width: spec.width,
+        height: spec.height,
+      };
+    }
+
+    const rawText = await response.text();
+    let parsedJson: unknown = null;
+    try {
+      parsedJson = JSON.parse(rawText);
+    } catch {
+      if (isLikelyImagePayload(rawText)) {
+        const uri = toImageDataUri(rawText);
+        const check = inspectImageDataUri(uri);
+        if (!check.valid) {
+          lastErrorReason =
+            check.reason ||
+            "A API Pollinations devolveu uma imagem totalmente preta.";
+          continue;
+        }
+        return {
+          url: uri,
+          modelo: spec.model,
+          width: spec.width,
+          height: spec.height,
+        };
+      }
+    }
+
+    if (parsedJson) {
+      const extraction = extractNvidiaArtifactResult(parsedJson);
+      if (extraction.image) {
+        const uri = toImageDataUri(extraction.image);
+        const check = inspectImageDataUri(uri);
+        if (!check.valid) {
+          lastErrorReason =
+            check.reason ||
+            "A API Pollinations devolveu uma imagem totalmente preta.";
+          continue;
+        }
+        return {
+          url: uri,
+          modelo: spec.model,
+          width: spec.width,
+          height: spec.height,
+        };
+      }
+    }
+
+    lastErrorReason = `Resposta inesperada da Pollinations (${
+      contentType || "sem content-type"
+    }): ${rawText.slice(0, 180)}`;
+    console.warn(`[Pollinations][${spec.label}] ${lastErrorReason}`);
+  }
+
+  throw new Error(lastErrorReason);
+}
+
+export async function generatePollinationsImage(
+  prompt: string,
+  options?: {
+    apiKey?: string;
+    model?: string;
+    baseUrl?: string;
+    width?: number;
+    height?: number;
+  }
+): Promise<string> {
+  const out = await generatePollinationsImageDetailed(prompt, options);
+  return out.url;
+}
+
 export async function generateImageWithProvider(
   prompt: string,
   userImageProvider?: ResolvedUserProviderCredential | null
 ): Promise<{
   url: string;
-  provedor: "nvidia" | "openai";
+  provedor: "pollinations" | "nvidia" | "openai";
   modelo: string;
   width: number;
   height: number;
@@ -1143,13 +1378,49 @@ export async function generateImageWithProvider(
     };
   }
 
-  const out = await generateNvidiaImageDetailed(prompt);
-  return {
-    url: out.url,
-    provedor: "nvidia",
-    modelo: out.modelo,
-    width: out.width,
-    height: out.height,
-    usedOwnKey: false,
-  };
+  // Provedor principal da plataforma: Pollinations (NVIDIA atua apenas como fallback/callback)
+  try {
+    const out = await generatePollinationsImageDetailed(prompt);
+    return {
+      url: out.url,
+      provedor: "pollinations",
+      modelo: out.modelo,
+      width: out.width,
+      height: out.height,
+      usedOwnKey: false,
+    };
+  } catch (pollinationsErr) {
+    const pollinationsMsg =
+      pollinationsErr instanceof Error
+        ? pollinationsErr.message
+        : String(pollinationsErr ?? "Falha na Pollinations.");
+
+    if (!process.env.NVIDIA_API_KEY?.trim()) {
+      throw pollinationsErr instanceof Error
+        ? pollinationsErr
+        : new Error(pollinationsMsg);
+    }
+
+    console.warn(
+      `[Image] Pollinations falhou (${pollinationsMsg}); acionando callback NVIDIA...`
+    );
+
+    try {
+      const nvOut = await generateNvidiaImageDetailed(prompt);
+      return {
+        url: nvOut.url,
+        provedor: "nvidia",
+        modelo: nvOut.modelo,
+        width: nvOut.width,
+        height: nvOut.height,
+        usedOwnKey: false,
+      };
+    } catch (nvidiaErr) {
+      const nvMsg =
+        nvidiaErr instanceof Error
+          ? nvidiaErr.message
+          : String(nvidiaErr ?? "Falha no callback NVIDIA.");
+      throw new Error(`${pollinationsMsg} (Callback NVIDIA: ${nvMsg})`);
+    }
+  }
 }

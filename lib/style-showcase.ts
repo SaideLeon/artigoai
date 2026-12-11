@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  NVIDIA_IMAGE_HEIGHT,
-  NVIDIA_IMAGE_MODEL,
-  NVIDIA_IMAGE_WIDTH,
+  POLLINATIONS_IMAGE_HEIGHT,
+  POLLINATIONS_IMAGE_MODEL,
+  POLLINATIONS_IMAGE_WIDTH,
 } from "@/lib/ai-providers";
 import {
   ESTILOS_IMAGEM,
@@ -107,12 +107,18 @@ function mapRowToItem(row: Record<string, unknown>): StyleShowcaseItem | null {
       typeof row.prompt_used === "string" && row.prompt_used.trim()
         ? row.prompt_used.trim()
         : DEFAULT_STYLE_SHOWCASE_PROMPTS[row.style_id],
-    width: Math.max(256, Number(row.width ?? NVIDIA_IMAGE_WIDTH) || NVIDIA_IMAGE_WIDTH),
-    height: Math.max(256, Number(row.height ?? NVIDIA_IMAGE_HEIGHT) || NVIDIA_IMAGE_HEIGHT),
+    width: Math.max(
+      256,
+      Number(row.width ?? POLLINATIONS_IMAGE_WIDTH) || POLLINATIONS_IMAGE_WIDTH
+    ),
+    height: Math.max(
+      256,
+      Number(row.height ?? POLLINATIONS_IMAGE_HEIGHT) || POLLINATIONS_IMAGE_HEIGHT
+    ),
     modelo:
       typeof row.modelo === "string" && row.modelo.trim()
         ? row.modelo.trim()
-        : NVIDIA_IMAGE_MODEL,
+        : POLLINATIONS_IMAGE_MODEL,
     generatedBy:
       typeof row.generated_by === "string" && row.generated_by.trim()
         ? row.generated_by.trim()
@@ -189,8 +195,20 @@ export async function persistStyleShowcaseImage(params: {
   rawImagePayload: string;
   promptUsed: string;
   generatedBy: string;
+  width?: number;
+  height?: number;
+  modelo?: string;
 }): Promise<StyleShowcaseItem> {
-  const { admin, styleId, rawImagePayload, promptUsed, generatedBy } = params;
+  const {
+    admin,
+    styleId,
+    rawImagePayload,
+    promptUsed,
+    generatedBy,
+    width,
+    height,
+    modelo,
+  } = params;
 
   const { data: existingRow } = await admin
     .from(STYLE_SHOWCASE_TABLE)
@@ -264,9 +282,9 @@ export async function persistStyleShowcaseImage(params: {
         image_url: finalUrl,
         storage_path: storagePath,
         prompt_used: promptUsed,
-        width: NVIDIA_IMAGE_WIDTH,
-        height: NVIDIA_IMAGE_HEIGHT,
-        modelo: NVIDIA_IMAGE_MODEL,
+        width: width ?? POLLINATIONS_IMAGE_WIDTH,
+        height: height ?? POLLINATIONS_IMAGE_HEIGHT,
+        modelo: modelo || POLLINATIONS_IMAGE_MODEL,
         generated_by: generatedBy,
         updated_at: nowIso,
       },

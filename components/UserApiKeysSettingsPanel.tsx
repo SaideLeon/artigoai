@@ -591,7 +591,7 @@ export default function UserApiKeysSettingsPanel({
                   }
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
-                  <option value="auto">Automático (NVIDIA → OpenAI)</option>
+                  <option value="auto">Automático (Pollinations → NVIDIA → OpenAI)</option>
                   <option value="nvidia">
                     NVIDIA NIM (FLUX.3 Klein)
                     {savedByProvider.get("nvidia")?.hasKey ? " (Configurada)" : ""}

@@ -3,7 +3,9 @@ import { describe, test } from "node:test";
 import zlib from "node:zlib";
 import {
   extractNvidiaArtifactResult,
+  generateImageWithProvider,
   generateNvidiaImageDetailed,
+  generatePollinationsImageDetailed,
   inspectImageDataUri,
   isSolidBlackOrBlankImageBuffer,
 } from "@/lib/image-generation";
@@ -270,6 +272,120 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
       assert.equal(inspectImageDataUri(out.url).valid, true);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("usa Pollinations como provedor principal com Authorization Bearer e rejeita PNG preto devolvido", async () => {
+    const blackPng = makePng(128, 128, () => [0, 0, 0]);
+    const realPng = makePng(128, 128, (x, y) => [
+      40 + (x % 150),
+      90 + (y % 140),
+      200,
+    ]);
+
+    const originalFetch = globalThis.fetch;
+    const prevPollinationsKey = process.env.POLLINATIONS_API_KEY;
+    const prevNvidiaKey = process.env.NVIDIA_API_KEY;
+    process.env.POLLINATIONS_API_KEY = "sk_test_pollinations";
+    process.env.NVIDIA_API_KEY = "nvapi-should-not-be-called";
+
+    const calls: Array<{ url: string; auth: string | null }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const headers = new Headers(init?.headers);
+      calls.push({ url, auth: headers.get("Authorization") });
+
+      // 1a tentativa (1344x768) devolve PNG preto; 2a tentativa (1024x1024) devolve PNG válido
+      const bytes = calls.length === 1 ? blackPng : realPng;
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: { "Content-Type": "image/png" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const direct = await generatePollinationsImageDetailed("A cat in space");
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0].auth, "Bearer sk_test_pollinations");
+      assert.ok(calls[0].url.startsWith("https://gen.pollinations.ai/image/"));
+      assert.ok(calls[0].url.includes("model=black-forest-labs%2Fflux.1-schnell"));
+      assert.ok(calls[0].url.includes("width=1344"));
+      assert.ok(calls[0].url.includes("height=768"));
+      assert.ok(calls[0].url.includes("nologo=true"));
+      assert.equal(inspectImageDataUri(direct.url).valid, true);
+
+      calls.length = 0;
+      const out = await generateImageWithProvider("A minimalist editorial desk");
+      assert.equal(out.provedor, "pollinations");
+      assert.equal(out.modelo, "black-forest-labs/flux.1-schnell");
+      assert.equal(out.usedOwnKey, false);
+      assert.equal(calls.some((c) => c.url.includes("nvidia.com")), false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevPollinationsKey !== undefined) {
+        process.env.POLLINATIONS_API_KEY = prevPollinationsKey;
+      } else {
+        delete process.env.POLLINATIONS_API_KEY;
+      }
+      if (prevNvidiaKey !== undefined) {
+        process.env.NVIDIA_API_KEY = prevNvidiaKey;
+      } else {
+        delete process.env.NVIDIA_API_KEY;
+      }
+    }
+  });
+
+  test("aciona NVIDIA apenas como callback/fallback quando Pollinations falha", async () => {
+    const realPngB64 = makePng(128, 128, (x, y) => [
+      70 + (x % 160),
+      130 + (y % 90),
+      220,
+    ]).toString("base64");
+
+    const originalFetch = globalThis.fetch;
+    const prevPollinationsKey = process.env.POLLINATIONS_API_KEY;
+    const prevNvidiaKey = process.env.NVIDIA_API_KEY;
+    process.env.POLLINATIONS_API_KEY = "sk_test_pollinations";
+    process.env.NVIDIA_API_KEY = "nvapi-callback-test";
+
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push(url);
+
+      if (url.includes("gen.pollinations.ai")) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(
+        JSON.stringify({ artifacts: [{ base64: realPngB64, finishReason: "SUCCESS" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await generateImageWithProvider("Editorial solar studio");
+      assert.equal(calls[0].includes("gen.pollinations.ai"), true);
+      assert.equal(calls.filter((u) => u.includes("gen.pollinations.ai")).length, 1);
+      assert.equal(calls.some((u) => u.includes("ai.api.nvidia.com")), true);
+      assert.equal(out.provedor, "nvidia");
+      assert.equal(out.usedOwnKey, false);
+      assert.equal(inspectImageDataUri(out.url).valid, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (prevPollinationsKey !== undefined) {
+        process.env.POLLINATIONS_API_KEY = prevPollinationsKey;
+      } else {
+        delete process.env.POLLINATIONS_API_KEY;
+      }
+      if (prevNvidiaKey !== undefined) {
+        process.env.NVIDIA_API_KEY = prevNvidiaKey;
+      } else {
+        delete process.env.NVIDIA_API_KEY;
+      }
     }
   });
 });

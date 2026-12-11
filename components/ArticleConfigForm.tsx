@@ -247,7 +247,7 @@ export default function ArticleConfigForm({
               )}
             </span>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Gemini · Search · FLUX.3 Klein
+              Gemini · Search · FLUX.1 Schnell
             </span>
           </div>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
@@ -277,7 +277,7 @@ export default function ArticleConfigForm({
             </button>
           </div>
           <p className="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-            Usa Gemini gratuito para artigos e pesquisa web, e NVIDIA FLUX.3 Klein para gerar as imagens.
+            Usa Gemini gratuito para artigos e pesquisa web, e Pollinations (FLUX.1 Schnell, com NVIDIA como reserva) para gerar as imagens.
           </p>
           {planoGeracao === "paid" && !hasPaidSubscription && (
             <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
