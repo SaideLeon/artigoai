@@ -142,11 +142,7 @@ export default function HybridVideoWorkspace({
 
   const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
     const W = 1080, H = 1920;
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, "#09090F");
-    bg.addColorStop(.55, "#17132A");
-    bg.addColorStop(1, "#050505");
-    ctx.fillStyle = bg;
+    ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, H);
     drawKineticWord(ctx, time);
   }, [drawKineticWord]);
