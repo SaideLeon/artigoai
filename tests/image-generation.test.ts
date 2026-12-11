@@ -145,4 +145,132 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
       globalThis.fetch = originalFetch;
     }
   });
+
+  test("nunca chama endpoints descontinuados (flux.1-schnell/dev) e salta para modelos ativos quando recebe 410 ou preto", async () => {
+    const blackPngB64 = makePng(128, 128, () => [0, 0, 0]).toString("base64");
+    const realPngB64 = makePng(128, 128, (x, y) => [
+      50 + (x % 150),
+      110 + (y % 110),
+      210,
+    ]).toString("base64");
+
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      calls.push({ url, body });
+
+      // Simula: primary retorna 410 (para provar skip imediato da 2a tentativa na mesma URL),
+      // flux.2-klein-4b retorna preto, sd3-medium retorna imagem válida
+      if (url.includes("flux-3-image-klein")) {
+        return new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Gone",
+            status: 410,
+            detail: "This endpoint has reached its end of life",
+          }),
+          { status: 410, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.includes("flux.2-klein-4b")) {
+        return new Response(
+          JSON.stringify({ artifacts: [{ base64: blackPngB64, finishReason: "SUCCESS" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ artifacts: [{ base64: realPngB64, finishReason: "SUCCESS" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await generateNvidiaImageDetailed(
+        "Cinematic editorial illustration of solar engineering",
+        {
+          apiKey: "nvapi-test-key",
+          // Simula chave BYOK da NVIDIA com defaultModel de texto
+          model: "meta/llama-3.3-70b-instruct",
+        }
+      );
+
+      // Nunca deve tentar endpoints flux.1 aposentados
+      assert.equal(
+        calls.some((c) => c.url.includes("flux.1-")),
+        false
+      );
+
+      // URL que devolveu 410 deve ser chamada apenas 1 vez (skip imediato da 2a tentativa)
+      assert.equal(
+        calls.filter((c) => c.url.includes("flux-3-image-klein")).length,
+        1
+      );
+
+      // Tentou flux.2-klein-4b com schema próprio e depois stable-diffusion-3-medium com schema SD3
+      const flux2Call = calls.find((c) => c.url.includes("flux.2-klein-4b"));
+      assert.ok(flux2Call);
+      assert.equal(flux2Call.body.mode, "Image Generation");
+      assert.equal(flux2Call.body.steps, 4);
+
+      const sd3Call = calls.find((c) => c.url.includes("stable-diffusion-3-medium"));
+      assert.ok(sd3Call);
+      assert.equal(sd3Call.body.aspect_ratio, "16:9");
+      assert.equal(sd3Call.body.output_format, "jpeg");
+      assert.equal(sd3Call.body.cfg_scale, 5);
+
+      assert.equal(out.modelo, "stabilityai/stable-diffusion-3-medium");
+      assert.equal(inspectImageDataUri(out.url).valid, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("usa fallback sdxl-turbo com text_prompts quando SD3 também falha", async () => {
+    const realPngB64 = makePng(128, 128, (x, y) => [
+      80 + (x % 120),
+      40 + (y % 180),
+      160,
+    ]).toString("base64");
+
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      calls.push({ url, body });
+
+      if (url.includes("sdxl-turbo")) {
+        return new Response(
+          JSON.stringify({ artifacts: [{ base64: realPngB64, finishReason: "SUCCESS" }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(JSON.stringify({ detail: "Gone" }), {
+        status: 410,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const out = await generateNvidiaImageDetailed("Minimalist architectural sketch", {
+        apiKey: "nvapi-test-key",
+      });
+
+      const sdxlCall = calls.find((c) => c.url.includes("sdxl-turbo"));
+      assert.ok(sdxlCall);
+      assert.ok(Array.isArray(sdxlCall.body.text_prompts));
+      assert.equal(sdxlCall.body.sampler, "K_EULER_ANCESTRAL");
+      assert.equal(sdxlCall.body.steps, 4);
+      assert.equal(out.modelo, "stabilityai/sdxl-turbo");
+      assert.equal(inspectImageDataUri(out.url).valid, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });
+

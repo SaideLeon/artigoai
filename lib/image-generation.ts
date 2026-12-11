@@ -8,10 +8,12 @@ import {
 } from "@/lib/ai-providers";
 import type { ResolvedUserProviderCredential } from "@/lib/user-api-keys";
 
-const NVIDIA_FLUX_SCHNELL_URL =
-  "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell";
-const NVIDIA_FLUX_DEV_URL =
-  "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev";
+const NVIDIA_FLUX2_KLEIN_URL =
+  "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b";
+const NVIDIA_SD3_MEDIUM_URL =
+  "https://ai.api.nvidia.com/v1/genai/stabilityai/stable-diffusion-3-medium";
+const NVIDIA_SDXL_TURBO_URL =
+  "https://ai.api.nvidia.com/v1/genai/stabilityai/sdxl-turbo";
 
 function normalizeBase64(raw: string): string {
   return raw
@@ -481,15 +483,19 @@ export function inspectImageDataUri(dataUri: string): {
   return check.blank ? { valid: false, reason: check.reason } : { valid: true };
 }
 
+type NvidiaPayloadStyle = "flux" | "sd3" | "sdxl";
+
 type NvidiaAttemptSpec = {
   label: string;
   url: string;
   modelName: string;
+  payloadStyle: NvidiaPayloadStyle;
   width: number;
   height: number;
   steps: number;
   cfgScale?: number;
   mode?: string;
+  generationModeField?: "mode" | "image_generation_mode";
   includeSamples?: boolean;
 };
 
@@ -501,21 +507,141 @@ function sanitizePromptForRetry(prompt: string): string {
     .slice(0, 1800);
 }
 
+function buildActiveFallbacks(skipUrls: Set<string>): NvidiaAttemptSpec[] {
+  const fallbacks: NvidiaAttemptSpec[] = [];
+
+  if (!skipUrls.has(NVIDIA_FLUX2_KLEIN_URL)) {
+    fallbacks.push({
+      label: "fallback-flux2-klein-4b",
+      url: NVIDIA_FLUX2_KLEIN_URL,
+      modelName: "black-forest-labs/flux.2-klein-4b",
+      payloadStyle: "flux",
+      width: 1024,
+      height: 1024,
+      steps: 4,
+      mode: "Image Generation",
+      generationModeField: "mode",
+      includeSamples: true,
+    });
+  }
+
+  if (!skipUrls.has(NVIDIA_SD3_MEDIUM_URL)) {
+    fallbacks.push({
+      label: "fallback-sd3-medium",
+      url: NVIDIA_SD3_MEDIUM_URL,
+      modelName: "stabilityai/stable-diffusion-3-medium",
+      payloadStyle: "sd3",
+      width: 1344,
+      height: 768,
+      steps: 35,
+      cfgScale: 5,
+    });
+  }
+
+  if (!skipUrls.has(NVIDIA_SDXL_TURBO_URL)) {
+    fallbacks.push({
+      label: "fallback-sdxl-turbo",
+      url: NVIDIA_SDXL_TURBO_URL,
+      modelName: "stabilityai/sdxl-turbo",
+      payloadStyle: "sdxl",
+      width: 512,
+      height: 512,
+      steps: 4,
+    });
+  }
+
+  return fallbacks;
+}
+
 function buildNvidiaAttemptPlan(
   targetUrl: string,
   resolvedModel: string,
   allowCrossModelFallback: boolean
 ): NvidiaAttemptSpec[] {
   const lower = `${resolvedModel} ${targetUrl}`.toLowerCase();
-  const isKleinDistilled = lower.includes("klein") && !lower.includes("base");
-  const isSchnell = lower.includes("schnell");
+  const isKlein3 = lower.includes("flux-3") || lower.includes("flux.3");
+  const isKlein2 = lower.includes("flux.2-klein") || lower.includes("flux-2-klein");
+  const isSd3 = lower.includes("stable-diffusion-3");
+  const isSdxl = lower.includes("sdxl");
 
   const primaryWidth = NVIDIA_IMAGE_WIDTH;
   const primaryHeight = NVIDIA_IMAGE_HEIGHT;
+  const skipUrls = new Set<string>([targetUrl]);
 
-  if (isKleinDistilled) {
-    // black-forest-labs/flux-3-image-klein (distilled) usa 16 steps e cfg_scale 1.0 por padrão;
-    // enviar 50 steps sem cfg_scale faz a trajetória divergir e decodificar imagens totalmente pretas.
+  if (isSd3) {
+    const plan: NvidiaAttemptSpec[] = [
+      {
+        label: "sd3-primary",
+        url: targetUrl,
+        modelName: resolvedModel,
+        payloadStyle: "sd3",
+        width: primaryWidth,
+        height: primaryHeight,
+        steps: 35,
+        cfgScale: 5,
+      },
+    ];
+    if (allowCrossModelFallback) {
+      plan.push(...buildActiveFallbacks(skipUrls));
+    }
+    return plan;
+  }
+
+  if (isSdxl) {
+    const plan: NvidiaAttemptSpec[] = [
+      {
+        label: "sdxl-primary",
+        url: targetUrl,
+        modelName: resolvedModel,
+        payloadStyle: "sdxl",
+        width: primaryWidth,
+        height: primaryHeight,
+        steps: lower.includes("turbo") ? 4 : 30,
+        cfgScale: lower.includes("turbo") ? undefined : 7,
+      },
+    ];
+    if (allowCrossModelFallback) {
+      plan.push(...buildActiveFallbacks(skipUrls));
+    }
+    return plan;
+  }
+
+  if (isKlein2) {
+    const plan: NvidiaAttemptSpec[] = [
+      {
+        label: "klein2-primary",
+        url: targetUrl,
+        modelName: resolvedModel,
+        payloadStyle: "flux",
+        width: primaryWidth,
+        height: primaryHeight,
+        steps: 4,
+        mode: "Image Generation",
+        generationModeField: "mode",
+        includeSamples: true,
+      },
+      {
+        label: "klein2-square",
+        url: targetUrl,
+        modelName: resolvedModel,
+        payloadStyle: "flux",
+        width: 1024,
+        height: 1024,
+        steps: 4,
+        mode: "Image Generation",
+        generationModeField: "mode",
+        includeSamples: true,
+      },
+    ];
+    if (allowCrossModelFallback) {
+      plan.push(...buildActiveFallbacks(skipUrls));
+    }
+    return plan;
+  }
+
+  if (isKlein3 || (lower.includes("klein") && !lower.includes("base"))) {
+    // black-forest-labs/flux-3-image-klein (distilled) usa 16 steps e cfg_scale 1.0;
+    // enviar 50 steps sem cfg_scale faz a trajetória divergir e decodificar imagens pretas.
     const distilledSteps =
       NVIDIA_IMAGE_STEPS >= 1 && NVIDIA_IMAGE_STEPS <= 24
         ? NVIDIA_IMAGE_STEPS
@@ -526,6 +652,7 @@ function buildNvidiaAttemptPlan(
         label: "klein-distilled-primary",
         url: targetUrl,
         modelName: resolvedModel,
+        payloadStyle: "flux",
         width: primaryWidth,
         height: primaryHeight,
         steps: distilledSteps,
@@ -536,75 +663,19 @@ function buildNvidiaAttemptPlan(
         label: "klein-square-cfg",
         url: targetUrl,
         modelName: resolvedModel,
+        payloadStyle: "flux",
         width: 1024,
         height: 1024,
         steps: Math.min(Math.max(NVIDIA_IMAGE_STEPS, 20), 50),
         cfgScale: 3.5,
+        mode: "Image Generation",
+        generationModeField: "image_generation_mode",
         includeSamples: true,
       },
     ];
 
     if (allowCrossModelFallback) {
-      plan.push(
-        {
-          label: "fallback-flux-schnell",
-          url: NVIDIA_FLUX_SCHNELL_URL,
-          modelName: "black-forest-labs/flux.1-schnell",
-          width: 1024,
-          height: 1024,
-          steps: 4,
-          cfgScale: 0,
-          includeSamples: true,
-        },
-        {
-          label: "fallback-flux-dev",
-          url: NVIDIA_FLUX_DEV_URL,
-          modelName: "black-forest-labs/flux.1-dev",
-          width: 1024,
-          height: 1024,
-          steps: 28,
-          cfgScale: 3.5,
-          mode: "base",
-          includeSamples: true,
-        }
-      );
-    }
-    return plan;
-  }
-
-  if (isSchnell) {
-    const plan: NvidiaAttemptSpec[] = [
-      {
-        label: "schnell-primary",
-        url: targetUrl,
-        modelName: resolvedModel,
-        width: primaryWidth,
-        height: primaryHeight,
-        steps: 4,
-        cfgScale: 0,
-        includeSamples: true,
-      },
-      {
-        label: "schnell-square",
-        url: targetUrl,
-        modelName: resolvedModel,
-        width: 1024,
-        height: 1024,
-        steps: 4,
-        cfgScale: 0,
-      },
-    ];
-    if (allowCrossModelFallback && targetUrl !== NVIDIA_FLUX_DEV_URL) {
-      plan.push({
-        label: "fallback-flux-dev",
-        url: NVIDIA_FLUX_DEV_URL,
-        modelName: "black-forest-labs/flux.1-dev",
-        width: 1024,
-        height: 1024,
-        steps: 28,
-        cfgScale: 3.5,
-        mode: "base",
-      });
+      plan.push(...buildActiveFallbacks(skipUrls));
     }
     return plan;
   }
@@ -615,6 +686,7 @@ function buildNvidiaAttemptPlan(
       label: "base-primary",
       url: targetUrl,
       modelName: resolvedModel,
+      payloadStyle: "flux",
       width: primaryWidth,
       height: primaryHeight,
       steps: baseSteps,
@@ -625,6 +697,7 @@ function buildNvidiaAttemptPlan(
       label: "base-square",
       url: targetUrl,
       modelName: resolvedModel,
+      payloadStyle: "flux",
       width: 1024,
       height: 1024,
       steps: Math.min(baseSteps, 32),
@@ -632,16 +705,8 @@ function buildNvidiaAttemptPlan(
     },
   ];
 
-  if (allowCrossModelFallback && targetUrl !== NVIDIA_FLUX_SCHNELL_URL) {
-    plan.push({
-      label: "fallback-flux-schnell",
-      url: NVIDIA_FLUX_SCHNELL_URL,
-      modelName: "black-forest-labs/flux.1-schnell",
-      width: 1024,
-      height: 1024,
-      steps: 4,
-      cfgScale: 0,
-    });
+  if (allowCrossModelFallback) {
+    plan.push(...buildActiveFallbacks(skipUrls));
   }
 
   return plan;
@@ -661,16 +726,49 @@ async function invokeSingleNvidiaAttempt(params: {
   timeoutMs: number;
 }): Promise<
   | { ok: true; dataUri: string; width: number; height: number }
-  | { ok: false; reason: string; retryableSchema: boolean; filtered: boolean }
+  | {
+      ok: false;
+      reason: string;
+      statusCode?: number;
+      filtered: boolean;
+    }
 > {
   const { apiKey, spec, prompt, timeoutMs } = params;
 
-  const sendPayload = async (
+  const buildBody = (
     w: number,
     h: number,
     minimalFields: boolean
-  ): Promise<Response> => {
+  ): Record<string, unknown> => {
     const seed = Math.floor(Math.random() * 2_147_483_646) + 1;
+
+    if (spec.payloadStyle === "sd3") {
+      return {
+        prompt,
+        negative_prompt:
+          "blurry, low quality, distorted, watermark, signature, text, letters, black screen",
+        aspect_ratio: w > h ? "16:9" : w < h ? "9:16" : "1:1",
+        cfg_scale: spec.cfgScale ?? 5,
+        steps: spec.steps,
+        seed: 0,
+        output_format: "jpeg",
+      };
+    }
+
+    if (spec.payloadStyle === "sdxl") {
+      const payload: Record<string, unknown> = {
+        text_prompts: [{ text: prompt, weight: 1 }],
+        seed: 0,
+        steps: spec.steps,
+      };
+      if (spec.steps <= 6) {
+        payload.sampler = "K_EULER_ANCESTRAL";
+      } else if (typeof spec.cfgScale === "number") {
+        payload.cfg_scale = spec.cfgScale;
+      }
+      return payload;
+    }
+
     const payload: Record<string, unknown> = {
       prompt,
       width: w,
@@ -679,11 +777,20 @@ async function invokeSingleNvidiaAttempt(params: {
     };
     if (!minimalFields) {
       if (typeof spec.cfgScale === "number") payload.cfg_scale = spec.cfgScale;
-      if (spec.mode) payload.mode = spec.mode;
+      if (spec.mode) {
+        payload[spec.generationModeField || "mode"] = spec.mode;
+      }
       if (spec.includeSamples) payload.samples = 1;
       payload.seed = seed;
     }
+    return payload;
+  };
 
+  const sendPayload = async (
+    w: number,
+    h: number,
+    minimalFields: boolean
+  ): Promise<Response> => {
     return fetch(spec.url, {
       method: "POST",
       headers: {
@@ -691,7 +798,7 @@ async function invokeSingleNvidiaAttempt(params: {
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(buildBody(w, h, minimalFields)),
       signal: AbortSignal.timeout(Math.max(4_000, timeoutMs)),
     });
   };
@@ -702,7 +809,11 @@ async function invokeSingleNvidiaAttempt(params: {
   let response: Response;
   try {
     response = await sendPayload(usedWidth, usedHeight, false);
-    if (!response.ok && (response.status === 400 || response.status === 422)) {
+    if (
+      !response.ok &&
+      spec.payloadStyle === "flux" &&
+      (response.status === 400 || response.status === 422)
+    ) {
       usedWidth = 1024;
       usedHeight = 1024;
       response = await sendPayload(1024, 1024, true);
@@ -716,7 +827,6 @@ async function invokeSingleNvidiaAttempt(params: {
         ok: false,
         reason:
           "A API da NVIDIA demorou além do tempo limite para gerar a imagem.",
-        retryableSchema: false,
         filtered: false,
       };
     }
@@ -727,10 +837,10 @@ async function invokeSingleNvidiaAttempt(params: {
     const errBody = await response.text().catch(() => "");
     return {
       ok: false,
+      statusCode: response.status,
       reason: `Falha na NVIDIA (${response.status}): ${
         errBody.slice(0, 260) || "erro desconhecido"
       }`,
-      retryableSchema: response.status === 400 || response.status === 422,
       filtered: false,
     };
   }
@@ -745,7 +855,6 @@ async function invokeSingleNvidiaAttempt(params: {
         reason:
           blackCheck.reason ||
           "A API da NVIDIA devolveu uma imagem totalmente preta.",
-        retryableSchema: false,
         filtered: false,
       };
     }
@@ -771,7 +880,6 @@ async function invokeSingleNvidiaAttempt(params: {
           reason:
             check.reason ||
             "A API da NVIDIA devolveu uma imagem totalmente preta.",
-          retryableSchema: false,
           filtered: false,
         };
       }
@@ -780,7 +888,6 @@ async function invokeSingleNvidiaAttempt(params: {
     return {
       ok: false,
       reason: `Resposta inesperada da NVIDIA (não JSON): ${rawText.slice(0, 180)}`,
-      retryableSchema: false,
       filtered: false,
     };
   }
@@ -792,7 +899,6 @@ async function invokeSingleNvidiaAttempt(params: {
       reason: `Imagem bloqueada pelo filtro da NVIDIA (finishReason: ${
         extraction.finishReason || "CONTENT_FILTERED"
       }).`,
-      retryableSchema: false,
       filtered: true,
     };
   }
@@ -806,7 +912,6 @@ async function invokeSingleNvidiaAttempt(params: {
         reason:
           check.reason ||
           "A API da NVIDIA devolveu uma imagem totalmente preta.",
-        retryableSchema: false,
         filtered: false,
       };
     }
@@ -822,14 +927,14 @@ async function invokeSingleNvidiaAttempt(params: {
     reason: `A API da NVIDIA não devolveu nenhuma imagem${
       keys ? ` [chaves: ${keys}]` : ""
     }.`,
-    retryableSchema: false,
     filtered: false,
   };
 }
 
 /**
  * Gera imagens com o modelo NVIDIA NIM (black-forest-labs/flux-3-image-klein),
- * valida pixels para rejeitar imagens pretas/vazias e aplica fallback automático entre perfis e modelos.
+ * valida pixels para rejeitar imagens pretas/vazias e aplica fallback automático
+ * entre perfis e modelos ativos (flux.2-klein-4b, stable-diffusion-3-medium, sdxl-turbo).
  */
 export async function generateNvidiaImageDetailed(
   prompt: string,
@@ -842,15 +947,19 @@ export async function generateNvidiaImageDetailed(
     );
   }
 
-  const customModel = options?.model?.trim();
+  const rawCustomModel = options?.model?.trim();
+  const isImageOverride = Boolean(
+    rawCustomModel &&
+      /(flux|stable-diffusion|sdxl|sd3|sana|imagen|kontext)/i.test(rawCustomModel)
+  );
+  const customModel = isImageOverride ? rawCustomModel : undefined;
   const hasCustomModelOverride = Boolean(
     customModel && customModel !== NVIDIA_IMAGE_MODEL
   );
   const targetUrl =
     hasCustomModelOverride &&
     customModel &&
-    /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(customModel) &&
-    !customModel.startsWith("meta/")
+    /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(customModel)
       ? `https://ai.api.nvidia.com/v1/genai/${customModel}`
       : NVIDIA_IMAGE_URL;
   const resolvedModel = customModel || NVIDIA_IMAGE_MODEL;
@@ -859,15 +968,21 @@ export async function generateNvidiaImageDetailed(
   const attempts = buildNvidiaAttemptPlan(
     targetUrl,
     resolvedModel,
-    !hasCustomModelOverride
+    true
   );
 
-  const deadlineAt = Date.now() + 48_000;
+  const deadlineAt = Date.now() + 45_000;
   let activePrompt = cleanPrompt;
+  let primaryFailureReason: string | null = null;
   let lastErrorReason =
     "Não foi possível gerar uma imagem válida pela API da NVIDIA.";
+  const goneUrls = new Set<string>();
 
   for (const spec of attempts) {
+    if (goneUrls.has(spec.url)) {
+      continue;
+    }
+
     const remaining = deadlineAt - Date.now();
     if (remaining < 4_500) {
       break;
@@ -877,7 +992,7 @@ export async function generateNvidiaImageDetailed(
       apiKey,
       spec,
       prompt: activePrompt,
-      timeoutMs: Math.min(24_000, remaining),
+      timeoutMs: Math.min(18_000, remaining),
     });
 
     if (result.ok) {
@@ -889,6 +1004,13 @@ export async function generateNvidiaImageDetailed(
       };
     }
 
+    if (result.statusCode === 410 || result.statusCode === 404) {
+      goneUrls.add(spec.url);
+    }
+
+    if (!primaryFailureReason) {
+      primaryFailureReason = result.reason;
+    }
     lastErrorReason = result.reason;
     console.warn(`[NVIDIA Image][${spec.label}] rejeitado: ${result.reason}`);
 
@@ -897,7 +1019,11 @@ export async function generateNvidiaImageDetailed(
     }
   }
 
-  throw new Error(lastErrorReason);
+  throw new Error(
+    primaryFailureReason && primaryFailureReason !== lastErrorReason
+      ? `${primaryFailureReason} (Fallback: ${lastErrorReason})`
+      : lastErrorReason
+  );
 }
 
 export async function generateNvidiaImage(
