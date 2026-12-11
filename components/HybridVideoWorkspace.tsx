@@ -168,19 +168,27 @@ export default function HybridVideoWorkspace({
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t, scene);
     } else {
-      const frame = whiteboardFrameRef.current;
-      const frameWindow = frame?.contentWindow as (Window & { render?: (time: number) => void }) | null;
-      const sourceCanvas = frame?.contentDocument?.getElementById("cv") as HTMLCanvasElement | null;
-      if (frameWindow?.render && sourceCanvas) {
-        frameWindow.render(t);
-        ctx.drawImage(sourceCanvas, 0, 0, canvas.width, canvas.height);
+      const image = imageRefs.current[scene.id];
+      if (image?.complete && image.naturalWidth > 0) {
+        const W = canvas.width, H = canvas.height;
+        const scale = Math.max(W / image.naturalWidth, H / image.naturalHeight);
+        const baseW = image.naturalWidth * scale, baseH = image.naturalHeight * scale;
+        const progress = clamp((t - scene.startTime) / Math.max(.1, scene.endTime - scene.startTime), 0, 1);
+        const zoom = 1.04 + progress * .10;
+        const drift = Math.sin(progress * Math.PI) * 22;
+        const dw = baseW * zoom, dh = baseH * zoom;
+        ctx.save();
+        ctx.translate(W / 2 + drift, H / 2);
+        ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+        const shade = ctx.createLinearGradient(0, 0, 0, H);
+        shade.addColorStop(0, "rgba(0,0,0,.12)");
+        shade.addColorStop(1, "rgba(0,0,0,.30)");
+        ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
       } else {
-        ctx.fillStyle = "#EAF1FB";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#172554";
-        ctx.font = "bold 48px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText("A preparar o motor Whiteboard…", 540, 960);
+        ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#A78BFA"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
+        ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", 540, 960);
       }
     }
 
@@ -197,14 +205,11 @@ export default function HybridVideoWorkspace({
         ctx.beginPath();
         ctx.rect(0, 0, canvas.width * p, canvas.height);
         ctx.clip();
-        if (scene.engine === "kinetic") {
-          const previous = list[index - 1];
-          if (previous.engine === "whiteboard") {
-            const frame = whiteboardFrameRef.current;
-            const source = frame?.contentDocument?.getElementById("cv") as HTMLCanvasElement | null;
-            const fw = frame?.contentWindow as (Window & { render?: (time: number) => void }) | null;
-            if (source && fw?.render) { fw.render(Math.max(0, scene.startTime - .03)); ctx.drawImage(source, 0, 0, canvas.width, canvas.height); }
-          } else drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
+        const previous = list[index - 1];
+        if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
+        else {
+          const previousImage = imageRefs.current[previous.id];
+          if (previousImage?.complete && previousImage.naturalWidth) ctx.drawImage(previousImage, 0, 0, canvas.width, canvas.height);
         }
         ctx.restore();
       }
@@ -213,7 +218,7 @@ export default function HybridVideoWorkspace({
     // ocupam o ecrã sem a camada cinética. A tipografia colorida só aparece
     // nas cenas Kinetic, incluindo os segmentos de fundo preto.
 
-  }, [activeSceneAt, drawKinetic, drawKineticWord]);
+  }, [activeSceneAt, drawKinetic]);
 
   const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
     setError("");
@@ -359,7 +364,7 @@ export default function HybridVideoWorkspace({
   useEffect(() => {
     if (!scenes.length) return;
     renderFrame(current);
-  }, [scenes, current, renderFrame, whiteboardHtml]);
+  }, [scenes, current, renderFrame]);
 
   useEffect(() => {
     if (!playing) return;
@@ -462,7 +467,7 @@ export default function HybridVideoWorkspace({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <BrainCircuit className="h-6 w-6 text-violet-500" />
-          <div><h2 className="text-lg font-black">Hybrid Video Engine</h2><p className="text-xs text-slate-500">Renderização contínua com Kinetic Typography + Whiteboard.</p></div>
+          <div><h2 className="text-lg font-black">Hybrid Video Engine</h2><p className="text-xs text-slate-500">Renderização contínua com AI Image Engine + Kinetic Typography.</p></div>
         </div>
         <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Motor 03 · Híbrido</span>
       </header>
@@ -483,7 +488,7 @@ export default function HybridVideoWorkspace({
         <aside className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
           <h3 className="text-sm font-bold">Renderização por cena</h3>
           <div className="rounded-lg border border-violet-200 bg-white p-3 dark:border-violet-900 dark:bg-slate-950"><b className="text-xs text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-1 text-[11px] text-slate-500">Tipografia animada, palavras sincronizadas e frases de impacto.</p></div>
-          <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">Whiteboard</b><p className="mt-1 text-[11px] text-slate-500">Storyboard desenhado pelo motor Whiteboard original.</p></div>
+          <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-1 text-[11px] text-slate-500">Imagens cinematográficas com zoom e deslocamento.</p></div>
           <p className="text-[10px] leading-relaxed text-slate-500">A composição mantém uma única linha temporal e uma única faixa de áudio. A exportação grava os dois motores no mesmo vídeo.</p>
         </aside>
       </div>
@@ -508,7 +513,7 @@ export default function HybridVideoWorkspace({
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Kinetic</option><option value="whiteboard">Whiteboard</option></select></div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Kinetic</option><option value="image">Imagem dinâmica</option></select></div>
               <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p>
             </article>)}
           </div>
@@ -516,7 +521,7 @@ export default function HybridVideoWorkspace({
       )}
 
       {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>setCurrent(e.currentTarget.currentTime)} onEnded={()=>setPlaying(false)} className="hidden"/>}
-      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância dos dois renderizadores.</div>
+      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
 }
