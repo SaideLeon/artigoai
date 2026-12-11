@@ -123,6 +123,44 @@ const WHITEBOARD_PLAN_SCHEMA: Schema = {
   required: ["scenes", "transitions", "keywords", "post"],
 };
 
+
+const WHITEBOARD_REVIEW_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    sceneReviews: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: {
+      sceneIndex: { type: Type.INTEGER }, status: { type: Type.STRING }, summary: { type: Type.STRING },
+    }, required: ["sceneIndex", "status", "summary"] } },
+    changes: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: {
+      sceneIndex: { type: Type.INTEGER }, action: { type: Type.STRING }, elementIndex: { type: Type.INTEGER },
+      replacement: WHITEBOARD_ELEMENT_SCHEMA, reason: { type: Type.STRING },
+    }, required: ["sceneIndex", "action", "reason"] } },
+  },
+  required: ["sceneReviews", "changes"],
+};
+type WhiteboardReviewReport = {
+  sceneReviews: Array<{ sceneIndex: number; status: "approved" | "corrected" | "warning"; summary: string }>;
+  correctedItems: number; appliedChanges: number; provider?: string; model?: string; status: "completed" | "skipped"; note?: string;
+};
+function extractJsonObject(rawText: string): Record<string, unknown> {
+  const start = rawText.indexOf("{"), end = rawText.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("A IA não retornou JSON válido.");
+  return JSON.parse(rawText.slice(start, end + 1)) as Record<string, unknown>;
+}
+function applyWhiteboardReviewChanges(plan: ReturnType<typeof normalizeAndValidateScenePlan>, rawChanges: unknown, durationSeconds: number, spokenWords: WhiteboardWord[]) {
+  const draft = JSON.parse(JSON.stringify(plan)) as { scenes: Array<{ elements: unknown[] }> };
+  let applied = 0;
+  if (Array.isArray(rawChanges)) for (const raw of rawChanges.slice(0, 24)) {
+    if (!raw || typeof raw !== "object") continue;
+    const c = raw as Record<string, unknown>, si = Number(c.sceneIndex);
+    if (!Number.isInteger(si) || si < 0 || si >= draft.scenes.length) continue;
+    const els = draft.scenes[si].elements, ei = Number(c.elementIndex);
+    if (c.action === "remove" && Number.isInteger(ei) && ei >= 0 && ei < els.length) { els.splice(ei, 1); applied++; }
+    else if (c.action === "replace" && Number.isInteger(ei) && ei >= 0 && ei < els.length && c.replacement && typeof c.replacement === "object") { els[ei] = c.replacement; applied++; }
+    else if (c.action === "add" && c.replacement && typeof c.replacement === "object" && els.length < 14) { els.push(c.replacement); applied++; }
+  }
+  return { plan: applied ? normalizeAndValidateScenePlan(draft, durationSeconds, spokenWords) : plan, applied };
+}
+
 function buildCompactTimedWordsText(words: WhiteboardWord[]): string {
   if (words.length <= 360) {
     return words.map((w) => `${w.w}:${w.ini.toFixed(1)}`).join(" ");
@@ -291,22 +329,64 @@ REGRAS OBRIGATÓRIAS DE SINCRONIA, COR E ESTILIZAÇÃO:
 Responda APENAS com JSON válido seguindo o schema.`;
 
     const result = await generateArticleText(prompt, {
-      responseSchema: WHITEBOARD_PLAN_SCHEMA,
-      userProvider: userTextProvider,
-      timeoutMs: 38_000,
-      perAttemptTimeoutMs: 26_000,
-      maxModelsToTry: 2,
+      responseSchema: WHITEBOARD_PLAN_SCHEMA, userProvider: userTextProvider,
+      timeoutMs: 28_000, perAttemptTimeoutMs: 24_000, maxModelsToTry: 2,
     });
-
-    const jsonMatch = result.text.match(/\{[\s\S]*\}/)?.[0];
-    if (!jsonMatch) {
-      throw new Error(
-        "A IA não retornou um plano visual estruturado válido. Tente novamente."
-      );
+    const parsedRaw = extractJsonObject(result.text);
+    let plan = normalizeAndValidateScenePlan(parsedRaw, rawDuration, words);
+    let reviewReport: WhiteboardReviewReport = {
+      sceneReviews: plan.scenes.map((scene, sceneIndex) => ({ sceneIndex, status: "approved", summary: "Plano válido; revisão semântica não executada." })),
+      correctedItems: 0, appliedChanges: 0, status: "skipped",
+      note: "A revisão inteligente não pôde ser concluída; o storyboard original foi preservado.",
+    };
+    try {
+      const sceneContext = plan.scenes.map((scene, sceneIndex) => {
+        const nextStart = plan.scenes[sceneIndex + 1]?.startTime ?? rawDuration;
+        const narration = words.filter(w => w.ini >= scene.startTime && w.ini < nextStart).map(w => w.w).join(" ");
+        return { sceneIndex, label: scene.label, interval: [scene.startTime, nextStart], narration, elements: scene.elements };
+      });
+      const reviewPrompt = `Você é o SUPERVISOR SEMÂNTICO independente do diretor de vídeos Whiteboard.
+Audite cada cena e cada elemento comparando-os com o trecho narrado no mesmo intervalo. JSON válido não significa cena correta.
+LOCUÇÃO COM TEMPOS: ${timedWordsText}
+CENAS, NARRAÇÃO E ELEMENTOS: ${JSON.stringify(sceneContext)}
+CATÁLOGO DE ÍCONES PERMITIDOS: ${iconListText}
+CRITÉRIOS:
+- Julgue pelo significado da frase completa, não por palavra isolada.
+- Ícones, personagens, expressões, textos, diagramas e objetos devem representar a mensagem narrada naquele intervalo.
+- Remova metáforas confusas, elementos sem relação ou contraditórios; verifique se a ação/mood do personagem faz sentido.
+- Verifique a ordem temporal; não antecipe conceitos ainda não narrados.
+- Preserve setas, caixas e sublinhados úteis; não encha a tela.
+- Se faltar ilustração essencial, adicione no máximo um elemento simples à cena.
+- Não altere tempos, duração, locução, transições ou metadados. Use somente ícones permitidos.
+- sceneReviews deve conter uma avaliação por cena: sceneIndex, status ("approved", "corrected" ou "warning") e resumo curto em português.
+- changes contém SOMENTE correções necessárias. action="remove" usa elementIndex; "replace" substitui elementIndex pelo objeto replacement; "add" acrescenta replacement. Índices referem-se à ordem original dos elementos.
+- Cada mudança exige reason. Máximo de 24 mudanças. Se tudo estiver adequado, changes=[].
+Responda somente JSON conforme o schema.`;
+      const rr = await generateArticleText(reviewPrompt, {
+        responseSchema: WHITEBOARD_REVIEW_SCHEMA, userProvider: userTextProvider,
+        timeoutMs: 17_000, perAttemptTimeoutMs: 15_000, maxModelsToTry: 1,
+      });
+      const rawReview = extractJsonObject(rr.text);
+      const applied = applyWhiteboardReviewChanges(plan, rawReview.changes, rawDuration, words);
+      plan = applied.plan;
+      const reviews = Array.isArray(rawReview.sceneReviews) ? rawReview.sceneReviews : [];
+      const mapped = reviews.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object")).map(x => ({
+        sceneIndex: Math.round(Number(x.sceneIndex)),
+        status: x.status === "corrected" || x.status === "warning" ? x.status : "approved",
+        summary: typeof x.summary === "string" ? x.summary.slice(0, 220) : "Cena revisada.",
+      }));
+      reviewReport = {
+        sceneReviews: plan.scenes.map((scene, sceneIndex) => mapped.find(x => x.sceneIndex === sceneIndex) ?? {
+          sceneIndex, status: "warning" as const, summary: "O supervisor não devolveu avaliação para esta cena.",
+        }),
+        correctedItems: applied.applied, appliedChanges: applied.applied,
+        provider: rr.provedor, model: rr.modelo, status: "completed",
+      };
+    } catch (reviewError) {
+      reviewReport.note = reviewError instanceof Error
+        ? `Revisão indisponível: ${reviewError.message.slice(0, 160)}. O plano original foi mantido.`
+        : "Revisão indisponível; o plano original foi mantido.";
     }
-
-    const parsedRaw = JSON.parse(jsonMatch) as unknown;
-    const plan = normalizeAndValidateScenePlan(parsedRaw, rawDuration, words);
     const scenesCode = compileWhiteboardScenesToJs(plan);
 
     const response = NextResponse.json({
@@ -314,7 +394,7 @@ Responda APENAS com JSON válido seguindo o schema.`;
       scenesCode,
       provedor: result.provedor,
       modelo: result.modelo,
-      usedOwnKey: Boolean(result.usedOwnKey),
+      usedOwnKey: Boolean(result.usedOwnKey),\n      review: reviewReport,
       ...(quotaDecision && quotaDecision.allowed
         ? { quota: quotaDecision.snapshot }
         : {}),
