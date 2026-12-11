@@ -294,7 +294,7 @@ export default function HybridVideoWorkspace({
       if (!planParsed.ok || !planParsed.data?.scenes?.length) {
         throw new Error(planParsed.errorMessage || "Não foi possível criar a direção visual.");
       }
-      const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image").slice(0, 12);
+      const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image").slice(0, 8);
       const imageIds = new Set(imageScenes.map(scene => scene.id));
       const plannedScenes = planParsed.data.scenes.map(scene =>
         imageIds.has(scene.id) ? { ...scene, imageStatus: "queued" as const } :
