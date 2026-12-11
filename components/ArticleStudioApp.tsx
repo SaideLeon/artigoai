@@ -3021,7 +3021,7 @@ export default function ArticleStudioApp() {
 
           {activeTab === "hybrid" && (
             <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
-              <HybridVideoWorkspace idiomaPadrao={idioma} />
+              <HybridVideoWorkspace idiomaPadrao={idioma} planoGeracao={planoGeracao} />
             </div>
           )}
 
