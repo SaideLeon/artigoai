@@ -506,7 +506,7 @@ export default function HybridVideoWorkspace({
       )}
 
       {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>setCurrent(e.currentTarget.currentTime)} onEnded={()=>setPlaying(false)} className="hidden"/>}
-      {whiteboardFrame && <iframe ref={whiteboardFrameRef} title="Renderizador Whiteboard interno" srcDoc={whiteboardFrame} sandbox="allow-scripts allow-same-origin" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed -left-[12000px] top-0 h-px w-px opacity-0"/>}
+      {whiteboardFrame && <iframe ref={whiteboardFrameRef} title="Renderizador Whiteboard interno" srcDoc={whiteboardFrame} onLoad={() => renderFrame(current)} sandbox="allow-scripts allow-same-origin" aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed -left-[12000px] top-0 h-px w-px opacity-0"/>}
       <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância dos dois renderizadores.</div>
     </section>
   );
