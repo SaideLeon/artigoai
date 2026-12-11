@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
+import { isSolidBlackOrBlankImageBuffer } from "@/lib/image-generation";
 
 export const maxDuration = 60;
 const BUCKET = "article-images";
@@ -22,6 +23,10 @@ function validate(bytes: Buffer, declared = ""): ValidImage {
   else if (bytes.length >= 12 && bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP") { mime = "image/webp"; ext = "webp"; }
   else throw new Error("A geração não devolveu um ficheiro PNG, JPEG ou WebP válido.");
   if (declared && !declared.toLowerCase().startsWith(mime)) throw new Error("O MIME declarado não corresponde ao formato real da imagem.");
+  const blackCheck = isSolidBlackOrBlankImageBuffer(bytes);
+  if (blackCheck.blank) {
+    throw new Error(blackCheck.reason || "A geração devolveu uma imagem totalmente preta.");
+  }
   return { bytes, mime, ext };
 }
 

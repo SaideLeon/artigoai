@@ -203,6 +203,8 @@ export async function compressImageDataUrl(
           resolve(dataUrl);
           return;
         }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
         const webp = canvas.toDataURL("image/webp", quality);
         if (webp.startsWith("data:image/webp") && webp.length < dataUrl.length) {

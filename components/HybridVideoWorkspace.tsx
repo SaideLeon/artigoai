@@ -41,6 +41,30 @@ const stamp = (value: number) => {
 };
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
+function isRenderedImageSolidBlack(img: HTMLImageElement): boolean {
+  try {
+    const sampleCanvas = document.createElement("canvas");
+    sampleCanvas.width = 24;
+    sampleCanvas.height = 24;
+    const sampleCtx = sampleCanvas.getContext("2d");
+    if (!sampleCtx) return false;
+    sampleCtx.drawImage(img, 0, 0, 24, 24);
+    const { data } = sampleCtx.getImageData(0, 0, 24, 24);
+    let opaque = 0;
+    let maxChannel = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] <= 5) continue;
+      opaque++;
+      const m = Math.max(data[i], data[i + 1], data[i + 2]);
+      if (m > maxChannel) maxChannel = m;
+    }
+    return opaque === 0 || maxChannel <= 8;
+  } catch {
+    // Se CORS impedir leitura dos pixels, não bloqueia o carregamento válido
+    return false;
+  }
+}
+
 export default function HybridVideoWorkspace({
   idiomaPadrao = "Português (Brasil)",
   planoGeracao = "free",
@@ -340,6 +364,9 @@ export default function HybridVideoWorkspace({
                 img.onload = () => resolve();
                 img.onerror = () => reject(new Error("Não foi possível carregar a imagem gerada."));
               });
+              if (isRenderedImageSolidBlack(img)) {
+                throw new Error("A imagem devolvida está totalmente preta.");
+              }
               imageRefs.current[scene.id] = img;
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
@@ -397,6 +424,9 @@ export default function HybridVideoWorkspace({
         img.src = scene.imageUrl || "";
         try {
           await img.decode();
+          if (isRenderedImageSolidBlack(img)) {
+            throw new Error("Imagem totalmente preta.");
+          }
           imageRefs.current[scene.id] = img;
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
