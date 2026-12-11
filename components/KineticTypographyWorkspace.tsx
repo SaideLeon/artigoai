@@ -170,7 +170,8 @@ export default function KineticTypographyWorkspace() {
   const exportVideo = async () => {
     const canvas = canvasRef.current, audio = audioRef.current;
     if (!canvas || !audio || !audioUrl) return;
-    const audioWithCapture = audio as HTMLAudioElement & { captureStream?: () => MediaStream };\n    if (!("captureStream" in canvas) || typeof MediaRecorder === "undefined" || !audioWithCapture.captureStream) {
+    const audioWithCapture = audio as HTMLAudioElement & { captureStream?: () => MediaStream };
+    if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined" || typeof audioWithCapture.captureStream !== "function") {
       setError("Este navegador não oferece gravação sincronizada. Use Chrome atualizado ou exporte no computador.");
       return;
     }
