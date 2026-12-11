@@ -3,14 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
-  Film, Loader2, Pause, Play, Sparkles, Upload, Video,
+  Film, Loader2, Pause, Play, Sparkles, Video,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
-import {
-  buildWhiteboardPlayerHtml,
-  bytesToBase64,
-} from "@/lib/whiteboard/engine";
 import {
   extractAudioAndSrtFromZip, inferAudioMimeType, parseSrtToWords,
   WHITEBOARD_AUDIO_EXTENSIONS, type WhiteboardWord,
@@ -20,19 +16,19 @@ type Scene = {
   id: string;
   startTime: number;
   endTime: number;
-  engine: "kinetic" | "whiteboard";
+  engine: "kinetic" | "image";
   narration: string;
   visualGoal: string;
   kineticText: string;
-  whiteboardVisual: string;
+  imagePrompt: string;
+  imageUrl?: string;
+  imageStatus?: "queued" | "generating" | "ready" | "error";
   transition: "cut" | "fade" | "wipe";
   reason: string;
 };
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
-type WhiteboardResponse = {
-  scenesCode?: string;
-  plan?: { scenes?: unknown[] };
+type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
   provedor?: string;
   modelo?: string;
 };
@@ -53,7 +49,7 @@ export default function HybridVideoWorkspace({
 }: HybridVideoWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const whiteboardFrameRef = useRef<HTMLIFrameElement>(null);
+  const imageRefs = useRef<Record<string, HTMLImageElement>>({});
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
@@ -68,7 +64,7 @@ export default function HybridVideoWorkspace({
   const [duration, setDuration] = useState(0);
   const [notes, setNotes] = useState("");
   const [scenes, setScenes] = useState<Scene[]>([]);
-  const [whiteboardHtml, setWhiteboardHtml] = useState("");
+  const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -223,7 +219,8 @@ export default function HybridVideoWorkspace({
     setError("");
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
-    setWhiteboardHtml("");
+    imageRefs.current = {};
+    setImageProgress({ done: 0, total: 0 });
     setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
     if (file.size > 24 * 1024 * 1024) throw new Error("O áudio excede o limite de 24 MB.");
     const bytes = new Uint8Array(await file.arrayBuffer());
