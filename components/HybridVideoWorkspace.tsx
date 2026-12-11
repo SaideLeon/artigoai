@@ -97,14 +97,14 @@ export default function HybridVideoWorkspace({
     return Math.max(0, index);
   }, []);
 
-  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, scene: Scene) => {
+  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
     const W = 1080, H = 1920;
-    const wordIndex = wordsRef.current.findIndex(word => time >= word.ini && time < word.fim);
-    const active = wordIndex >= 0 ? wordsRef.current[wordIndex] : undefined;
-    const previous = wordsRef.current.filter(word => word.fim <= time).slice(-4).map(word => word.w).join(" ");
-    const progress = active ? clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1) : 0;
-    const colors = ["#A78BFA", "#22D3EE", "#F9A8D4"];
+    const words = wordsRef.current;
+    const activeIndex = words.findIndex(word => time >= word.ini && time < word.fim);
+    const active = activeIndex >= 0 ? words[activeIndex] : undefined;
 
+    // O Kinetic híbrido deve exibir uma única palavra em destaque.
+    // Não desenhar cabeçalhos, frases fixas, legendas ou rodapés.
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, "#09090F");
     bg.addColorStop(.55, "#17132A");
@@ -112,58 +112,36 @@ export default function HybridVideoWorkspace({
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = "#E5E7EB";
-    ctx.font = "700 30px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText("IDEIA / EM MOVIMENTO", 76, 110);
-    ctx.textAlign = "right";
-    ctx.fillText(`${Math.floor(time).toString().padStart(2, "0")}s`, W - 76, 110);
-    ctx.fillStyle = "#303044";
-    ctx.fillRect(76, 145, W - 152, 8);
-    ctx.fillStyle = "#22D3EE";
-    ctx.fillRect(76, 145, (W - 152) * clamp(time / Math.max(1, durationRef.current), 0, 1), 8);
+    if (!active) return;
 
-    ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255,255,255,.48)";
-    ctx.font = "500 44px Arial";
-    ctx.fillText(previous.toUpperCase().slice(-38), 76, H * .34);
+    const word = active.w.trim().toLocaleUpperCase();
+    if (!word) return;
 
-    const phrase = (scene.kineticText || scene.narration).trim().toUpperCase();
-    const text = phrase.length > 58 ? phrase.slice(0, 55) + "…" : phrase;
-    ctx.save();
-    ctx.translate(W / 2, H * .51);
-    const pop = .92 + .08 * Math.min(1, progress * 2.5);
-    ctx.scale(pop, pop);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    let size = text.length > 28 ? 112 : text.length > 17 ? 150 : 205;
+    const elapsed = clamp((time - active.ini) / Math.max(.08, active.fim - active.ini), 0, 1);
+    const fadeIn = clamp(elapsed / .18, 0, 1);
+    const scale = .72 + .28 * (1 - Math.pow(1 - elapsed, 3));
+    const maxWidth = W - 120;
+    let size = 300;
     ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
-    while (ctx.measureText(text).width > W - 130 && size > 66) {
-      size -= 6;
+    while (ctx.measureText(word).width > maxWidth && size > 72) {
+      size -= 8;
       ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
     }
-    const gradient = ctx.createLinearGradient(-W * .42, 0, W * .42, 0);
-    gradient.addColorStop(0, colors[0]);
-    gradient.addColorStop(.5, colors[1]);
-    gradient.addColorStop(1, colors[2]);
-    ctx.shadowColor = "rgba(34,211,238,.25)";
-    ctx.shadowBlur = 32;
-    ctx.fillStyle = gradient;
-    ctx.fillText(text, 0, 0, W - 120);
-    ctx.restore();
 
-    if (active) {
-      ctx.fillStyle = "#F8FAFC";
-      ctx.font = "700 44px Arial";
-      ctx.textAlign = "center";
-      ctx.fillText(active.w, W / 2, H - 180);
-    }
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#22D3EE";
-    ctx.fillRect(76, H - 105, 110, 8);
-    ctx.fillStyle = "#F2F2F2";
-    ctx.font = "700 28px monospace";
-    ctx.fillText("KINETIC TYPOGRAPHY", 76, H - 48);
+    const palette = ["#A78BFA", "#22D3EE", "#F9A8D4"];
+    const color = palette[activeIndex % palette.length];
+    ctx.save();
+    ctx.globalAlpha = fadeIn;
+    ctx.translate(W / 2, H * .5);
+    ctx.scale(scale, scale);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 34;
+    ctx.fillStyle = color;
+    ctx.fillText(word, 0, 0, maxWidth);
+    ctx.restore();
   }, []);
 
   const renderFrame = useCallback((time: number) => {
