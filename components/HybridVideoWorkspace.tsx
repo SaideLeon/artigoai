@@ -37,9 +37,12 @@ type HybridVideoWorkspaceProps = {
 
 const ENABLE_CAMERA_FX = true;
 const TEXT_GLOW_INTENSITY = 0.3;
+const DUST_COUNT = 120;
+const DUST_MIN_COUNT = 40;
+const FOG_OPACITY = 0.28;
+const ZOOM_MAX_SCALE = 1.12;
 
-const DUST_COUNT_NORMAL = 40;
-const DUST_COUNT_REDUCED = 20;
+type PreparedSceneImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 type DustParticle = {
   x0: number;
@@ -50,12 +53,14 @@ type DustParticle = {
   swayFreq: number;
   swayPhase: number;
   alpha: number;
+  foreground: boolean;
 };
 
 type MistFxAssets = {
   layerA: HTMLCanvasElement;
   layerB: HTMLCanvasElement;
-  dustSprite: HTMLCanvasElement;
+  dustSpriteSharp: HTMLCanvasElement;
+  dustSpriteBlur: HTMLCanvasElement;
   shade: CanvasGradient;
 };
 
@@ -79,18 +84,29 @@ function createSeededRng(seed: number): () => number {
 }
 
 function buildSceneDustParticles(sceneId: string, width: number, height: number): DustParticle[] {
+  const count = Math.max(DUST_MIN_COUNT, DUST_COUNT);
   const rng = createSeededRng(hashSeed(sceneId));
-  const particles: DustParticle[] = new Array(DUST_COUNT_NORMAL);
-  for (let i = 0; i < DUST_COUNT_NORMAL; i++) {
+  const particles: DustParticle[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const foreground = i >= Math.floor(count * 0.6);
+    const tier = rng();
+    const radius = foreground
+      ? tier < 0.55
+        ? 3.4 + rng() * 1.6
+        : 5.2 + rng() * 2.4
+      : tier < 0.6
+      ? 1.3 + rng() * 0.9
+      : 2.2 + rng() * 1.0;
     particles[i] = {
       x0: rng() * width,
       y0: rng() * height,
-      radius: 1.6 + rng() * 2.4,
-      speedY: 18 + rng() * 34,
-      swayAmp: 8 + rng() * 18,
-      swayFreq: 0.6 + rng() * 1.1,
+      radius,
+      speedY: foreground ? 34 + rng() * 30 : 14 + rng() * 16,
+      swayAmp: foreground ? 14 + rng() * 20 : 6 + rng() * 12,
+      swayFreq: foreground ? 0.8 + rng() * 0.9 : 0.45 + rng() * 0.75,
       swayPhase: rng() * Math.PI * 2,
-      alpha: 0.3 + rng() * 0.3,
+      alpha: foreground ? 0.36 + rng() * 0.29 : 0.2 + rng() * 0.2,
+      foreground,
     };
   }
   return particles;
@@ -110,13 +126,13 @@ function createMistTextureCanvas(
   const rng = createSeededRng(seed);
   for (let i = 0; i < blobs; i++) {
     const cx = rng() * width;
-    const cy = height * (0.18 + rng() * 0.76);
-    const r = 140 + rng() * 220;
-    const peak = 0.28 + rng() * 0.34;
+    const cy = height * (0.12 + rng() * 0.8);
+    const r = 240 + rng() * 340;
+    const peak = 0.34 + rng() * 0.34;
     for (let dx = -width; dx <= width; dx += width) {
       const grad = ctx.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, r);
       grad.addColorStop(0, `rgba(235,244,255,${peak})`);
-      grad.addColorStop(0.5, `rgba(220,235,255,${peak * 0.38})`);
+      grad.addColorStop(0.52, `rgba(220,235,255,${peak * 0.42})`);
       grad.addColorStop(1, "rgba(220,235,255,0)");
       ctx.fillStyle = grad;
       ctx.fillRect(cx + dx - r, cy - r, r * 2, r * 2);
@@ -125,19 +141,77 @@ function createMistTextureCanvas(
   return off;
 }
 
-function createDustSpriteCanvas(): HTMLCanvasElement {
+function createDustSpriteCanvas(softBlur: boolean): HTMLCanvasElement {
+  const size = softBlur ? 48 : 32;
+  const half = size / 2;
   const sprite = document.createElement("canvas");
-  sprite.width = 32;
-  sprite.height = 32;
+  sprite.width = size;
+  sprite.height = size;
   const ctx = sprite.getContext("2d");
   if (!ctx) return sprite;
-  const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-  grad.addColorStop(0, "rgba(255,252,240,1)");
-  grad.addColorStop(0.45, "rgba(255,250,235,0.55)");
-  grad.addColorStop(1, "rgba(255,250,235,0)");
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  if (softBlur) {
+    grad.addColorStop(0, "rgba(255,252,240,0.92)");
+    grad.addColorStop(0.28, "rgba(255,250,235,0.52)");
+    grad.addColorStop(0.65, "rgba(255,250,235,0.16)");
+    grad.addColorStop(1, "rgba(255,250,235,0)");
+  } else {
+    grad.addColorStop(0, "rgba(255,252,240,1)");
+    grad.addColorStop(0.45, "rgba(255,250,235,0.55)");
+    grad.addColorStop(1, "rgba(255,250,235,0)");
+  }
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 32);
+  ctx.fillRect(0, 0, size, size);
   return sprite;
+}
+
+async function prepareOptimizedSceneImage(
+  img: HTMLImageElement,
+  canvasW = 1080,
+  canvasH = 1920
+): Promise<PreparedSceneImage> {
+  try {
+    if (typeof img.decode === "function") {
+      await img.decode();
+    }
+  } catch {
+    // Segue com a imagem já carregada
+  }
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  if (!nw || !nh) return img;
+
+  const coverScale = Math.max(canvasW / nw, canvasH / nh);
+  const coverW = nw * coverScale;
+  const coverH = nh * coverScale;
+
+  // Se a imagem for muito maior que 1.45x do tamanho cover, reduz uma vez para ~1.35x num canvas offscreen
+  if (nw > coverW * 1.45 || nh > coverH * 1.45) {
+    try {
+      const off = document.createElement("canvas");
+      off.width = Math.max(1, Math.round(coverW * 1.35));
+      off.height = Math.max(1, Math.round(coverH * 1.35));
+      const octx = off.getContext("2d");
+      if (octx) {
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = "high";
+        octx.drawImage(img, 0, 0, off.width, off.height);
+        return off;
+      }
+    } catch {
+      return img;
+    }
+  }
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(img);
+    } catch {
+      return img;
+    }
+  }
+
+  return img;
 }
 
 const stamp = (value: number) => {
@@ -177,16 +251,16 @@ export default function HybridVideoWorkspace({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
+  const preparedImageRefs = useRef<Record<string, PreparedSceneImage>>({});
   const videoIdRef = useRef("");
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
   const durationRef = useRef(0);
+  const playingRef = useRef(false);
   const mistAssetsRef = useRef<MistFxAssets | null>(null);
   const dustBySceneRef = useRef<Record<string, DustParticle[]>>({});
-  const dustCountRef = useRef<number>(DUST_COUNT_NORMAL);
-  const lastFrameAtRef = useRef<number>(0);
-  const slowFramesRef = useRef<number>(0);
+  const dustCountRef = useRef<number>(Math.max(DUST_MIN_COUNT, DUST_COUNT));
 
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [audio, setAudio] = useState<File | null>(null);
@@ -307,11 +381,27 @@ export default function HybridVideoWorkspace({
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t, scene);
     } else {
-      const image = imageRefs.current[scene.id];
-      if (image?.complete && image.naturalWidth > 0) {
+      const source = preparedImageRefs.current[scene.id] || imageRefs.current[scene.id];
+      const srcW = source
+        ? source instanceof HTMLImageElement
+          ? source.naturalWidth
+          : source.width
+        : 0;
+      const srcH = source
+        ? source instanceof HTMLImageElement
+          ? source.naturalHeight
+          : source.height
+        : 0;
+      const sourceReady = Boolean(
+        source &&
+          srcW > 0 &&
+          srcH > 0 &&
+          (!(source instanceof HTMLImageElement) || source.complete)
+      );
+      if (source && sourceReady) {
         const W = canvas.width, H = canvas.height;
-        const scale = Math.max(W / image.naturalWidth, H / image.naturalHeight);
-        const baseW = image.naturalWidth * scale, baseH = image.naturalHeight * scale;
+        const scale = Math.max(W / srcW, H / srcH);
+        const baseW = srcW * scale, baseH = srcH * scale;
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
         const sceneDuration = Math.max(.1, sceneEnd - scene.startTime);
         const sceneElapsed = Math.max(0, t - scene.startTime);
@@ -320,17 +410,18 @@ export default function HybridVideoWorkspace({
         if (ENABLE_CAMERA_FX) {
           let zoom = 1;
           try {
-            zoom = 1 + 0.12 * (1 - Math.cos(2 * Math.PI * progress)) / 2;
-            if (zoom > 1.12) zoom = 1.12;
+            const maxScale = Math.min(ZOOM_MAX_SCALE, 1.12);
+            zoom = 1 + (maxScale - 1) * (1 - Math.cos(2 * Math.PI * progress)) / 2;
+            if (zoom > maxScale) zoom = maxScale;
           } catch {
             zoom = 1;
           }
-          const dw = baseW * zoom, dh = baseH * zoom;
           ctx.save();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = "high";
           ctx.translate(W / 2, H / 2);
-          ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+          ctx.scale(zoom, zoom);
+          ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
           ctx.restore();
 
           const fxShade = mistAssetsRef.current?.shade;
@@ -349,27 +440,14 @@ export default function HybridVideoWorkspace({
               shade.addColorStop(0, "rgba(0,0,0,.12)");
               shade.addColorStop(1, "rgba(0,0,0,.30)");
               mistAssetsRef.current = {
-                layerA: createMistTextureCanvas(W, H, 104729, 10),
-                layerB: createMistTextureCanvas(W, H, 224737, 10),
-                dustSprite: createDustSpriteCanvas(),
+                layerA: createMistTextureCanvas(W, H, 104729, 14),
+                layerB: createMistTextureCanvas(W, H, 224737, 14),
+                dustSpriteSharp: createDustSpriteCanvas(false),
+                dustSpriteBlur: createDustSpriteCanvas(true),
                 shade,
               };
             }
             const fxAssets = mistAssetsRef.current;
-
-            const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
-            if (nowMs > 0) {
-              const dtMs = nowMs - lastFrameAtRef.current;
-              if (lastFrameAtRef.current > 0 && dtMs > 28 && dtMs < 500) {
-                slowFramesRef.current += 1;
-                if (slowFramesRef.current >= 6) {
-                  dustCountRef.current = DUST_COUNT_REDUCED;
-                }
-              } else if (dtMs > 0 && dtMs <= 24) {
-                slowFramesRef.current = 0;
-              }
-              lastFrameAtRef.current = nowMs;
-            }
 
             let dustList = dustBySceneRef.current[scene.id];
             if (!dustList) {
@@ -382,25 +460,33 @@ export default function HybridVideoWorkspace({
             ctx.imageSmoothingQuality = "high";
 
             // Névoa: 2 camadas pré-renderizadas movendo-se lentamente em direções opostas
+            const fogA = clamp(FOG_OPACITY, 0.2, 0.35);
+            const fogB = clamp(fogA * 0.78, 0.2, 0.35);
             const mistAOffset = ((sceneElapsed * 24) % W + W) % W;
-            ctx.globalAlpha = 0.21;
+            ctx.globalAlpha = fogA;
             ctx.drawImage(fxAssets.layerA, mistAOffset - W, 0, W, H);
             ctx.drawImage(fxAssets.layerA, mistAOffset, 0, W, H);
 
             const mistBOffset = ((-sceneElapsed * 18) % W + W) % W;
-            ctx.globalAlpha = 0.16;
+            ctx.globalAlpha = fogB;
             ctx.drawImage(fxAssets.layerB, mistBOffset - W, 0, W, H);
             ctx.drawImage(fxAssets.layerB, mistBOffset, 0, W, H);
 
-            // Poeira: partículas pré-geradas com seed por cena (40 ou 20 se houver queda de FPS)
+            // Poeira: 2 profundidades (fundo nítido menor/lento; frente maior/rápido/desfocado via sprite)
             const activeCount = Math.min(dustCountRef.current, dustList.length);
             for (let i = 0; i < activeCount; i++) {
               const p = dustList[i];
-              const px = p.x0 + Math.sin(sceneElapsed * p.swayFreq + p.swayPhase) * p.swayAmp;
+              const px = ((p.x0 + Math.sin(sceneElapsed * p.swayFreq + p.swayPhase) * p.swayAmp) % W + W) % W;
               const py = ((p.y0 - sceneElapsed * p.speedY) % H + H) % H;
               const size = p.radius * 2;
               ctx.globalAlpha = p.alpha;
-              ctx.drawImage(fxAssets.dustSprite, px - p.radius, py - p.radius, size, size);
+              ctx.drawImage(
+                p.foreground ? fxAssets.dustSpriteBlur : fxAssets.dustSpriteSharp,
+                px - p.radius,
+                py - p.radius,
+                size,
+                size
+              );
             }
             ctx.restore();
           } catch {
@@ -409,10 +495,12 @@ export default function HybridVideoWorkspace({
         } else {
           const zoom = 1.04 + progress * .10;
           const drift = Math.sin(progress * Math.PI) * 22;
-          const dw = baseW * zoom, dh = baseH * zoom;
           ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
           ctx.translate(W / 2 + drift, H / 2);
-          ctx.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+          ctx.scale(zoom, zoom);
+          ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
           ctx.restore();
           const shade = ctx.createLinearGradient(0, 0, 0, H);
           shade.addColorStop(0, "rgba(0,0,0,.12)");
@@ -459,6 +547,7 @@ export default function HybridVideoWorkspace({
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
     imageRefs.current = {};
+    preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
     setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
     if (file.size > 24 * 1024 * 1024) throw new Error("O áudio excede o limite de 24 MB.");
@@ -522,6 +611,7 @@ export default function HybridVideoWorkspace({
     setBusy(true);
     setError("");
     imageRefs.current = {};
+    preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
     videoIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now();
     try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
@@ -582,6 +672,10 @@ export default function HybridVideoWorkspace({
                 throw new Error("A imagem devolvida está totalmente preta.");
               }
               imageRefs.current[scene.id] = img;
+              preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
+              if (!dustBySceneRef.current[scene.id]) {
+                dustBySceneRef.current[scene.id] = buildSceneDustParticles(scene.id, 1080, 1920);
+              }
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
             } catch (imageError) {
@@ -629,6 +723,7 @@ export default function HybridVideoWorkspace({
         reason: "Imagem recuperada do Supabase Storage.",
       }));
       imageRefs.current = {};
+      preparedImageRefs.current = {};
       setScenes(restored);
       setImageProgress({ done: restored.length, total: restored.length });
       setVisualTab("library");
@@ -642,6 +737,10 @@ export default function HybridVideoWorkspace({
             throw new Error("Imagem totalmente preta.");
           }
           imageRefs.current[scene.id] = img;
+          preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img);
+          if (!dustBySceneRef.current[scene.id]) {
+            dustBySceneRef.current[scene.id] = buildSceneDustParticles(scene.id, 1080, 1920);
+          }
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
         }
@@ -654,24 +753,77 @@ export default function HybridVideoWorkspace({
   }
 
   useEffect(() => {
-    if (!scenes.length) return;
+    playingRef.current = playing;
+  }, [playing]);
+
+  useEffect(() => {
+    if (!scenes.length || playingRef.current) return;
     renderFrame(current);
   }, [scenes, current, renderFrame]);
 
   useEffect(() => {
     if (!playing) return;
+    playingRef.current = true;
+    const audioEl = audioRef.current;
+    let baseAudioTime = audioEl?.currentTime ?? 0;
+    let basePerfMs = performance.now();
+    let lastUiSyncMs = basePerfMs;
+    let lastTickPerfMs = basePerfMs;
+    let avgFrameMs = 16.6;
+    let lastReduceCheckMs = basePerfMs;
+
     const tick = () => {
-      const time = audioRef.current?.currentTime ?? 0;
-      setCurrent(time);
-      renderFrame(time);
-      if (audioRef.current && !audioRef.current.paused && time < durationRef.current) {
+      const nowMs = performance.now();
+      const dtMs = nowMs - lastTickPerfMs;
+      lastTickPerfMs = nowMs;
+      if (dtMs > 1 && dtMs < 250) {
+        avgFrameMs = avgFrameMs * 0.85 + dtMs * 0.15;
+        if (
+          avgFrameMs > 18 &&
+          nowMs - lastReduceCheckMs >= 400 &&
+          dustCountRef.current > DUST_MIN_COUNT
+        ) {
+          dustCountRef.current = Math.max(
+            DUST_MIN_COUNT,
+            Math.floor(dustCountRef.current * 0.75)
+          );
+          lastReduceCheckMs = nowMs;
+        }
+      }
+
+      const audioTime = audioEl?.currentTime ?? baseAudioTime;
+      let smoothTime = baseAudioTime + Math.max(0, (nowMs - basePerfMs) / 1000);
+      const drift = audioTime - smoothTime;
+      if (Math.abs(drift) > 0.08) {
+        smoothTime = audioTime;
+        baseAudioTime = audioTime;
+        basePerfMs = nowMs;
+      } else if (Math.abs(drift) > 0.015) {
+        baseAudioTime += drift * 0.06;
+        smoothTime = baseAudioTime + Math.max(0, (nowMs - basePerfMs) / 1000);
+      }
+      smoothTime = clamp(smoothTime, 0, Math.max(0, durationRef.current));
+
+      renderFrame(smoothTime);
+
+      if (nowMs - lastUiSyncMs >= 200) {
+        lastUiSyncMs = nowMs;
+        setCurrent(smoothTime);
+      }
+
+      if (audioEl && !audioEl.paused && smoothTime < durationRef.current) {
         animationRef.current = requestAnimationFrame(tick);
       } else {
+        playingRef.current = false;
+        setCurrent(audioEl?.currentTime ?? smoothTime);
         setPlaying(false);
       }
     };
     animationRef.current = requestAnimationFrame(tick);
-    return () => { if (animationRef.current) cancelAnimationFrame(animationRef.current); };
+    return () => {
+      playingRef.current = false;
+      if (animationRef.current) cancelAnimationFrame(animationRef.current);
+    };
   }, [playing, renderFrame]);
 
   function updateScene(index: number, patch: Partial<Scene>) {
@@ -850,7 +1002,7 @@ export default function HybridVideoWorkspace({
         </div>
       )}
 
-      {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>setCurrent(e.currentTarget.currentTime)} onEnded={()=>setPlaying(false)} className="hidden"/>}
+      {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; setPlaying(false); }} className="hidden"/>}
       <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
