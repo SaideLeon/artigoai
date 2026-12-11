@@ -251,7 +251,8 @@ export async function POST(req: Request) {
                   2
                 )}s${p.isSentenceEnd ? ", FIM" : ""}, após "${p.afterWord}")`
             )
-            .join("\n")
+            .join("
+")
         : "- Sem pausas longas; corte entre frases a cada 5-8s.";
 
     const iconListText = WHITEBOARD_ICON_CATALOG.map((i) => i.id).join(", ");
@@ -284,8 +285,10 @@ ${timedWordsText}
 
 PAUSAS >= 0.28s (ótimos pontos médios para cortes startTime entre cenas):
 ${pausesText}
-${topicHint ? `\nTema principal: "${topicHint}"` : ""}
-${styleNotes ? `\nInstruções visuais extras: ${styleNotes}` : ""}
+${topicHint ? `
+Tema principal: "${topicHint}"` : ""}
+${styleNotes ? `
+Instruções visuais extras: ${styleNotes}` : ""}
 
 REGRAS OBRIGATÓRIAS DE SINCRONIA, COR E ESTILIZAÇÃO:
 1. ABERTURA INSTANTÂNEA & ZERO VAZIOS (CRÍTICO):
@@ -394,7 +397,8 @@ Responda somente JSON conforme o schema.`;
       scenesCode,
       provedor: result.provedor,
       modelo: result.modelo,
-      usedOwnKey: Boolean(result.usedOwnKey),\n      review: reviewReport,
+      usedOwnKey: Boolean(result.usedOwnKey),
+      review: reviewReport,
       ...(quotaDecision && quotaDecision.allowed
         ? { quota: quotaDecision.snapshot }
         : {}),
