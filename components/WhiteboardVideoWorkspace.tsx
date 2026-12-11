@@ -95,6 +95,7 @@ type GenerateScenesResponse = {
   provedor?: string;
   modelo?: string;
   usedOwnKey?: boolean;
+  review?: { sceneReviews: Array<{ sceneIndex: number; status: "approved" | "corrected" | "warning"; summary: string }>; correctedItems: number; appliedChanges: number; provider?: string; model?: string; status: "completed" | "skipped"; note?: string };
   quota?: unknown;
 };
 
@@ -211,6 +212,7 @@ export default function WhiteboardVideoWorkspace({
   const [errorMessage, setErrorMessage] = useState("");
   const [scenePlan, setScenePlan] = useState<WhiteboardScenePlan | null>(null);
   const [scenesCode, setScenesCode] = useState("");
+  const [sceneReview, setSceneReview] = useState<NonNullable<GenerateScenesResponse["review"]> | null>(null);
   const [generationMeta, setGenerationMeta] = useState<{
     provedor: string;
     modelo: string;
@@ -399,6 +401,7 @@ export default function WhiteboardVideoWorkspace({
       setErrorMessage("");
       setScenePlan(null);
       setScenesCode("");
+      setSceneReview(null);
       setGenerationMeta(null);
 
       const { bytes, filename, mime } = params;
@@ -786,7 +789,7 @@ export default function WhiteboardVideoWorkspace({
     setIsGenerating(true);
     setErrorMessage("");
     setStatusMessage(
-      "A coreografar cenas whiteboard, ícones, personagens e cortes nas pausas..."
+      "Criando o storyboard e submetendo cada cena ao Supervisor Inteligente..."
     );
 
     try {
@@ -817,6 +820,7 @@ export default function WhiteboardVideoWorkspace({
       const plan = parsed.data.plan;
       setScenePlan(plan);
       setScenesCode(parsed.data.scenesCode);
+      setSceneReview(parsed.data.review ?? null);
       setPostTitulo(plan.post.titulo);
       setPostDescricao(plan.post.descricao);
       setPostHashtags(plan.post.hashtags.join(" "));
@@ -1504,6 +1508,24 @@ export default function WhiteboardVideoWorkspace({
                   <strong>Exportar MP4 / .webm</strong> dentro do player acima.
                 </p>
               </div>
+
+              {scenePlan && sceneReview && (
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 shadow-xs dark:border-indigo-900/70 dark:bg-indigo-950/25">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-300" /><h3 className="text-sm font-bold text-slate-900 dark:text-white">Supervisor Inteligente de Cenas</h3></div>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${sceneReview.status === "completed" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"}`}>{sceneReview.status === "completed" ? "Revisão concluída" : "Revisão não concluída"}</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-300"><span>{sceneReview.sceneReviews.length} cenas avaliadas</span><span>{sceneReview.sceneReviews.filter(x => x.status === "approved").length} aprovadas</span><span>{sceneReview.sceneReviews.filter(x => x.status === "corrected").length} corrigidas</span><span>{sceneReview.sceneReviews.filter(x => x.status === "warning").length} com atenção</span><span>{sceneReview.correctedItems} ajustes aplicados</span></div>
+                  {sceneReview.note && <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">{sceneReview.note}</p>}
+                  <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">{sceneReview.sceneReviews.map(item => (
+                    <div key={item.sceneIndex} className="rounded-lg border border-white/80 bg-white/80 px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900/70">
+                      <div className="flex items-center gap-1.5">{item.status === "approved" ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : item.status === "corrected" ? <RefreshCw className="h-3.5 w-3.5 text-indigo-600" /> : <Sparkles className="h-3.5 w-3.5 text-amber-600" />}<span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">Cena {item.sceneIndex + 1}</span><span className="text-[10px] text-slate-500">{item.status === "approved" ? "Aprovada" : item.status === "corrected" ? "Corrigida" : "Atenção"}</span></div>
+                      <p className="mt-1 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300">{item.summary}</p>
+                    </div>
+                  ))}</div>
+                  {sceneReview.model && <p className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">Supervisor: {sceneReview.provider || "IA"} · {sceneReview.model}</p>}
+                </div>
+              )}
 
               {/* Scene Timeline & Transitions */}
               {scenePlan && (
