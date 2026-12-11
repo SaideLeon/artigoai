@@ -55,19 +55,19 @@ PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
 
 CRITÉRIOS DE DIREÇÃO:
 - KINETIC: frases de impacto, conceitos abstratos, números, perguntas fortes, slogans e conclusões que merecem tipografia grande e ritmo.
-- WHITEBOARD: explicações, processos, relações de causa e efeito, comparações, etapas, mecanismos e conceitos que ficam mais claros com desenhos.
+- IMAGE: situações, pessoas, lugares, histórias e exemplos em que uma fotografia cinematográfica acrescenta compreensão.\n- ECONOMIA: não gere imagem para cada frase. Use KINETIC quando a imagem for decorativa ou redundante. No máximo 8 cenas IMAGE por vídeo; em geral, mantenha entre 25% e 40% das cenas como IMAGE. Agrupe frases da mesma ideia para reutilizar uma imagem durante vários segundos.\n- imagePrompt deve descrever uma imagem vertical 9:16, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
 - Não alternar mecanicamente. Mantenha o mesmo motor quando a ideia visual ainda estiver em desenvolvimento.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. Primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal da transcrição.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
-- imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt pode ser vazio.
+- imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
 {"scenes":[{"id":"scene-1","startTime":0,"endTime":5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"prompt da imagem cinematográfica ou vazio","transition":"cut","reason":"justificativa"}]}
 
-Retorne de 3 a 18 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
+Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
