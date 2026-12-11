@@ -251,8 +251,7 @@ export async function POST(req: Request) {
                   2
                 )}s${p.isSentenceEnd ? ", FIM" : ""}, após "${p.afterWord}")`
             )
-            .join("
-")
+            .join("\n")
         : "- Sem pausas longas; corte entre frases a cada 5-8s.";
 
     const iconListText = WHITEBOARD_ICON_CATALOG.map((i) => i.id).join(", ");
