@@ -29,9 +29,6 @@ type Scene = {
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
-  provedor?: string;
-  modelo?: string;
-};
 type HybridVideoWorkspaceProps = {
   idiomaPadrao?: string;
   planoGeracao?: PlanoGeracao;
@@ -489,7 +486,7 @@ export default function HybridVideoWorkspace({
           <h3 className="text-sm font-bold">Renderização por cena</h3>
           <div className="rounded-lg border border-violet-200 bg-white p-3 dark:border-violet-900 dark:bg-slate-950"><b className="text-xs text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-1 text-[11px] text-slate-500">Tipografia animada, palavras sincronizadas e frases de impacto.</p></div>
           <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-1 text-[11px] text-slate-500">Imagens cinematográficas com zoom e deslocamento.</p></div>
-          <p className="text-[10px] leading-relaxed text-slate-500">A composição mantém uma única linha temporal e uma única faixa de áudio. A exportação grava os dois motores no mesmo vídeo.</p>
+          <p className="text-[10px] leading-relaxed text-slate-500">O diretor visual evita imagens desnecessárias. A composição mantém uma única linha temporal e áudio contínuo.</p>
         </aside>
       </div>
 
@@ -512,9 +509,10 @@ export default function HybridVideoWorkspace({
           </div>
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
+            {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens preparadas: {imageProgress.done}/{imageProgress.total}</p>}
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Kinetic</option><option value="image">Imagem dinâmica</option></select></div>
-              <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p>
+              <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
             </article>)}
           </div>
         </div>
