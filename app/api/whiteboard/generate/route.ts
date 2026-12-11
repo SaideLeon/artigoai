@@ -338,7 +338,7 @@ Responda APENAS com JSON válido seguindo o schema.`;
     const parsedRaw = extractJsonObject(result.text);
     let plan = normalizeAndValidateScenePlan(parsedRaw, rawDuration, words);
     let reviewReport: WhiteboardReviewReport = {
-      sceneReviews: plan.scenes.map((scene, sceneIndex) => ({ sceneIndex, status: "approved", summary: "Plano válido; revisão semântica não executada." })),
+      sceneReviews: plan.scenes.map((scene, sceneIndex) => ({ sceneIndex, status: "warning", summary: "A revisão semântica ainda não foi concluída." })),
       correctedItems: 0, appliedChanges: 0, status: "skipped",
       note: "A revisão inteligente não pôde ser concluída; o storyboard original foi preservado.",
     };
