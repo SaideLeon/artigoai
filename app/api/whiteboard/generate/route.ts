@@ -58,6 +58,25 @@ const WHITEBOARD_ELEMENT_SCHEMA: Schema = {
     who: { type: Type.STRING },
     rot: { type: Type.NUMBER },
     pulse: { type: Type.BOOLEAN },
+    cx: { type: Type.INTEGER },
+    cy: { type: Type.INTEGER },
+    rx: { type: Type.INTEGER },
+    ry: { type: Type.INTEGER },
+    a0: { type: Type.NUMBER },
+    a1: { type: Type.NUMBER },
+    width: { type: Type.INTEGER },
+    fill: { type: Type.STRING },
+    pop: { type: Type.BOOLEAN },
+    strokes: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.ARRAY,
+          items: { type: Type.INTEGER },
+        },
+      },
+    },
   },
   required: ["kind"],
 };
@@ -105,10 +124,10 @@ const WHITEBOARD_PLAN_SCHEMA: Schema = {
 };
 
 function buildCompactTimedWordsText(words: WhiteboardWord[]): string {
-  if (words.length <= 160) {
+  if (words.length <= 360) {
     return words.map((w) => `${w.w}:${w.ini.toFixed(1)}`).join(" ");
   }
-  const stride = Math.ceil(words.length / 160);
+  const stride = Math.ceil(words.length / 360);
   return words
     .map((w, i) => (i % stride === 0 ? `${w.w}@${w.ini.toFixed(1)}` : w.w))
     .join(" ");
@@ -211,50 +230,62 @@ export async function POST(req: Request) {
         ? body.styleNotes.trim().slice(0, 300)
         : "";
 
-    const targetScenesMin = Math.max(3, Math.min(9, Math.round(rawDuration / 8.5)));
+    const targetScenesMin = Math.max(4, Math.min(12, Math.round(rawDuration / 6.0)));
     const targetScenesMax = Math.max(
-      targetScenesMin + 1,
-      Math.min(13, Math.round(rawDuration / 5.5))
+      targetScenesMin + 2,
+      Math.min(18, Math.round(rawDuration / 3.8))
     );
 
-    const prompt = `Você é diretor sênior de animação Whiteboard Doodle 9:16 (1080x1920).
-Gere um plano JSON enxuto, sincronizado e visualmente impactante para a locução abaixo.
+    const prompt = `Você é diretor sênior de motion graphics Whiteboard Doodle 9:16 (1080x1920), no estilo rico, vibrante e expressivo do Claude.
+Gere um plano JSON altamente estilizado, colorido e 100% sincronizado palavra-a-palavra com a locução abaixo.
 
-LOCUÇÃO (${rawDuration.toFixed(2)}s, ${idioma}, timestamps em segundos):
+LOCUÇÃO (${rawDuration.toFixed(2)}s, ${idioma}, timestamps exatos em segundos):
 """
 ${timedWordsText}
 """
 
-PAUSAS >= 0.28s (melhores pontos para startTime das cenas):
+PAUSAS >= 0.28s (ótimos pontos médios para cortes startTime entre cenas):
 ${pausesText}
-${topicHint ? `\nTema: "${topicHint}"` : ""}
-${styleNotes ? `\nEstilo visual: ${styleNotes}` : ""}
+${topicHint ? `\nTema principal: "${topicHint}"` : ""}
+${styleNotes ? `\nInstruções visuais extras: ${styleNotes}` : ""}
 
-REGRAS:
-1. CENAS ("scenes"):
-   - Crie entre ${targetScenesMin} e ${targetScenesMax} cenas; use 3 a 5 elementos fortes por cena (evite excesso).
-   - Cena 0 começa em startTime = 0. Cortes seguintes nos pontos médios das pausas.
-   - Últimos itens terminam ~0.3s antes do corte; itens da nova cena iniciam em (startTime + 0.28s).
-2. ÁREA SEGURA 9:16 (1080x1920):
-   - x: 110..970, y: 240..1420 (legendas ficam em y=1500..1640).
-   - Título/gancho no alto (y: 340..480), herói no centro (y: 540..980), apoio abaixo (y: 1080..1360). Sem sobreposição.
-   - Cena 0: gancho rápido (text + icon/coinDrop/character). Cena final: se houver site/CTA, desenhe "box" (pulse=true) + "text" + "cursor".
-3. TIPOS DE ELEMENTOS ("kind"):
-   - text: { kind:"text", t, d, text, x, y, size(48..120), color("K"|"BL"|"RD"|"G"), align("c"|"l"), highlightWord?, circleWord? }
+REGRAS OBRIGATÓRIAS DE SINCRONIA, COR E ESTILIZAÇÃO:
+1. ABERTURA INSTANTÂNEA & ZERO VAZIOS (CRÍTICO):
+   - A Cena 0 começa em startTime = 0 e DEVE começar a desenhar EM t = 0.00..0.10s (ex.: gancho visual imediato com coinDrop/character/icon grande + título + sparkle), ANTES ou junto da 1ª palavra falada! Nunca deixe o início vazio.
+   - Em TODAS as cenas seguintes, os primeiros itens começam logo em (startTime + 0.12s) e os últimos terminam ~0.3s antes do próximo corte.
+   - NUNCA deixe mais de 1.8 segundos sem nenhum novo traço, ícone, seta, marca-texto, círculo, sticker ou ilustração correspondente ao que o narrador está dizendo naquele instante!
+   - Use entre ${targetScenesMin} e ${targetScenesMax} cenas, com 6 a 10 elementos coordenados por cena (ritmo vivo e cinematográfico).
+
+2. CORES VIVAS & MUDANÇA CONSTANTE DA CANETA:
+   - Paleta disponível para "color": "BL" (azul #1E5BFF), "RD" (vermelho #FF2E3E), "G" (verde #16A34A), "OR" (laranja #F97316), "PR" (roxo #7C3AED), "TL" (turquesa #0EA5E9), "K" (preto).
+   - ALTERNE cores vibrantes ("BL", "RD", "G", "OR", "PR", "TL") em ícones, setas, sublinhados, caixas, elipses, stickers e palavras-chave para que o lápis/caneta mude de cor visivelmente ao longo de todo o vídeo! Evite telas monocromáticas só em "K".
+
+3. COMPOSIÇÃO RICA (ESTILO CLAUDE):
+   - Área segura: x 95..985, y 220..1440 (legendas ocupam y=1500..1650).
+   - Hierarquia visual por cena (sem sobrepor):
+     * Topo (y 310..480): título curto impactante (56..118px) + "highlightWord" (marca-texto amarelo) ou "circleWord" (círculo vermelho) + "underline" colorido.
+     * Centro herói (y 520..980): ícone grande (200..320px) ou personagem expressivo ("character", máx 2/cena) ou diagrama em fluxo ("icon" -> "arrow" -> "icon" -> "arrow" -> "icon") ou grade 2x2 ou comparação (esquerda vs direita com "crossOut" vs "certo") ou cartão com "box" (use fill suave ex: "rgba(219,234,254,0.65)").
+     * Apoio (y 1040..1380): linhas ("row" alternando cores), balão de pensamento ("ellipse"), adesivo ("sticker"), faíscas ("sparkle"), ou CTA final ("box" com pulse=true + "text" + "cursor").
+
+4. TIPOS DE ELEMENTOS ("kind"):
+   - text: { kind:"text", t, d, text, x, y, size(48..120), color, align("c"|"l"), highlightWord?, circleWord? }
    - underline: { kind:"underline", t, d, x1, x2, y, color }
-   - icon: { kind:"icon", name, t, d, x, y, size(140..320), color } -> name APENAS de: ${iconListText}
-   - character: { kind:"character", mood("fw"|"ft"|"fi"|"fm"|"fs"), t, x, y, size(180..270), who } -> máx 2/cena (ex: "jovem.f", "adulto.m.oculos", "medico", "filosofo")
+   - icon: { kind:"icon", name, t, d, x, y, size(140..340), color } -> name APENAS de: ${iconListText}
+   - character: { kind:"character", mood("fw"|"ft"|"fi"|"fm"|"fs"), t, x, y, size(180..270), who } -> ex: "jovem.f", "adulto.m.oculos", "medico", "filosofo", "empresaria", "estudante"
    - arrow: { kind:"arrow", t, d, x1, y1, x2, y2, color }
    - coinDrop: { kind:"coinDrop", t, x, y, size }
    - sticker: { kind:"sticker", t, x, y, text(<=16 chars), color, rot(-0.25..0.25) }
    - sparkle: { kind:"sparkle", t, x, y, radius(30..75) }
    - cursor: { kind:"cursor", t0, t1, x0, y0, x1, y1 }
-   - row: { kind:"row", icon, y, t, label(<=36 chars) }
-   - box: { kind:"box", t, d, x, y, w, h, color, pulse }
+   - row: { kind:"row", icon, y, t, label(<=36 chars), color }
+   - box: { kind:"box", t, d, x, y, w, h, color, pulse?, fill? }
    - crossOut: { kind:"crossOut", t, d, x1, y1, x2, y2, color }
-4. TRANSIÇÕES & POST (${idioma}):
+   - ellipse: { kind:"ellipse", t, d, cx, cy, rx, ry, color, width?, fill?, pop? } -> ideal para balões de pensamento, halos de destaque ou círculos
+   - path: { kind:"path", t, d, strokes:[[[x,y],...]], color, width?, fill?, pop? } -> traços livres para conexões, gráficos ou formas extras
+
+5. TRANSIÇÕES & POST (${idioma}):
    - transitions: exatamente (scenes.length - 1) itens alternando "w", "z", "p".
-   - keywords: 6 a 12 palavras ditas na locução.
+   - keywords: 8 a 14 palavras-chave ditas na locução.
    - post: titulo (<=70 chars, sem hashtags), descricao (2-3 linhas fiéis à fala, sem hashtags), hashtags (8-12 minúsculas sem acento).
 
 Responda APENAS com JSON válido seguindo o schema.`;
@@ -275,7 +306,7 @@ Responda APENAS com JSON válido seguindo o schema.`;
     }
 
     const parsedRaw = JSON.parse(jsonMatch) as unknown;
-    const plan = normalizeAndValidateScenePlan(parsedRaw, rawDuration);
+    const plan = normalizeAndValidateScenePlan(parsedRaw, rawDuration, words);
     const scenesCode = compileWhiteboardScenesToJs(plan);
 
     const response = NextResponse.json({

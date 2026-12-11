@@ -370,6 +370,186 @@ describe("Whiteboard Scene Normalization, Compilation & Player HTML", () => {
       sandbox
     );
   });
+
+  test("guarantees instant t=0 opening, anti-gap spoken-word illustrations, expanded styles, and dynamic pen colors", () => {
+    const spokenWords = estimateWordTimestampsFromText(
+      "Ganhe mais tempo criando artigos com inteligência artificial e aumentando seu lucro rápido hoje mesmo",
+      10
+    );
+
+    const sparsePlan = {
+      scenes: [
+        {
+          label: "Introdução",
+          startTime: 0,
+          elements: [
+            // Intentionally late start (1.4s) & text-only so normalizer must pull forward,
+            // inject illustration at t=0, and fill the long gap across 10s of speech!
+            {
+              kind: "text",
+              t: 1.4,
+              d: 0.5,
+              text: "Ganhe tempo real",
+              x: 540,
+              y: 400,
+              size: 86,
+              color: "PR",
+              highlightWord: "tempo",
+            },
+            {
+              kind: "ellipse",
+              t: 2.0,
+              d: 0.5,
+              cx: 540,
+              cy: 800,
+              rx: 200,
+              ry: 120,
+              color: "OR",
+              fill: "rgba(255,237,213,0.65)",
+            },
+            {
+              kind: "path",
+              t: 2.6,
+              d: 0.5,
+              strokes: [
+                [
+                  [300, 1200],
+                  [540, 1140],
+                  [780, 1200],
+                ],
+              ],
+              color: "TL",
+            },
+          ],
+        },
+      ],
+      transitions: [],
+      keywords: ["tempo", "lucro"],
+      post: {
+        titulo: "Teste dinâmico",
+        descricao: "Descrição teste",
+        hashtags: ["teste"],
+      },
+    };
+
+    const plan = normalizeAndValidateScenePlan(sparsePlan, 10, spokenWords);
+    const els = plan.scenes[0].elements;
+
+    // 1. Must start drawing immediately near t = 0
+    const earliestT = Math.min(
+      ...els.map((e) => (e.kind === "cursor" ? e.t0 : e.t))
+    );
+    assert.ok(earliestT <= 0.18, `Expected t=0 hook, got earliestT=${earliestT}`);
+
+    // 2. Anti-gap enrichment must inject semantic illustrations synced across the 10s speech
+    const timestamps = els
+      .map((e) => (e.kind === "cursor" ? e.t0 : e.t))
+      .sort((a, b) => a - b);
+    for (let i = 0; i < timestamps.length - 1; i++) {
+      assert.ok(
+        timestamps[i + 1] - timestamps[i] <= 2.3,
+        `Detected visual gap > 2.3s between ${timestamps[i]} and ${timestamps[i + 1]}`
+      );
+    }
+    assert.ok(els.some((e) => e.kind === "icon"));
+    assert.ok(els.some((e) => e.kind === "ellipse"));
+    assert.ok(els.some((e) => e.kind === "path"));
+
+    const scenesCode = compileWhiteboardScenesToJs(plan);
+    const html = buildWhiteboardPlayerHtml({
+      title: "Dynamic Pen Test",
+      durationSeconds: 10,
+      words: spokenWords,
+      audioBase64: bytesToBase64(createMinimalWav(2)),
+      scenesCode,
+      trackNumber: 2,
+    });
+
+    const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
+    assert.ok(scriptMatch && scriptMatch[1]);
+    const noop: unknown = new Proxy(function () {}, {
+      get: (_t, p) => (p === Symbol.toPrimitive ? () => 0 : noop),
+      apply: () => noop,
+      construct: () => noop as object,
+      set: () => true,
+    });
+    const ctx = new Proxy(
+      {},
+      {
+        get: (_t, p) =>
+          p === "measureText"
+            ? (s: string) => ({ width: String(s).length * 28 })
+            : p === "createLinearGradient"
+            ? () => ({ addColorStop() {} })
+            : noop,
+        set: () => true,
+      }
+    );
+    const el = new Proxy(
+      {},
+      {
+        get: (_t, p) =>
+          p === "getContext" ? () => ctx : p === "value" ? 0 : noop,
+        set: () => true,
+      }
+    );
+    class FakeAC {
+      constructor() {
+        return new Proxy(
+          {},
+          {
+            get: (_t, p) =>
+              p === "createBuffer"
+                ? () => ({ copyToChannel() {} })
+                : p === "currentTime"
+                ? 0
+                : p === "decodeAudioData"
+                ? () => new Promise(() => {})
+                : noop,
+            set: () => true,
+          }
+        );
+      }
+    }
+    const sandboxWindow: Record<string, unknown> = { AudioContext: FakeAC };
+    sandboxWindow.window = sandboxWindow;
+    const sandbox = {
+      document: {
+        createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }),
+        getElementById: () => el,
+      },
+      window: sandboxWindow,
+      atob,
+      Uint8Array,
+      Float32Array,
+      Float64Array,
+      Math,
+      JSON,
+      requestAnimationFrame: () => {},
+      console,
+      Array,
+      Number,
+      String,
+      RegExp,
+      Promise,
+      Set,
+      Blob: function () {},
+      URL: {},
+      seenPenColors: [] as string[],
+    };
+
+    vm.runInNewContext(
+      `${scriptMatch[1]}\n;const cols=new Set();for(let t=0;t<=DUR;t+=0.08){render(t);if(pen&&penCol)cols.add(penCol);}seenPenColors=Array.from(cols);`,
+      sandbox
+    );
+
+    assert.ok(
+      sandbox.seenPenColors.length >= 3,
+      `Expected pen to dynamically switch >= 3 distinct colors, got: ${JSON.stringify(
+        sandbox.seenPenColors
+      )}`
+    );
+  });
 });
 
 describe("Studio Integration & API Wiring", () => {

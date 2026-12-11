@@ -1,4 +1,13 @@
-export type WhiteboardColor = "K" | "BL" | "RD" | "G";
+export type WhiteboardColor = "K" | "BL" | "RD" | "G" | "OR" | "PR" | "TL";
+
+export const WHITEBOARD_ACCENT_COLORS: WhiteboardColor[] = [
+  "BL",
+  "RD",
+  "G",
+  "OR",
+  "PR",
+  "TL",
+];
 
 export type WhiteboardTransition = "w" | "z" | "p";
 
