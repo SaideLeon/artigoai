@@ -969,14 +969,14 @@ export default function AudioStudioWorkspace({
         {/* PANEL 1: INPUT & VOICE */}
         <form
           onSubmit={handleGenerateAudioAndSubtitles}
-          className={`relative lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col min-h-[540px] lg:h-[620px] overflow-hidden ${
+          className={`relative lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col h-[calc(100dvh-190px)] min-h-[440px] max-h-[760px] overflow-hidden ${
             mobilePanel === "input" ? "flex" : "hidden lg:flex"
           }`}
         >
 
 
           {/* Main Area of Panel 1 */}
-          <div className={`flex-1 min-w-0 min-h-0 p-4 sm:p-5 flex flex-col overflow-y-auto studio-scroll ${leftTab !== "text" ? "fixed inset-0 z-[100] bg-white dark:bg-slate-950" : ""}`}>
+          <div className={`flex-1 min-w-0 min-h-0 p-3 sm:p-5 flex flex-col overflow-y-auto studio-scroll overscroll-contain ${leftTab !== "text" ? "fixed inset-0 z-[100] bg-white dark:bg-slate-950 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}>
             {leftTab !== "text" && (
               <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
                 <div>
@@ -1057,7 +1057,7 @@ export default function AudioStudioWorkspace({
                   maxLength={MAX_AUDIO_STUDIO_TEXT_LENGTH}
                   disabled={isProcessing || isDictatingOrReviewing}
                   placeholder="Escreva ou cole aqui o texto para narração, importe o artigo aberto ou use a aba Microfone para ditar com revisão automática..."
-                  className="w-full flex-1 min-h-[240px] p-3.5 text-sm sm:text-[15px] leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-lg resize-none focus:outline-none focus:bg-white dark:focus:bg-slate-950 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 transition-colors"
+                  className="w-full flex-1 min-h-[120px] sm:min-h-[180px] p-3.5 text-sm sm:text-[15px] leading-relaxed text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-lg resize-none focus:outline-none focus:bg-white dark:focus:bg-slate-950 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 transition-colors"
                 />
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
@@ -1276,6 +1276,35 @@ export default function AudioStudioWorkspace({
               </div>
             )}
           </div>
+
+          {/* Ação principal fixa: permanece visível sem rolar o conteúdo */}
+          {leftTab === "text" && (
+            <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur px-3 py-3 sm:px-5 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 hidden sm:block">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">{voice} · {SUPPORTED_AUDIO_LANGUAGES.find((item) => item.code === language)?.label || language}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{AUDIO_NARRATION_STYLES.find((item) => item.id === stylePreset)?.label || "Estilo personalizado"}</p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={isProcessing || isDictatingOrReviewing || text.trim().length === 0}
+                  className="w-full sm:w-auto sm:min-w-[220px] h-11 px-5 bg-gradient-to-r from-violet-600 to-blue-600 hover:from-violet-700 hover:to-blue-700 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                >
+                  {isProcessing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      <span>{step === "generating_audio" ? "Gerando áudio..." : "Criando legendas..."}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Gerar áudio e legendas</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
 
         {/* PANEL 2: RESULT, TRANSCRIPTION, SRT & EXPORT */}
