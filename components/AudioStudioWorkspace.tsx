@@ -976,7 +976,8 @@ export default function AudioStudioWorkspace({
 
 
           {/* Main Area of Panel 1 */}
-          <div className={`flex-1 min-w-0 min-h-0 p-3 sm:p-5 flex flex-col overflow-y-auto studio-scroll overscroll-contain ${leftTab !== "text" ? "fixed inset-0 z-[100] bg-white dark:bg-slate-950 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" : ""}`}>
+          <div className={leftTab !== "text" ? "fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 dark:bg-black/60 backdrop-blur-sm p-3 sm:p-5" : "flex-1 min-w-0 min-h-0 p-3 sm:p-5 flex flex-col overflow-y-auto studio-scroll overscroll-contain"}>
+            <div className={leftTab !== "text" ? "w-full max-w-[560px] max-h-[min(82dvh,580px)] overflow-y-auto studio-scroll rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xl" : "contents"}>
             {leftTab !== "text" && (
               <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
                 <div>
@@ -1275,6 +1276,7 @@ export default function AudioStudioWorkspace({
                 )}
               </div>
             )}
+            </div>
           </div>
 
           {/* Ação principal fixa: permanece visível sem rolar o conteúdo */}
@@ -1310,7 +1312,7 @@ export default function AudioStudioWorkspace({
         {/* PANEL 2: RESULT, TRANSCRIPTION, SRT & EXPORT */}
         <section
           aria-label="Painel de áudio, transcrição e exportação"
-          className={`lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col md:flex-row min-h-[540px] lg:h-[620px] overflow-hidden ${
+          className={`lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col md:flex-row h-[calc(100dvh-190px)] min-h-[440px] max-h-[760px] overflow-hidden ${
             mobilePanel === "output" ? "flex" : "hidden lg:flex"
           }`}
         >
