@@ -9,6 +9,7 @@ import WhiteboardVideoWorkspace, {
   type ExternalWhiteboardPackage,
 } from "@/components/WhiteboardVideoWorkspace";
 import KineticTypographyWorkspace from "@/components/KineticTypographyWorkspace";
+import HybridVideoWorkspace from "@/components/HybridVideoWorkspace";
 import AudioStudioWorkspace, {
   type AudioToWhiteboardTransfer,
 } from "@/components/AudioStudioWorkspace";
@@ -3015,6 +3016,12 @@ export default function ArticleStudioApp() {
           {activeTab === "kinetic" && (
             <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
               <KineticTypographyWorkspace />
+            </div>
+          )}
+
+          {activeTab === "hybrid" && (
+            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
+              <HybridVideoWorkspace idiomaPadrao={idioma} />
             </div>
           )}
 
