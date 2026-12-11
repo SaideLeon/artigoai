@@ -326,6 +326,7 @@ export default function HybridVideoWorkspace({
           scenesCode: whiteboardParsed.data.scenesCode,
           trackNumber: 0,
           theme: "dark",
+          showCaptions: false,
         });
         setWhiteboardHtml(html);
       } else {
