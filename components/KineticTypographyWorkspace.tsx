@@ -26,8 +26,11 @@ function parseSrt(value: string): Word[] {
 function makeSrt(words: Word[]) {
   const stamp = (s: number) => {
     const ms = Math.max(0, Math.round(s * 1000));
-    return [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60, ms % 1000]
-      .map((n, i) => String(n).padStart(i === 3 ? 3 : 2, "0")).join(i === 3 ? "," : ":");
+    const hours = String(Math.floor(ms / 3600000)).padStart(2, "0");
+    const minutes = String(Math.floor(ms / 60000) % 60).padStart(2, "0");
+    const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, "0");
+    const millis = String(ms % 1000).padStart(3, "0");
+    return `${hours}:${minutes}:${seconds},${millis}`;
   };
   return words.map((w, i) => `${i + 1}\n${stamp(w.ini)} --> ${stamp(w.fim)}\n${w.w}`).join("\n\n");
 }
