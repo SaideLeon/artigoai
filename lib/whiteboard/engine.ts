@@ -13,6 +13,7 @@ export type BuildWhiteboardPlayerHtmlInput = {
   scenesCode: string;
   trackNumber: number;
   theme?: "light" | "dark";
+  showCaptions?: boolean;
 };
 
 function escapeHtmlText(text: string): string {
@@ -64,6 +65,7 @@ export function buildWhiteboardPlayerHtml(
   html = html.replace("__TRACK__", String(track));
   html = html.replace("__EXPORT_SLUG__", safeJsonForScript(slug));
   html = html.replace("__SRT_FILENAME__", safeJsonForScript(`${slug}-legendas.srt`));
+  html = html.replace("__CAPTIONS_ENABLED__", input.showCaptions === false ? "false" : "true");
 
   return html;
 }
