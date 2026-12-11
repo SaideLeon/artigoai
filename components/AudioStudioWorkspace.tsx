@@ -969,110 +969,44 @@ export default function AudioStudioWorkspace({
         {/* PANEL 1: INPUT & VOICE */}
         <form
           onSubmit={handleGenerateAudioAndSubtitles}
-          className={`lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col md:flex-row min-h-[540px] lg:h-[620px] overflow-hidden ${
+          className={`relative lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col min-h-[540px] lg:h-[620px] overflow-hidden ${
             mobilePanel === "input" ? "flex" : "hidden lg:flex"
           }`}
         >
-          <aside
-            aria-label="Navegação do painel de criação"
-            className="w-full md:w-48 shrink-0 bg-slate-50/70 dark:bg-slate-900/60 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-3 flex flex-col justify-between gap-3"
-          >
-            <div className="space-y-2">
-              <p className="hidden md:block px-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Entrada &amp; Voz
-              </p>
-              <nav className="flex md:flex-col gap-1 overflow-x-auto">
-                <button
-                  type="button"
-                  onClick={() => setLeftTab("text")}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    leftTab === "text"
-                      ? "bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 border border-slate-200 dark:border-slate-700 shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border border-transparent"
-                  }`}
-                >
-                  <FilePenLine className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Texto</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeftTab("mic")}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    leftTab === "mic"
-                      ? "bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 border border-slate-200 dark:border-slate-700 shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border border-transparent"
-                  }`}
-                >
-                  <Mic
-                    className={`w-4 h-4 shrink-0 ${
-                      dictationStatus === "recording"
-                        ? "text-red-600 dark:text-red-400"
-                        : ""
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>Microfone</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLeftTab("voice")}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    leftTab === "voice"
-                      ? "bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 border border-slate-200 dark:border-slate-700 shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border border-transparent"
-                  }`}
-                >
-                  <Sliders className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Voz e Estilo</span>
-                </button>
-              </nav>
-            </div>
 
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <div className="hidden md:block text-xs text-slate-500 dark:text-slate-400 space-y-0.5 px-1">
-                <p className="truncate font-medium text-slate-700 dark:text-slate-200">
-                  {voice} · {selectedLangLabel}
-                </p>
-                <p className="truncate">{selectedStyleLabel}</p>
-              </div>
-              <button
-                type="submit"
-                disabled={
-                  isProcessing ||
-                  isDictatingOrReviewing ||
-                  text.trim().length === 0
-                }
-                className="w-full h-10 px-3 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 whitespace-nowrap cursor-pointer"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2
-                      className="w-4 h-4 animate-spin shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>Processando...</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>GERAR ÁUDIO</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </aside>
 
           {/* Main Area of Panel 1 */}
-          <div className="flex-1 min-w-0 min-h-0 p-4 sm:p-5 flex flex-col overflow-y-auto studio-scroll">
+          <div className={`flex-1 min-w-0 min-h-0 p-4 sm:p-5 flex flex-col overflow-y-auto studio-scroll ${leftTab !== "text" ? "fixed inset-0 z-[100] bg-white dark:bg-slate-950" : ""}`}>
+            {leftTab !== "text" && (
+              <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Configurações do áudio</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Ajuste a entrada de voz e a narração.</p>
+                </div>
+                <button type="button" onClick={() => setLeftTab("text")} aria-label="Fechar configurações" className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {leftTab !== "text" && (
+              <nav className="flex flex-wrap gap-2 mb-4 shrink-0" aria-label="Configurações de entrada e voz">
+                <button type="button" onClick={() => setLeftTab("mic")} className={`inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg border ${leftTab === "mic" ? "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-300" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}`}>
+                  <Mic className="w-4 h-4" /> Microfone
+                </button>
+                <button type="button" onClick={() => setLeftTab("voice")} className={`inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg border ${leftTab === "voice" ? "bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-300" : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}`}>
+                  <Sliders className="w-4 h-4" /> Voz e Estilo
+                </button>
+              </nav>
+            )}
             {leftTab === "text" && (
               <div className="flex-1 flex flex-col min-h-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
-                  <label
-                    htmlFor="audio-studio-narration-text"
-                    className="text-sm font-semibold text-slate-900 dark:text-slate-100"
-                  >
-                    Texto para Narração
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="audio-studio-narration-text" className="text-sm font-semibold text-slate-900 dark:text-slate-100">Texto para Narração</label>
+                    <button type="button" onClick={() => setLeftTab("voice")} className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
+                      <Sliders className="w-3.5 h-3.5" /> Configurações
+                    </button>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {currentArticleText.trim().length > 0 && (
                       <button
