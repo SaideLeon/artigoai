@@ -75,7 +75,7 @@ Retorne de 3 a 18 cenas quando a duração permitir. As cenas devem cobrir do in
       const s = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const startTime = Math.max(0, Math.min(duration, Number(s.startTime ?? 0)));
       const endTime = Math.max(startTime + 0.5, Math.min(duration, Number(s.endTime ?? duration)));
-      const engine = s.engine === "whiteboard" ? "whiteboard" : "kinetic";
+      const engine: HybridScene["engine"] = s.engine === "whiteboard" ? "whiteboard" : "kinetic";
       return {
         id: typeof s.id === "string" ? s.id.slice(0, 40) : `scene-${index + 1}`,
         startTime, endTime, engine,
@@ -83,7 +83,7 @@ Retorne de 3 a 18 cenas quando a duração permitir. As cenas devem cobrir do in
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
         kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 100) : "",
         whiteboardVisual: typeof s.whiteboardVisual === "string" ? s.whiteboardVisual.slice(0, 300) : "",
-        transition: s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut",
+        transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridScene["transition"],
         reason: typeof s.reason === "string" ? s.reason.slice(0, 220) : "",
       };
     }).filter(s => s.endTime > s.startTime && s.narration.trim());
