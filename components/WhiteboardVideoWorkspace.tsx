@@ -983,11 +983,11 @@ export default function WhiteboardVideoWorkspace({
       )}
 
       {/* Main 2-Column Builder */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[440px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:h-[calc(100dvh-230px)] xl:min-h-[480px] xl:grid-cols-[minmax(380px,0.82fr)_minmax(0,1.18fr)] xl:gap-4">
         {/* LEFT COLUMN: Audio/SRT + Soundtrack + Generate */}
-        <div className="flex flex-col gap-4">
+        <div className="flex min-h-0 flex-col gap-3 xl:overflow-y-auto xl:overscroll-contain xl:pr-1 studio-scroll">
           {/* Step 1: Source Input */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
+          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               1. Locução & Legendas
             </h2>
@@ -1048,7 +1048,7 @@ export default function WhiteboardVideoWorkspace({
             {/* Source Body */}
             <div className="mt-3">
               {sourceMode === "zip" && (
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-indigo-500">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 text-center transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-indigo-500">
                   <Upload className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
                   <span className="mt-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
                     Clique para enviar arquivo .zip (máx. 25 MB)
@@ -1307,7 +1307,7 @@ export default function WhiteboardVideoWorkspace({
           </section>
 
           {/* Step 2: Soundtrack Selector */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
+          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
@@ -1331,7 +1331,7 @@ export default function WhiteboardVideoWorkspace({
               )}
             </div>
 
-            <div className="mt-3 flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1">
+            <div className="mt-3 flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1 studio-scroll">
               {TRILHAS_CATALOG.map((track) => {
                 const isSelected = selectedTrack === track.id;
                 const isPlayingPreview = previewTrackId === track.id;
@@ -1391,7 +1391,7 @@ export default function WhiteboardVideoWorkspace({
           </section>
 
           {/* Step 3: Direction & Generate CTA */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
+          <section className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               3. Direção Visual & Montagem
             </h2>
@@ -1439,9 +1439,9 @@ export default function WhiteboardVideoWorkspace({
         </div>
 
         {/* RIGHT COLUMN: 9:16 Player + Timeline + Ready-to-Post Text */}
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-h-0 min-w-0 flex-col gap-4 xl:overflow-y-auto xl:overscroll-contain xl:pr-1 studio-scroll">
           {!playerHtml ? (
-            <div className="flex min-h-[540px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/70 p-8 text-center dark:border-slate-700 dark:bg-slate-900/60">
+            <div className="flex min-h-[min(62dvh,520px)] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white/70 p-8 text-center dark:border-slate-700 dark:bg-slate-900/60">
               <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
                 <Film className="h-8 w-8" />
               </div>
@@ -1457,7 +1457,7 @@ export default function WhiteboardVideoWorkspace({
           ) : (
             <>
               {/* Player Card */}
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900/90">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1496,7 +1496,7 @@ export default function WhiteboardVideoWorkspace({
                     title="Player de Vídeo Whiteboard 9:16"
                     srcDoc={playerHtml}
                     sandbox="allow-scripts allow-downloads"
-                    className="h-[660px] w-full border-0"
+                    className="h-[min(68dvh,660px)] min-h-[420px] w-full border-0"
                   />
                 </div>
                 <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
