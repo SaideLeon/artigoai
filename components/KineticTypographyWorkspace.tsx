@@ -68,6 +68,10 @@ export default function KineticTypographyWorkspace() {
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [captions, setCaptions] = useState(true);
+  const [colorOne, setColorOne] = useState("#A78BFA");
+  const [colorTwo, setColorTwo] = useState("#22D3EE");
+  const [colorThree, setColorThree] = useState("#F9A8D4");
+  const [useGradient, setUseGradient] = useState(true);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -89,19 +93,20 @@ export default function KineticTypographyWorkspace() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const W = canvas.width, H = canvas.height;
-    const active = wordsRef.current.find((word) => time >= word.ini && time < word.fim);
+    const activeIndex = wordsRef.current.findIndex((word) => time >= word.ini && time < word.fim);
+    const active = activeIndex >= 0 ? wordsRef.current[activeIndex] : undefined;
     const previous = wordsRef.current.filter((word) => word.fim <= time).slice(-3).map((word) => word.w).join(" ");
     const progress = active ? Math.min(1, Math.max(0, (time - active.ini) / Math.max(.08, active.fim - active.ini))) : 0;
-    const light = Math.floor(time / 5) % 2 === 1;
-    ctx.fillStyle = light ? "#F2F0EA" : "#0B0B0C";
+    const palette = [colorOne, colorTwo, colorThree];
+    ctx.fillStyle = "#050505";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = light ? "#0B0B0C" : "#F2F0EA";
+    ctx.fillStyle = "#F2F2F2";
     ctx.font = "700 30px monospace";
     ctx.fillText("IDEIA / EM MOVIMENTO", 76, 110);
     ctx.fillText(String(Math.floor(time)).padStart(2, "0") + "s", W - 150, 110);
-    ctx.fillStyle = "#E4FF3A";
+    ctx.fillStyle = colorTwo;
     ctx.fillRect(76, 145, Math.max(0, (W - 152) * (duration ? time / duration : 0)), 9);
-    ctx.fillStyle = light ? "#77736A" : "#777777";
+    ctx.fillStyle = "#777777";
     ctx.font = "500 46px Arial";
     ctx.fillText(previous.toUpperCase().slice(-34), 76, H * .36);
     if (active) {
@@ -118,12 +123,20 @@ export default function KineticTypographyWorkspace() {
       ctx.scale(.78 + .22 * Math.min(1, progress * 2.5), .78 + .22 * Math.min(1, progress * 2.5));
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#E4FF3A";
+      if (useGradient) {
+        const gradient = ctx.createLinearGradient(-maxWidth * .42, 0, maxWidth * .42, 0);
+        gradient.addColorStop(0, colorOne);
+        gradient.addColorStop(.5, colorTwo);
+        gradient.addColorStop(1, colorThree);
+        ctx.fillStyle = gradient;
+      } else {
+        ctx.fillStyle = palette[Math.max(0, activeIndex) % palette.length];
+      }
       ctx.fillText(word, 0, 0);
       ctx.restore();
     }
     if (captions && active) {
-      ctx.fillStyle = light ? "#0B0B0C" : "#F2F0EA";
+      ctx.fillStyle = "#F2F2F2";
       ctx.font = "700 42px Arial";
       ctx.textAlign = "center";
       ctx.fillText(active.w, W / 2, H - 170);
@@ -131,10 +144,10 @@ export default function KineticTypographyWorkspace() {
     }
     ctx.fillStyle = "#FF3B30";
     ctx.fillRect(76, H - 105, 110, 8);
-    ctx.fillStyle = light ? "#0B0B0C" : "#F2F0EA";
+    ctx.fillStyle = "#F2F2F2";
     ctx.font = "700 28px monospace";
     ctx.fillText("KINETIC TYPE / ARTIGOAI", 76, H - 48);
-  }, [captions, duration]);
+  }, [captions, duration, colorOne, colorTwo, colorThree, useGradient]);
 
   useEffect(() => {
     let alive = true;
@@ -450,6 +463,26 @@ export default function KineticTypographyWorkspace() {
             )}
           </div>
 
+          <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold">2. Cores da tipografia</h3>
+              <label className="flex items-center gap-2 text-[11px]"><input type="checkbox" checked={useGradient} onChange={(e) => setUseGradient(e.target.checked)} />Gradiente</label>
+            </div>
+            <p className="mt-1 text-[10px] text-slate-500">A tela permanece preta. Escolha três cores para alternar entre palavras ou criar um gradiente.</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {[
+                { label: "Cor 1", value: colorOne, set: setColorOne },
+                { label: "Cor 2", value: colorTwo, set: setColorTwo },
+                { label: "Cor 3", value: colorThree, set: setColorThree },
+              ].map((color) => (
+                <label key={color.label} className="flex min-w-0 flex-col items-center gap-1 rounded-lg bg-slate-50 p-2 text-[10px] font-semibold dark:bg-slate-900">
+                  <input aria-label={color.label} type="color" value={color.value} onChange={(e) => color.set(e.target.value)} className="h-9 w-full cursor-pointer rounded border-0 bg-transparent" />
+                  {color.label}
+                </label>
+              ))}
+            </div>
+            <div className="mt-2 h-2 rounded-full" style={{ background: `linear-gradient(90deg, ${colorOne}, ${colorTwo}, ${colorThree})` }} />
+          </div>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} />Mostrar legenda no vídeo</label>
           <button onClick={() => void exportVideo()} disabled={!audioUrl || !words.length || exporting || busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-lime-400 px-3 py-3 text-sm font-black text-black disabled:opacity-40">{exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Video className="h-4 w-4" />}Exportar vídeo WebM</button>
           {status && <p role="status" className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{status}</p>}
