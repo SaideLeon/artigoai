@@ -207,6 +207,7 @@ export type NavTab =
   | "audio"
   | "video"
   | "kinetic"
+  | "hybrid"
   | "artigos"
   | "favoritos"
   | "estatisticas"
