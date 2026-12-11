@@ -372,9 +372,9 @@ Responda somente JSON conforme o schema.`;
       const applied = applyWhiteboardReviewChanges(plan, rawReview.changes, rawDuration, words);
       plan = applied.plan;
       const reviews = Array.isArray(rawReview.sceneReviews) ? rawReview.sceneReviews : [];
-      const mapped = reviews.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object")).map(x => ({
+      const mapped: Array<{ sceneIndex: number; status: "approved" | "corrected" | "warning"; summary: string }> = reviews.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object")).map(x => ({
         sceneIndex: Math.round(Number(x.sceneIndex)),
-        status: x.status === "corrected" || x.status === "warning" ? x.status : "approved",
+        status: (x.status === "corrected" || x.status === "warning" ? x.status : "approved") as "approved" | "corrected" | "warning",
         summary: typeof x.summary === "string" ? x.summary.slice(0, 220) : "Cena revisada.",
       }));
       reviewReport = {
