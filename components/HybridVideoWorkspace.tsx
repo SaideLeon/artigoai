@@ -3,14 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
-  Film, Image as ImageIcon, Loader2, Pause, Play, Sparkles, Video,
+  Film, Image as ImageIcon, Loader2, Music, Pause, Play, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
+  startSoundtrackPreview,
+  type SoundtrackPreviewController,
+} from "@/lib/whiteboard/audio-preview";
+import { TRILHAS_CATALOG } from "@/lib/whiteboard/catalog";
+import {
   extractAudioAndSrtFromZip, inferAudioMimeType, parseSrtToWords,
   WHITEBOARD_AUDIO_EXTENSIONS, type WhiteboardWord,
 } from "@/lib/whiteboard/srt";
+import {
+  encodeMonoWavBytes,
+  synthesizeWhiteboardTrack,
+  WHITEBOARD_PREVIEW_SAMPLE_RATE,
+} from "@/lib/whiteboard/trilhas-synth";
 
 type Scene = {
   id: string;
@@ -321,12 +331,118 @@ function isRenderedImageSolidBlack(img: HTMLImageElement): boolean {
   }
 }
 
+async function mixNarrationAndSoundtrackToWavUrl(params: {
+  voiceBytes: Uint8Array;
+  durationSeconds: number;
+  selectedTrack: number;
+  customSoundtrackBytes: Uint8Array | null;
+  soundtrackVolume: number;
+  duckOnVoice: boolean;
+  words: WhiteboardWord[];
+}): Promise<string> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) throw new Error("AudioContext indisponível");
+  const ctx = new AudioCtx();
+  try {
+    const voiceBuffer = await ctx.decodeAudioData(params.voiceBytes.slice().buffer);
+    const sampleRate = voiceBuffer.sampleRate || 44100;
+    const totalDuration = Math.max(params.durationSeconds, voiceBuffer.duration, 0.5);
+    const totalSamples = Math.max(1, Math.ceil(totalDuration * sampleRate));
+    const mixed = new Float32Array(totalSamples);
+
+    const vChannels = voiceBuffer.numberOfChannels || 1;
+    const vData: Float32Array[] = [];
+    for (let c = 0; c < vChannels; c++) vData.push(voiceBuffer.getChannelData(c));
+    const voiceLen = Math.min(totalSamples, voiceBuffer.length);
+    for (let i = 0; i < voiceLen; i++) {
+      let sum = 0;
+      for (let c = 0; c < vChannels; c++) sum += vData[c][i] ?? 0;
+      mixed[i] = sum / vChannels;
+    }
+
+    let musicMono: Float32Array | null = null;
+    if (params.selectedTrack > 0) {
+      musicMono = synthesizeWhiteboardTrack(
+        params.selectedTrack,
+        Math.max(1, Math.ceil(totalDuration)),
+        sampleRate
+      );
+    } else if (params.selectedTrack === -1 && params.customSoundtrackBytes) {
+      const bgmBuffer = await ctx.decodeAudioData(params.customSoundtrackBytes.slice().buffer);
+      const mChannels = bgmBuffer.numberOfChannels || 1;
+      const mRate = bgmBuffer.sampleRate || sampleRate;
+      const mLen = bgmBuffer.length;
+      if (mLen > 0) {
+        const mData: Float32Array[] = [];
+        for (let c = 0; c < mChannels; c++) mData.push(bgmBuffer.getChannelData(c));
+        musicMono = new Float32Array(totalSamples);
+        const ratio = mRate / sampleRate;
+        for (let i = 0; i < totalSamples; i++) {
+          const srcPos = (i * ratio) % mLen;
+          const idx0 = Math.floor(srcPos);
+          const idx1 = (idx0 + 1) % mLen;
+          const frac = srcPos - idx0;
+          let sample = 0;
+          for (let c = 0; c < mChannels; c++) {
+            const ch = mData[c];
+            sample += (ch[idx0] ?? 0) * (1 - frac) + (ch[idx1] ?? 0) * frac;
+          }
+          musicMono[i] = sample / mChannels;
+        }
+      }
+    }
+
+    if (musicMono && musicMono.length > 0) {
+      const vol = clamp(params.soundtrackVolume, 0, 1);
+      const words = params.words;
+      let wi = 0;
+      let env = 1;
+      const fadeInSamples = Math.min(totalSamples, Math.round(0.4 * sampleRate));
+      const fadeOutSamples = Math.min(totalSamples, Math.round(1.2 * sampleRate));
+
+      for (let i = 0; i < totalSamples; i++) {
+        const tt = i / sampleRate;
+        if (params.duckOnVoice && words.length > 0) {
+          while (wi < words.length && words[wi].fim < tt) wi++;
+          const speaking = wi < words.length && words[wi].ini <= tt + 0.05;
+          env += ((speaking ? 0.36 : 1) - env) * 0.0014;
+        } else {
+          env = 1;
+        }
+        let edgeFade = 1;
+        if (fadeInSamples > 0 && i < fadeInSamples) edgeFade = i / fadeInSamples;
+        if (fadeOutSamples > 0 && totalSamples - i < fadeOutSamples) {
+          edgeFade = Math.min(edgeFade, (totalSamples - i) / fadeOutSamples);
+        }
+        const musicSample = (musicMono[i % musicMono.length] ?? 0) * vol * env * edgeFade;
+        mixed[i] = Math.max(-0.98, Math.min(0.98, mixed[i] + musicSample));
+      }
+    }
+
+    const wavBytes = encodeMonoWavBytes(mixed, sampleRate);
+    return URL.createObjectURL(new Blob([new Uint8Array(wavBytes)], { type: "audio/wav" }));
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
 export default function HybridVideoWorkspace({
   idiomaPadrao = "Português (Brasil)",
   planoGeracao = "free",
 }: HybridVideoWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const bgmRef = useRef<HTMLAudioElement>(null);
+  const exportAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewCtrlRef = useRef<SoundtrackPreviewController | null>(null);
+  const voiceAudioBufferRef = useRef<AudioBuffer | null>(null);
+  const customBgmUrlRef = useRef("");
+  const synthBgmUrlRef = useRef("");
+  const duckEnvRef = useRef(1);
+  const soundtrackVolumeRef = useRef(0.28);
+  const duckOnVoiceRef = useRef(true);
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
   const preparedImageRefs = useRef<Record<string, PreparedSceneImage>>({});
   const videoIdRef = useRef("");
@@ -361,18 +477,79 @@ export default function HybridVideoWorkspace({
   const [videoUrl, setVideoUrl] = useState("");
   const [videoMime, setVideoMime] = useState("");
 
+  const [selectedTrack, setSelectedTrack] = useState<number>(0);
+  const [customSoundtrack, setCustomSoundtrack] = useState<{
+    name: string;
+    url: string;
+    bytes: Uint8Array;
+  } | null>(null);
+  const [synthesizedBgmUrl, setSynthesizedBgmUrl] = useState("");
+  const [soundtrackVolume, setSoundtrackVolume] = useState(0.28);
+  const [duckOnVoice, setDuckOnVoice] = useState(true);
+  const [previewWithVoice, setPreviewWithVoice] = useState(true);
+  const [previewTrackId, setPreviewTrackId] = useState<number | null>(null);
+  const [hasVoiceBuffer, setHasVoiceBuffer] = useState(false);
+
+  const activeBgmUrl =
+    selectedTrack === -1
+      ? customSoundtrack?.url || ""
+      : selectedTrack > 0
+      ? synthesizedBgmUrl
+      : "";
+
   useEffect(() => { scenesRef.current = scenes; }, [scenes]);
   useEffect(() => {
     wordsRef.current = words;
     subtitleChunksRef.current = buildImageSubtitleChunks(words);
   }, [words]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
+  useEffect(() => {
+    soundtrackVolumeRef.current = soundtrackVolume;
+    if (bgmRef.current && !playingRef.current) {
+      bgmRef.current.volume = clamp(soundtrackVolume, 0, 1);
+    }
+  }, [soundtrackVolume]);
+  useEffect(() => {
+    duckOnVoiceRef.current = duckOnVoice;
+  }, [duckOnVoice]);
+
+  useEffect(() => {
+    if (selectedTrack <= 0) {
+      setSynthesizedBgmUrl(old => {
+        if (old) URL.revokeObjectURL(old);
+        synthBgmUrlRef.current = "";
+        return "";
+      });
+      return;
+    }
+    const trackDur = Math.max(24, Math.min(180, Math.ceil(duration || 24)));
+    const samples = synthesizeWhiteboardTrack(
+      selectedTrack,
+      trackDur,
+      WHITEBOARD_PREVIEW_SAMPLE_RATE
+    );
+    const wavBytes = encodeMonoWavBytes(samples, WHITEBOARD_PREVIEW_SAMPLE_RATE);
+    const nextUrl = URL.createObjectURL(
+      new Blob([new Uint8Array(wavBytes)], { type: "audio/wav" })
+    );
+    setSynthesizedBgmUrl(old => {
+      if (old) URL.revokeObjectURL(old);
+      synthBgmUrlRef.current = nextUrl;
+      return nextUrl;
+    });
+  }, [selectedTrack, duration]);
 
   useEffect(() => () => {
+    previewCtrlRef.current?.stop();
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     if (animationRef.current) cancelAnimationFrame(animationRef.current);
   }, [audioUrl, videoUrl]);
+
+  useEffect(() => () => {
+    if (synthBgmUrlRef.current) URL.revokeObjectURL(synthBgmUrlRef.current);
+    if (customBgmUrlRef.current) URL.revokeObjectURL(customBgmUrlRef.current);
+  }, []);
 
   const activeSceneAt = useCallback((time: number) => {
     const list = scenesRef.current;
@@ -786,6 +963,25 @@ export default function HybridVideoWorkspace({
     setAudio(file);
     setAudioBytes(bytes);
     setAudioMime(mime);
+    voiceAudioBufferRef.current = null;
+    setHasVoiceBuffer(false);
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        try {
+          voiceAudioBufferRef.current = await ctx.decodeAudioData(bytes.slice().buffer);
+          setHasVoiceBuffer(true);
+        } finally {
+          void ctx.close().catch(() => {});
+        }
+      }
+    } catch {
+      voiceAudioBufferRef.current = null;
+      setHasVoiceBuffer(false);
+    }
 
     if (suppliedSrt?.trim()) {
       const parsed = parseSrtToWords(suppliedSrt);
@@ -834,8 +1030,117 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  const stopSoundtrackPreview = useCallback(() => {
+    previewCtrlRef.current?.stop();
+    previewCtrlRef.current = null;
+    setPreviewTrackId(null);
+  }, []);
+
+  async function onCustomSoundtrackFile(file?: File) {
+    if (!file) return;
+    setError("");
+    stopSoundtrackPreview();
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      if (!WHITEBOARD_AUDIO_EXTENSIONS.has(ext) && !file.type.startsWith("audio/")) {
+        throw new Error("Formato de trilha sonora não suportado.");
+      }
+      if (file.size > 24 * 1024 * 1024) {
+        throw new Error("A trilha sonora excede o limite de 24 MB.");
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = file.type || inferAudioMimeType(file.name);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      if (customBgmUrlRef.current) URL.revokeObjectURL(customBgmUrlRef.current);
+      customBgmUrlRef.current = url;
+      setCustomSoundtrack({ name: file.name, url, bytes });
+      setSelectedTrack(-1);
+      setStatus(`Trilha sonora carregada: ${file.name}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível abrir a trilha sonora.");
+    }
+  }
+
+  function clearCustomSoundtrack() {
+    stopSoundtrackPreview();
+    if (customBgmUrlRef.current) {
+      URL.revokeObjectURL(customBgmUrlRef.current);
+      customBgmUrlRef.current = "";
+    }
+    setCustomSoundtrack(null);
+    if (selectedTrack === -1) setSelectedTrack(0);
+  }
+
+  async function handleToggleTrackPreview(trackId: number) {
+    if (previewTrackId === trackId) {
+      stopSoundtrackPreview();
+      return;
+    }
+    stopSoundtrackPreview();
+    if (trackId === 0) return;
+    setError("");
+
+    if (trackId === -1) {
+      if (!customSoundtrack?.url) return;
+      setPreviewTrackId(-1);
+      const previewAudio = new Audio(customSoundtrack.url);
+      previewAudio.volume = clamp(soundtrackVolume, 0, 1);
+      let stopped = false;
+      const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        try {
+          previewAudio.pause();
+          previewAudio.currentTime = 0;
+        } catch {}
+      };
+      previewAudio.onended = () => {
+        if (!stopped) {
+          stop();
+          setPreviewTrackId(null);
+        }
+      };
+      previewAudio.onerror = () => {
+        if (!stopped) {
+          stop();
+          setPreviewTrackId(null);
+        }
+      };
+      previewCtrlRef.current = { stop };
+      try {
+        await previewAudio.play();
+      } catch {
+        stopSoundtrackPreview();
+        setError("Não foi possível reproduzir a prévia da trilha neste navegador.");
+      }
+      return;
+    }
+
+    setPreviewTrackId(trackId);
+    try {
+      const ctrl = await startSoundtrackPreview({
+        trackNumber: trackId,
+        withVoiceover: Boolean(previewWithVoice && voiceAudioBufferRef.current),
+        voiceAudioBuffer: voiceAudioBufferRef.current,
+        words,
+        durationSeconds: Math.min(24, Math.max(8, duration || 16)),
+        onEnded: () => setPreviewTrackId(null),
+      });
+      previewCtrlRef.current = ctrl;
+    } catch (err) {
+      setPreviewTrackId(null);
+      const isAutoplayBlocked = err instanceof Error && err.name === "NotAllowedError";
+      setError(
+        isAutoplayBlocked
+          ? "O navegador bloqueou o áudio automático. Toque no ícone de reproduzir novamente para liberar o som."
+          : "Não foi possível reproduzir a prévia da trilha neste navegador."
+      );
+    }
+  }
+
   async function createVideo() {
     if (!audio || !audioBytes || !words.length || duration <= 0) return;
+    stopSoundtrackPreview();
     setBusy(true);
     setError("");
     imageRefs.current = {};
@@ -992,7 +1297,7 @@ export default function HybridVideoWorkspace({
   useEffect(() => {
     if (!playing) return;
     playingRef.current = true;
-    const audioEl = audioRef.current;
+    const audioEl = exportAudioRef.current || audioRef.current;
     let baseAudioTime = audioEl?.currentTime ?? 0;
     let basePerfMs = performance.now();
     let lastUiSyncMs = basePerfMs;
@@ -1032,6 +1337,24 @@ export default function HybridVideoWorkspace({
       }
       smoothTime = clamp(smoothTime, 0, Math.max(0, durationRef.current));
 
+      if (!exportAudioRef.current && bgmRef.current && !bgmRef.current.paused) {
+        const list = wordsRef.current;
+        let speaking = false;
+        if (duckOnVoiceRef.current && list.length > 0) {
+          for (let i = 0; i < list.length; i++) {
+            const w = list[i];
+            if (smoothTime >= w.ini - 0.04 && smoothTime <= w.fim + 0.06) {
+              speaking = true;
+              break;
+            }
+            if (w.ini > smoothTime + 0.06) break;
+          }
+        }
+        const targetDuck = speaking ? 0.36 : 1;
+        duckEnvRef.current += (targetDuck - duckEnvRef.current) * 0.12;
+        bgmRef.current.volume = clamp(soundtrackVolumeRef.current * duckEnvRef.current, 0, 1);
+      }
+
       renderFrame(smoothTime);
 
       if (nowMs - lastUiSyncMs >= 200) {
@@ -1043,6 +1366,7 @@ export default function HybridVideoWorkspace({
         animationRef.current = requestAnimationFrame(tick);
       } else {
         playingRef.current = false;
+        bgmRef.current?.pause();
         setCurrent(audioEl?.currentTime ?? smoothTime);
         setPlaying(false);
       }
@@ -1061,12 +1385,25 @@ export default function HybridVideoWorkspace({
   async function togglePlayback() {
     const audioElement = audioRef.current;
     if (!audioElement || !scenes.length) return;
+    stopSoundtrackPreview();
     if (audioElement.paused) {
       if (audioElement.ended) audioElement.currentTime = 0;
+      if (bgmRef.current && activeBgmUrl) {
+        const bgmEl = bgmRef.current;
+        if (Number.isFinite(bgmEl.duration) && bgmEl.duration > 0) {
+          bgmEl.currentTime = audioElement.currentTime % bgmEl.duration;
+        } else {
+          bgmEl.currentTime = 0;
+        }
+        duckEnvRef.current = 1;
+        bgmEl.volume = clamp(soundtrackVolume, 0, 1);
+        void bgmEl.play().catch(() => {});
+      }
       await audioElement.play();
       setPlaying(true);
     } else {
       audioElement.pause();
+      bgmRef.current?.pause();
       setPlaying(false);
     }
   }
@@ -1079,14 +1416,52 @@ export default function HybridVideoWorkspace({
       setError("Este navegador não permite gravar o vídeo e o áudio sincronizados. Use Chrome atualizado.");
       return;
     }
+    stopSoundtrackPreview();
     setExporting(true);
     setError("");
+    let mixedExportUrl = "";
+    let exportTargetAudio = audioElement;
     try {
       audioElement.pause();
+      bgmRef.current?.pause();
       audioElement.currentTime = 0;
       renderFrame(0);
+
+      if (activeBgmUrl && audioBytes) {
+        try {
+          mixedExportUrl = await mixNarrationAndSoundtrackToWavUrl({
+            voiceBytes: audioBytes,
+            durationSeconds: duration,
+            selectedTrack,
+            customSoundtrackBytes: customSoundtrack?.bytes ?? null,
+            soundtrackVolume,
+            duckOnVoice,
+            words,
+          });
+          const mixedEl = new Audio(mixedExportUrl) as HTMLAudioElement & {
+            captureStream?: () => MediaStream;
+          };
+          mixedEl.preload = "auto";
+          await new Promise<void>((resolve, reject) => {
+            mixedEl.onloadedmetadata = () => resolve();
+            mixedEl.onerror = () => reject(new Error("Falha ao preparar o áudio misturado."));
+          });
+          if (typeof mixedEl.captureStream === "function") {
+            exportTargetAudio = mixedEl;
+            exportAudioRef.current = mixedEl;
+          }
+        } catch {
+          if (mixedExportUrl) {
+            URL.revokeObjectURL(mixedExportUrl);
+            mixedExportUrl = "";
+          }
+          exportTargetAudio = audioElement;
+          exportAudioRef.current = null;
+        }
+      }
+
       const videoStream = canvas.captureStream(30);
-      const audioStream = audioElement.captureStream();
+      const audioStream = exportTargetAudio.captureStream!();
       const stream = new MediaStream([
         ...videoStream.getVideoTracks(),
         ...audioStream.getAudioTracks(),
@@ -1107,11 +1482,11 @@ export default function HybridVideoWorkspace({
         recorder.onerror = () => reject(new Error("Falha ao gravar a composição híbrida."));
       });
       recorder.start(400);
-      await audioElement.play();
+      await exportTargetAudio.play();
       setPlaying(true);
       await new Promise<void>((resolve, reject) => {
         const timeout = window.setTimeout(() => reject(new Error("A exportação excedeu o tempo esperado.")), Math.max(90_000, (duration + 30) * 1000));
-        audioElement.onended = () => { window.clearTimeout(timeout); resolve(); };
+        exportTargetAudio.onended = () => { window.clearTimeout(timeout); resolve(); };
       });
       recorder.stop();
       await finished;
@@ -1120,7 +1495,7 @@ export default function HybridVideoWorkspace({
       const url = URL.createObjectURL(blob);
       setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
       setVideoMime(type);
-      setStatus(`Vídeo híbrido exportado: ${duration.toFixed(1)} segundos · ${type.includes("mp4") ? "MP4" : "WebM"}.`);
+      setStatus(`Vídeo híbrido exportado: ${duration.toFixed(1)} segundos · ${type.includes("mp4") ? "MP4" : "WebM"}${activeBgmUrl ? " · com trilha sonora" : ""}.`);
       audioElement.currentTime = 0;
       setCurrent(0);
       renderFrame(0);
@@ -1129,7 +1504,13 @@ export default function HybridVideoWorkspace({
     } finally {
       setPlaying(false);
       setExporting(false);
-      if (audioElement) audioElement.pause();
+      audioElement.pause();
+      bgmRef.current?.pause();
+      if (exportAudioRef.current) {
+        exportAudioRef.current.pause();
+        exportAudioRef.current = null;
+      }
+      if (mixedExportUrl) URL.revokeObjectURL(mixedExportUrl);
     }
   }
 
@@ -1144,7 +1525,7 @@ export default function HybridVideoWorkspace({
         <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Motor 03 · Híbrido</span>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
           <div className="flex items-center gap-2 text-sm font-bold"><AudioLines className="h-4 w-4 text-indigo-500" /> Narração e sincronização</div>
           <div className="grid grid-cols-2 gap-2">
@@ -1158,10 +1539,146 @@ export default function HybridVideoWorkspace({
         </div>
 
         <aside className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
-          <h3 className="text-sm font-bold">Renderização por cena</h3>
-          <div className="rounded-lg border border-violet-200 bg-white p-3 dark:border-violet-900 dark:bg-slate-950"><b className="text-xs text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-1 text-[11px] text-slate-500">Tipografia animada, palavras sincronizadas e frases de impacto.</p></div>
-          <div className="rounded-lg border border-sky-200 bg-white p-3 dark:border-sky-900 dark:bg-slate-950"><b className="text-xs text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-1 text-[11px] text-slate-500">Imagens cinematográficas com zoom e deslocamento.</p></div>
-          <p className="text-[10px] leading-relaxed text-slate-500">O diretor visual evita imagens desnecessárias. A composição mantém uma única linha temporal e áudio contínuo.</p>
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-sm font-bold">
+                <Music className="h-4 w-4 text-violet-500" />
+                <span>Trilha sonora</span>
+              </div>
+              {hasVoiceBuffer && (
+                <label className="flex cursor-pointer items-center gap-1 text-[10px] font-medium text-slate-500">
+                  <input
+                    type="checkbox"
+                    checked={previewWithVoice}
+                    onChange={e => setPreviewWithVoice(e.target.checked)}
+                    className="rounded border-slate-300 text-violet-600"
+                  />
+                  <span>Ouvir c/ voz</span>
+                </label>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-2 text-[11px] font-semibold hover:border-violet-400 dark:border-slate-700">
+                <FileAudio className="h-3.5 w-3.5 text-violet-500" />
+                <span className="truncate">{customSoundtrack ? customSoundtrack.name : "Enviar trilha própria (MP3/WAV)"}</span>
+                <input
+                  type="file"
+                  accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    void onCustomSoundtrackFile(f);
+                  }}
+                />
+              </label>
+              {customSoundtrack && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleTrackPreview(-1)}
+                    aria-label={previewTrackId === -1 ? "Parar trilha própria" : "Ouvir trilha própria"}
+                    className={
+                      previewTrackId === -1
+                        ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
+                        : "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-violet-600 hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    }
+                  >
+                    {previewTrackId === -1 ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearCustomSoundtrack}
+                    aria-label="Remover trilha própria"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 dark:border-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto pr-1 studio-scroll">
+              {TRILHAS_CATALOG.map(track => {
+                const isSelected = selectedTrack === track.id;
+                const isPlayingPreview = previewTrackId === track.id;
+                return (
+                  <div
+                    key={track.id}
+                    onClick={() => setSelectedTrack(track.id)}
+                    className={
+                      isSelected
+                        ? "flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-violet-500 bg-violet-50/70 px-2.5 py-1.5 dark:border-violet-500 dark:bg-violet-950/40"
+                        : "flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 py-1.5 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50"
+                    }
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[11px] font-bold">
+                          {track.id === 0 ? "0" : `#${track.id}`} {track.nome}
+                        </span>
+                        <span className="shrink-0 rounded bg-slate-200/70 px-1 py-0.5 text-[9px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {track.mood}
+                        </span>
+                      </div>
+                    </div>
+                    {track.id > 0 && (
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          void handleToggleTrackPreview(track.id);
+                        }}
+                        aria-label={isPlayingPreview ? `Parar prévia de ${track.nome}` : `Ouvir prévia de ${track.nome}`}
+                        className={
+                          isPlayingPreview
+                            ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
+                            : "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-violet-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        }
+                      >
+                        {isPlayingPreview ? <Square className="h-2.5 w-2.5 fill-current" /> : <Play className="h-2.5 w-2.5 fill-current" />}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {selectedTrack !== 0 && (
+              <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
+                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <span className="flex items-center gap-1 font-semibold">
+                    <Volume2 className="h-3 w-3" /> Volume da trilha: {Math.round(soundtrackVolume * 100)}%
+                  </span>
+                  <label className="flex cursor-pointer items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={duckOnVoice}
+                      onChange={e => setDuckOnVoice(e.target.checked)}
+                      className="rounded border-slate-300 text-violet-600"
+                    />
+                    <span>Baixar na fala</span>
+                  </label>
+                </div>
+                <input
+                  aria-label="Volume da trilha sonora"
+                  type="range"
+                  min="0.05"
+                  max="0.85"
+                  step="0.01"
+                  value={soundtrackVolume}
+                  onChange={e => setSoundtrackVolume(Number(e.target.value))}
+                  className="w-full accent-violet-600"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg border border-violet-200 bg-white p-2.5 dark:border-violet-900 dark:bg-slate-950"><b className="text-[11px] text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-0.5 text-[10px] text-slate-500">Palavras no centro e frases de impacto.</p></div>
+            <div className="rounded-lg border border-sky-200 bg-white p-2.5 dark:border-sky-900 dark:bg-slate-950"><b className="text-[11px] text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-0.5 text-[10px] text-slate-500">Cenas cinematográficas com legendas em baixo.</p></div>
+          </div>
         </aside>
       </div>
 
@@ -1212,7 +1729,7 @@ export default function HybridVideoWorkspace({
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
               <button type="button" onClick={()=>void togglePlayback()} className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white dark:bg-white dark:text-black">{playing?<Pause className="h-4 w-4"/>:<Play className="h-4 w-4"/>}{playing?"Pausar":"Pré-visualizar"}</button>
               <span className="font-mono text-[11px] text-slate-500">{stamp(current)} / {stamp(duration)}</span>
-              <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
+              <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;if(bgmRef.current&&Number.isFinite(bgmRef.current.duration)&&bgmRef.current.duration>0)bgmRef.current.currentTime=t%bgmRef.current.duration;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
               <button type="button" onClick={()=>void exportVideo()} disabled={exporting || busy} className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40">{exporting?<Loader2 className="h-4 w-4 animate-spin"/>:<Video className="h-4 w-4"/>}{exporting?"A exportar…":"Exportar vídeo"}</button>
             </div>
             {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`video-hibrido.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}
@@ -1230,8 +1747,9 @@ export default function HybridVideoWorkspace({
         </div>
       )}
 
-      {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; setPlaying(false); }} className="hidden"/>}
-      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original e alternância entre imagens dinâmicas e tipografia de impacto.</div>
+      {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; bgmRef.current?.pause(); setPlaying(false); }} className="hidden"/>}
+      {activeBgmUrl && <audio ref={bgmRef} src={activeBgmUrl} loop className="hidden"/>}
+      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
 }
