@@ -47,6 +47,7 @@ export default function HybridVideoWorkspace({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
+  const videoIdRef = useRef("");
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
@@ -283,6 +284,8 @@ export default function HybridVideoWorkspace({
     setError("");
     imageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
+    videoIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now();
+    try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
     setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
     try {
       const planResponse = await fetch("/api/hybrid/plan", {
@@ -314,20 +317,23 @@ export default function HybridVideoWorkspace({
             const scene = imageScenes[cursor++];
             setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
             try {
-              const response = await fetch("/api/image", {
+              const response = await fetch("/api/hybrid/images", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   prompt: `${scene.imagePrompt || scene.visualGoal}. Fotografia cinematográfica vertical 9:16, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
                   plano: planoGeracao,
+                  videoId: videoIdRef.current,
+                  sceneId: scene.id,
+                  startTime: scene.startTime,
+                  endTime: scene.endTime,
                 }),
               });
-              const parsed = await parseApiJsonResponse<ImageResponse>(response);
+              const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
               if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
-              const imageSource = parsed.data.url.startsWith("http")
-                ? "/api/image/proxy?url=" + encodeURIComponent(parsed.data.url)
-                : parsed.data.url;
+              const imageSource = parsed.data.url;
               const img = new Image();
+              img.crossOrigin = "anonymous";
               img.src = imageSource;
               await new Promise<void>((resolve, reject) => {
                 img.onload = () => resolve();
