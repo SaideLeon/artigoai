@@ -5,13 +5,11 @@ import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
 import ArticleConfigForm from "@/components/ArticleConfigForm";
 import ArticleWorkspace from "@/components/ArticleWorkspace";
-import WhiteboardVideoWorkspace, {
-  type ExternalWhiteboardPackage,
-} from "@/components/WhiteboardVideoWorkspace";
-import KineticTypographyWorkspace from "@/components/KineticTypographyWorkspace";
-import HybridVideoWorkspace from "@/components/HybridVideoWorkspace";
+import HybridVideoWorkspace, {
+  type ExternalOhonaPackage,
+} from "@/components/HybridVideoWorkspace";
 import AudioStudioWorkspace, {
-  type AudioToWhiteboardTransfer,
+  type AudioToOhonaTransfer,
 } from "@/components/AudioStudioWorkspace";
 import {
   ArticlesListView,
@@ -522,11 +520,11 @@ export default function ArticleStudioApp() {
     autoPublish: false,
     defaultIsDraft: false,
   });
-  const [pendingWhiteboardPkg, setPendingWhiteboardPkg] =
-    useState<ExternalWhiteboardPackage | null>(null);
-  const whiteboardTransferSeqRef = useRef(0);
-  const handleConsumeWhiteboardPackage = useCallback((consumedId: string) => {
-    setPendingWhiteboardPkg((prev) =>
+  const [pendingOhonaPkg, setPendingOhonaPkg] =
+    useState<ExternalOhonaPackage | null>(null);
+  const ohonaTransferSeqRef = useRef(0);
+  const handleConsumeOhonaPackage = useCallback((consumedId: string) => {
+    setPendingOhonaPkg((prev) =>
       prev?.id === consumedId ? null : prev
     );
   }, []);
@@ -2997,15 +2995,15 @@ export default function ArticleStudioApp() {
                 onQuotaSync={syncQuotaFromApi}
                 onOpenUpgrade={() => setModalTipo("upgrade")}
                 onNotify={registrarNotificacao}
-                onSendToWhiteboard={(payload: AudioToWhiteboardTransfer) => {
-                  whiteboardTransferSeqRef.current += 1;
-                  setPendingWhiteboardPkg({
-                    id: `audio-xfer-${whiteboardTransferSeqRef.current}`,
+                onSendToOhona={(payload: AudioToOhonaTransfer) => {
+                  ohonaTransferSeqRef.current += 1;
+                  setPendingOhonaPkg({
+                    id: `audio-xfer-${ohonaTransferSeqRef.current}`,
                     ...payload,
                   });
-                  setActiveTab("video");
+                  setActiveTab("hybrid");
                   registrarNotificacao(
-                    "Áudio enviado ao Whiteboard",
+                    "Áudio enviado para Ohóna vídeo",
                     `${payload.filename} e legendas prontos para criar vídeo.`
                   );
                 }}
@@ -3013,30 +3011,13 @@ export default function ArticleStudioApp() {
             </div>
           )}
 
-          {activeTab === "kinetic" && (
-            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
-              <KineticTypographyWorkspace />
-            </div>
-          )}
-
           {activeTab === "hybrid" && (
             <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
-              <HybridVideoWorkspace idiomaPadrao={idioma} planoGeracao={planoGeracao} />
-            </div>
-          )}
-
-          {activeTab === "video" && (
-            <div className="min-h-0 flex-1 overflow-y-auto studio-scroll pr-1">
-              <WhiteboardVideoWorkspace
-                planoGeracao={planoGeracao}
+              <HybridVideoWorkspace
                 idiomaPadrao={idioma}
-                currentArticleTitle={cleanHeadingAsterisks(titulo)}
-                currentArticleExcerpt={descricao}
-                onQuotaSync={syncQuotaFromApi}
-                onOpenUpgrade={() => setModalTipo("upgrade")}
-                onNotify={registrarNotificacao}
-                pendingExternalPackage={pendingWhiteboardPkg}
-                onConsumeExternalPackage={handleConsumeWhiteboardPackage}
+                planoGeracao={planoGeracao}
+                pendingExternalPackage={pendingOhonaPkg}
+                onConsumeExternalPackage={handleConsumeOhonaPackage}
               />
             </div>
           )}

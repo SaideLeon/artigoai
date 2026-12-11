@@ -162,10 +162,17 @@ describe("Audio Studio Integration & API Guards", () => {
       "utf8"
     );
 
+    const audioWorkspaceSrc = fs.readFileSync(
+      path.join(process.cwd(), "components", "AudioStudioWorkspace.tsx"),
+      "utf8"
+    );
+
     assert.match(typesSrc, /"audio"/);
     assert.match(sidebarSrc, /id:\s*"audio".*Áudio & Legendas/);
     assert.match(appSrc, /AudioStudioWorkspace/);
     assert.match(appSrc, /activeTab === "audio"/);
+    assert.match(appSrc, /onSendToOhona/);
+    assert.match(audioWorkspaceSrc, /Exportar para Ohóna vídeo/);
   });
 
   test("audio studio API routes enforce BYOK, quotas, timeouts and non-deprecated models", () => {

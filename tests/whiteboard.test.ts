@@ -553,7 +553,7 @@ describe("Whiteboard Scene Normalization, Compilation & Player HTML", () => {
 });
 
 describe("Studio Integration & API Wiring", () => {
-  test("registers video tab in NavTab, Sidebar, and ArticleStudioApp", () => {
+  test("registers Ohóna vídeo (hybrid) as sole video tab in NavTab, Sidebar, and ArticleStudioApp", () => {
     const typesSrc = fs.readFileSync(
       path.join(process.cwd(), "lib/types.ts"),
       "utf8"
@@ -566,20 +566,25 @@ describe("Studio Integration & API Wiring", () => {
       path.join(process.cwd(), "components/ArticleStudioApp.tsx"),
       "utf8"
     );
-    const workspaceSrc = fs.readFileSync(
-      path.join(process.cwd(), "components/WhiteboardVideoWorkspace.tsx"),
+    const ohonaSrc = fs.readFileSync(
+      path.join(process.cwd(), "components/HybridVideoWorkspace.tsx"),
       "utf8"
     );
 
-    assert.ok(typesSrc.includes('"video"'));
-    assert.ok(sidebarSrc.includes('id: "video"'));
-    assert.ok(sidebarSrc.includes("Vídeo Whiteboard"));
-    assert.ok(studioSrc.includes('activeTab === "video"'));
-    assert.ok(studioSrc.includes("<WhiteboardVideoWorkspace"));
-    assert.ok(workspaceSrc.includes('sandbox="allow-scripts allow-downloads"'));
-    assert.ok(workspaceSrc.includes("/api/whiteboard/transcribe"));
-    assert.ok(workspaceSrc.includes("/api/whiteboard/generate"));
-    assert.ok(workspaceSrc.includes("/api/whiteboard/tts"));
+    assert.ok(typesSrc.includes('"hybrid"'));
+    assert.ok(!typesSrc.includes('"video"'));
+    assert.ok(!typesSrc.includes('"kinetic"'));
+    assert.ok(sidebarSrc.includes('id: "hybrid"'));
+    assert.ok(sidebarSrc.includes("Ohóna vídeo"));
+    assert.ok(!sidebarSrc.includes("Vídeo Whiteboard"));
+    assert.ok(!sidebarSrc.includes("Kinetic Typography"));
+    assert.ok(studioSrc.includes('activeTab === "hybrid"'));
+    assert.ok(studioSrc.includes("<HybridVideoWorkspace"));
+    assert.ok(!studioSrc.includes("<WhiteboardVideoWorkspace"));
+    assert.ok(!studioSrc.includes("<KineticTypographyWorkspace"));
+    assert.ok(ohonaSrc.includes("Ohóna vídeo"));
+    assert.ok(ohonaSrc.includes("pendingExternalPackage"));
+    assert.ok(ohonaSrc.includes("/api/whiteboard/transcribe"));
   });
 
   test("includes BYOK & quota checks on whiteboard generate route", () => {

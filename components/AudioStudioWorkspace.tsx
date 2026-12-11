@@ -59,7 +59,7 @@ type LeftPanelTab = "text" | "mic" | "voice";
 type RightPanelTab = "words" | "text" | "srt" | "progress";
 type MobilePanelView = "input" | "output";
 
-export type AudioToWhiteboardTransfer = {
+export type AudioToOhonaTransfer = {
   bytes: Uint8Array;
   filename: string;
   mime: string;
@@ -76,7 +76,7 @@ type AudioStudioWorkspaceProps = {
   onQuotaSync?: (snapshot: unknown) => void;
   onOpenUpgrade?: () => void;
   onNotify?: (titulo: string, detalhe: string) => void;
-  onSendToWhiteboard?: (payload: AudioToWhiteboardTransfer) => void;
+  onSendToOhona?: (payload: AudioToOhonaTransfer) => void;
 };
 
 function base64ToBlob(base64: string, mimeType: string): Blob {
@@ -173,7 +173,7 @@ export default function AudioStudioWorkspace({
   onQuotaSync,
   onOpenUpgrade,
   onNotify,
-  onSendToWhiteboard,
+  onSendToOhona,
 }: AudioStudioWorkspaceProps) {
   const [text, setText] = useState(
     "A inteligência artificial está transformando a forma como criamos narrações, acelerando a produção de conteúdos com clareza e precisão."
@@ -762,14 +762,15 @@ export default function AudioStudioWorkspace({
     }
   };
 
-  const handleForwardToWhiteboard = async () => {
-    if (!audioBlob || !srtContent || !onSendToWhiteboard) return;
+  const handleForwardToOhona = async () => {
+    const preferredSrt = srtWordContent || srtContent;
+    if (!audioBlob || !preferredSrt || !onSendToOhona) return;
     const bytes = new Uint8Array(await audioBlob.arrayBuffer());
-    onSendToWhiteboard({
+    onSendToOhona({
       bytes,
       filename: `${projectTitle || "naracao"}.wav`,
-      mime: "audio/wav",
-      srtContent,
+      mime: audioBlob.type || "audio/wav",
+      srtContent: preferredSrt,
       srtName: "legendas.srt",
       topicHint: projectTitle.replace(/_/g, " ") || currentArticleTitle || "",
     });
@@ -1411,15 +1412,15 @@ export default function AudioStudioWorkspace({
                 )}
               </button>
 
-              {onSendToWhiteboard && (
+              {onSendToOhona && (
                 <button
                   type="button"
-                  onClick={() => void handleForwardToWhiteboard()}
+                  onClick={() => void handleForwardToOhona()}
                   disabled={!canExport}
-                  className="w-full h-9 px-2.5 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap cursor-pointer"
+                  className="w-full h-9 px-2.5 border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap cursor-pointer"
                 >
                   <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Criar Whiteboard</span>
+                  <span>Exportar para Ohóna vídeo</span>
                 </button>
               )}
 
@@ -1512,7 +1513,7 @@ export default function AudioStudioWorkspace({
                       done: canExport,
                       active: isExportingZip,
                       detail: canExport
-                        ? `Pronto para baixar ${projectTitle}.zip ou enviar para Vídeo Whiteboard.`
+                        ? `Pronto para baixar ${projectTitle}.zip ou exportar para Ohóna vídeo.`
                         : "Inclui audio.wav + legendas.srt.",
                     },
                   ].map((item) => (

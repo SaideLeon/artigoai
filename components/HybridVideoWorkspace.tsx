@@ -41,9 +41,20 @@ type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: st
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
 type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
+export type ExternalOhonaPackage = {
+  id: string;
+  bytes: Uint8Array;
+  filename: string;
+  mime: string;
+  srtContent: string;
+  srtName: string;
+  topicHint?: string;
+};
 type HybridVideoWorkspaceProps = {
   idiomaPadrao?: string;
   planoGeracao?: PlanoGeracao;
+  pendingExternalPackage?: ExternalOhonaPackage | null;
+  onConsumeExternalPackage?: (id: string) => void;
 };
 
 type VideoFormat = "vertical" | "horizontal";
@@ -456,6 +467,8 @@ async function mixNarrationAndSoundtrackToWavUrl(params: {
 export default function HybridVideoWorkspace({
   idiomaPadrao = "Português (Brasil)",
   planoGeracao = "free",
+  pendingExternalPackage = null,
+  onConsumeExternalPackage,
 }: HybridVideoWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -1062,6 +1075,35 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  const lastConsumedPackageIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const pkg = pendingExternalPackage;
+    if (!pkg) return;
+    if (lastConsumedPackageIdRef.current === pkg.id) return;
+
+    lastConsumedPackageIdRef.current = pkg.id;
+    const timer = window.setTimeout(() => {
+      const audioFile = new File(
+        [new Uint8Array(pkg.bytes)],
+        pkg.filename || "naracao.wav",
+        { type: pkg.mime || inferAudioMimeType(pkg.filename || "naracao.wav") }
+      );
+      if (pkg.topicHint && pkg.topicHint.trim() && pkg.topicHint.trim() !== "Meu Projeto") {
+        setNotes(prev => (prev.trim() ? prev : pkg.topicHint!.trim()));
+      }
+      void loadAudio(audioFile, pkg.srtContent || undefined)
+        .catch((e) => {
+          setError(e instanceof Error ? e.message : "Não foi possível carregar o áudio importado.");
+        })
+        .finally(() => {
+          onConsumeExternalPackage?.(pkg.id);
+        });
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [pendingExternalPackage, loadAudio, onConsumeExternalPackage]);
+
   const stopSoundtrackPreview = useCallback(() => {
     previewCtrlRef.current?.stop();
     previewCtrlRef.current = null;
@@ -1260,7 +1302,7 @@ export default function HybridVideoWorkspace({
       setCurrent(0);
       setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas; as restantes cenas usam tipografia de impacto. Pré-visualização disponível.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao criar o vídeo híbrido.");
+      setError(e instanceof Error ? e.message : "Falha ao criar o vídeo no Ohóna vídeo.");
       setStatus("");
     } finally {
       setBusy(false);
@@ -1557,7 +1599,7 @@ export default function HybridVideoWorkspace({
       const url = URL.createObjectURL(blob);
       setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
       setVideoMime(type);
-      setStatus(`Vídeo híbrido exportado: ${duration.toFixed(1)} segundos · ${type.includes("mp4") ? "MP4" : "WebM"}${activeBgmUrl ? " · com trilha sonora" : ""}.`);
+      setStatus(`Vídeo exportado no Ohóna vídeo: ${duration.toFixed(1)} segundos · ${type.includes("mp4") ? "MP4" : "WebM"}${activeBgmUrl ? " · com trilha sonora" : ""}.`);
       audioElement.currentTime = 0;
       setCurrent(0);
       renderFrame(0);
@@ -1582,9 +1624,9 @@ export default function HybridVideoWorkspace({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <BrainCircuit className="h-6 w-6 text-violet-500" />
-          <div><h2 className="text-lg font-black">Hybrid Video Engine</h2><p className="text-xs text-slate-500">Renderização contínua com AI Image Engine + Kinetic Typography.</p></div>
+          <div><h2 className="text-lg font-black">Ohóna vídeo</h2><p className="text-xs text-slate-500">Renderização contínua com cenas cinematográficas em IA e tipografia de impacto.</p></div>
         </div>
-        <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Motor 03 · Híbrido</span>
+        <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Ohóna vídeo</span>
       </header>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -1630,7 +1672,7 @@ export default function HybridVideoWorkspace({
           </div>
           {audio && <div className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900"><b>{audio.name}</b><span className="ml-2 text-slate-500">{stamp(duration)} · {words.length} palavras</span></div>}
           <label className="block text-[11px] text-slate-500">Orientação visual<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Ex.: cinematográfico, cores fortes, ritmo moderado…" className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900" /></label>
-          <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar vídeo híbrido</button>
+          <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar Ohóna vídeo</button>
         </div>
 
         <aside className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
@@ -1827,7 +1869,7 @@ export default function HybridVideoWorkspace({
               <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;if(bgmRef.current&&Number.isFinite(bgmRef.current.duration)&&bgmRef.current.duration>0)bgmRef.current.currentTime=t%bgmRef.current.duration;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
               <button type="button" onClick={()=>void exportVideo()} disabled={exporting || busy} className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40">{exporting?<Loader2 className="h-4 w-4 animate-spin"/>:<Video className="h-4 w-4"/>}{exporting?"A exportar…":"Exportar vídeo"}</button>
             </div>
-            {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`video-hibrido.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}
+            {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`ohona-video.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}
           </div>
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
@@ -1844,7 +1886,7 @@ export default function HybridVideoWorkspace({
 
       {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; bgmRef.current?.pause(); setPlaying(false); }} className="hidden"/>}
       {activeBgmUrl && <audio ref={bgmRef} src={activeBgmUrl} loop className="hidden"/>}
-      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
+      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada no Ohóna vídeo: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
 }
