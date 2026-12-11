@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
-  Film, Loader2, Pause, Play, Sparkles, Video,
+  Film, Image as ImageIcon, Loader2, Pause, Play, Sparkles, Video,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
@@ -62,6 +62,7 @@ export default function HybridVideoWorkspace({
   const [notes, setNotes] = useState("");
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
+  const [visualTab, setVisualTab] = useState<"preview" | "library">("preview");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -323,15 +324,17 @@ export default function HybridVideoWorkspace({
               });
               const parsed = await parseApiJsonResponse<ImageResponse>(response);
               if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
+              const imageSource = parsed.data.url.startsWith("http")
+                ? "/api/image/proxy?url=" + encodeURIComponent(parsed.data.url)
+                : parsed.data.url;
               const img = new Image();
-              img.crossOrigin = "anonymous";
-              img.src = parsed.data.url;
+              img.src = imageSource;
               await new Promise<void>((resolve, reject) => {
                 img.onload = () => resolve();
                 img.onerror = () => reject(new Error("Não foi possível carregar a imagem gerada."));
               });
               imageRefs.current[scene.id] = img;
-              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: parsed.data!.url, imageStatus: "ready" } : item));
+              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
               requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
             } catch (imageError) {
               setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "kinetic", imageStatus: "error" } : item));
@@ -490,6 +493,40 @@ export default function HybridVideoWorkspace({
       {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
 
       {scenes.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800" role="tablist" aria-label="Painéis visuais">
+            <button type="button" role="tab" aria-selected={visualTab === "preview"} onClick={() => setVisualTab("preview")} className={visualTab === "preview" ? "rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white" : "rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 dark:bg-slate-900 dark:text-slate-300"}>Pré-visualização do vídeo</button>
+            <button type="button" role="tab" aria-selected={visualTab === "library"} onClick={() => setVisualTab("library")} className={visualTab === "library" ? "flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white" : "flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 dark:bg-slate-900 dark:text-slate-300"}><ImageIcon className="h-4 w-4"/> Biblioteca de imagens ({scenes.filter(scene => scene.imagePrompt).length})</button>
+          </div>
+          {visualTab === "library" ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-900">
+                <div><b>Verificação dos recursos visuais</b><p className="mt-1 text-slate-500">Confirma se a API devolveu uma imagem e se o navegador conseguiu carregá-la para a composição.</p></div>
+                <span className="rounded-full bg-violet-100 px-3 py-1 font-bold text-violet-800 dark:bg-violet-950 dark:text-violet-200">{imageProgress.done}/{imageProgress.total} processadas</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {scenes.filter(scene => scene.imagePrompt || scene.imageStatus).map((scene, index) => (
+                  <article key={scene.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+                    <div className="relative aspect-[9/16] bg-slate-950">
+                      {scene.imageUrl ? <img src={scene.imageUrl} alt={"Imagem da cena " + (index + 1)} className="h-full w-full object-cover" /> : (
+                        <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
+                          {scene.imageStatus === "generating" ? <Loader2 className="h-6 w-6 animate-spin"/> : <ImageIcon className="h-7 w-7"/>}
+                          <span>{scene.imageStatus === "error" ? "Falha na geração/carregamento" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Aguardando na fila"}</span>
+                        </div>
+                      )}
+                      <span className={"absolute left-2 top-2 rounded-full px-2 py-1 text-[9px] font-black uppercase " + (scene.imageStatus === "ready" ? "bg-emerald-500 text-white" : scene.imageStatus === "error" ? "bg-red-600 text-white" : "bg-amber-400 text-black")}>{scene.imageStatus === "ready" ? "Imagem carregada" : scene.imageStatus === "error" ? "Erro" : scene.imageStatus === "generating" ? "Gerando" : "Na fila"}</span>
+                    </div>
+                    <div className="space-y-1 p-2">
+                      <p className="text-[10px] font-bold">Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}</p>
+                      <p className="line-clamp-3 text-[10px] text-slate-500">{scene.imagePrompt || scene.visualGoal}</p>
+                      {scene.imageStatus === "error" && <p className="text-[10px] font-semibold text-red-500">Verifique a resposta da API ou o carregamento da imagem.</p>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {!scenes.some(scene => scene.imagePrompt || scene.imageStatus) && <p className="rounded-xl border border-dashed p-6 text-center text-xs text-slate-500">O Diretor Visual não selecionou cenas que precisem de imagens. Este vídeo utiliza tipografia de impacto.</p>}
+            </div>
+          ) : (
         <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-2">
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-black dark:border-slate-800">
@@ -511,6 +548,8 @@ export default function HybridVideoWorkspace({
               <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
             </article>)}
           </div>
+        </div>
+          )}
         </div>
       )}
 
