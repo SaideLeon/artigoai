@@ -34,6 +34,37 @@ describe("Regras de direção do Hybrid Video Engine", () => {
     assert.equal(isQuoteNarration("Uma pessoa caminha pela avenida ao entardecer."), false);
   });
 
+  test("força versículos bíblicos e citações diretas em Kinetic Typography", () => {
+    assert.equal(isQuoteNarration("A Bíblia diz em João 3:16 que Deus amou o mundo."), true);
+    assert.equal(isQuoteNarration("Como está escrito em 1 Coríntios capítulo 13 versículo 4, o amor é paciente."), true);
+    assert.equal(isQuoteNarration('Jesus ensinou: “Amai-vos uns aos outros.”'), true);
+    assert.equal(isQuoteNarration("Uma pessoa caminha por uma estrada ao amanhecer."), false);
+
+    const input = [
+      makeScene("verse", 0, 5, "image", "A Bíblia diz em João 3:16 que Deus amou o mundo."),
+      makeScene("story-1", 5, 12, "image", "Uma família reúne-se à mesa numa casa acolhedora."),
+      makeScene("story-2", 12, 19, "image", "Uma pessoa ajuda outra numa rua movimentada."),
+      makeScene("quote", 19, 24, "image", 'Jesus disse: “Amai-vos uns aos outros.”'),
+      makeScene("story-3", 24, 31, "image", "Pessoas caminham juntas por um jardim."),
+    ];
+    const normalized = normalizeHybridScenes(input, 31);
+    assert.equal(normalized.find(s => s.id === "verse")?.engine, "kinetic");
+    assert.equal(normalized.find(s => s.id === "quote")?.engine, "kinetic");
+    assert.ok(normalized.filter(s => s.engine === "image").length > normalized.filter(s => s.engine === "kinetic").length);
+  });
+
+  test("não converte citações literais para imagem para forçar maioria", () => {
+    const input = [
+      makeScene("hook", 0, 3, "kinetic", "Uma reflexão importante."),
+      makeScene("quote-1", 3, 8, "kinetic", 'Jesus disse: “Eu sou o caminho.”'),
+      makeScene("quote-2", 8, 13, "kinetic", 'A Bíblia afirma: “O Senhor é meu pastor.”'),
+      makeScene("image-1", 13, 20, "image", "Uma paisagem tranquila ao amanhecer."),
+    ];
+    const normalized = normalizeHybridScenes(input, 20);
+    assert.equal(normalized.find(s => s.id === "quote-1")?.engine, "kinetic");
+    assert.equal(normalized.find(s => s.id === "quote-2")?.engine, "kinetic");
+  });
+
   test("força abertura em Kinetic nos primeiros segundos e garante maioria de imagens", () => {
     const input: HybridPlanScene[] = [
       makeScene("s1", 0, 4, "image", "Você sabia que quase ninguém vê isto?"),
