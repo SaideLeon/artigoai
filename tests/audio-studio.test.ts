@@ -6,7 +6,9 @@ import { unzipSync, strFromU8 } from "fflate";
 import {
   AUDIO_NARRATION_STYLES,
   AUDIO_STUDIO_VOICES,
-  MAX_AUDIO_STUDIO_TEXT_LENGTH,\n  MAX_AUDIO_STUDIO_WORDS,\n  countAudioStudioWords,
+  MAX_AUDIO_STUDIO_TEXT_LENGTH,
+  MAX_AUDIO_STUDIO_WORDS,
+  countAudioStudioWords,
   resolveAudioLanguageCode,
   SUPPORTED_AUDIO_LANGUAGES,
 } from "@/lib/audio-studio/options";
