@@ -20,6 +20,7 @@ import {
 import {
   encodeMonoWavBytes,
   synthesizeWhiteboardTrack,
+  splitAudioBufferForTranscription,
   WHITEBOARD_PREVIEW_SAMPLE_RATE,
 } from "@/lib/whiteboard/trilhas-synth";
 
@@ -1000,7 +1001,7 @@ export default function HybridVideoWorkspace({
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
     setVideoUrl(old => { if (old) URL.revokeObjectURL(old); return ""; });
-    if (file.size > 24 * 1024 * 1024) throw new Error("O áudio excede o limite de 24 MB.");
+
     const bytes = new Uint8Array(await file.arrayBuffer());
     const mime = file.type || inferAudioMimeType(file.name);
     const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -1010,6 +1011,8 @@ export default function HybridVideoWorkspace({
     setAudioMime(mime);
     voiceAudioBufferRef.current = null;
     setHasVoiceBuffer(false);
+
+    let decodedBuffer: AudioBuffer | null = null;
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -1017,13 +1020,15 @@ export default function HybridVideoWorkspace({
       if (AudioCtx) {
         const ctx = new AudioCtx();
         try {
-          voiceAudioBufferRef.current = await ctx.decodeAudioData(bytes.slice().buffer);
+          decodedBuffer = await ctx.decodeAudioData(bytes.slice().buffer);
+          voiceAudioBufferRef.current = decodedBuffer;
           setHasVoiceBuffer(true);
         } finally {
           void ctx.close().catch(() => {});
         }
       }
     } catch {
+      decodedBuffer = null;
       voiceAudioBufferRef.current = null;
       setHasVoiceBuffer(false);
     }
@@ -1037,20 +1042,68 @@ export default function HybridVideoWorkspace({
       return;
     }
 
-    const form = new FormData();
-    form.append("file", new File([bytes], file.name, { type: mime }));
-    form.append("idioma", idioma);
-    const response = await fetch("/api/whiteboard/transcribe", {
-      method: "POST", body: form, signal: AbortSignal.timeout(55_000),
-    });
-    const parsed = await parseApiJsonResponse<Transcription>(response);
-    if (!parsed.ok || !parsed.data?.words?.length) {
-      throw new Error(parsed.errorMessage || "Não foi possível transcrever o áudio.");
+    if (!decodedBuffer) {
+      throw new Error("Não foi possível descodificar este áudio no navegador para o dividir com segurança. Converta-o para MP3, M4A ou WAV e tente novamente.");
     }
-    const nextWords = parsed.data.words;
-    setWords(nextWords);
-    setDuration(Number(parsed.data.duration) || nextWords[nextWords.length - 1].fim);
-    setStatus(`Transcrição concluída: ${nextWords.length} palavras sincronizadas.`);
+
+    const chunks = splitAudioBufferForTranscription(decodedBuffer, {
+      maxChunkSeconds: 90,
+      overlapSeconds: 1,
+      targetSampleRate: 16000,
+    });
+    if (!chunks.length) throw new Error("Não foi possível preparar partes de áudio para transcrição.");
+
+    const combinedWords: WhiteboardWord[] = [];
+    let providerName = "";
+    for (let index = 0; index < chunks.length; index++) {
+      const chunk = chunks[index];
+      setStatus(`A transcrever parte ${index + 1} de ${chunks.length}…`);
+      const form = new FormData();
+      form.append(
+        "file",
+        new File([new Uint8Array(chunk.bytes)], `narration_part_${index + 1}.wav`, { type: "audio/wav" })
+      );
+      form.append("idioma", idioma);
+      form.append("durationSeconds", String(chunk.endSeconds - chunk.startSeconds));
+
+      const response = await fetch("/api/whiteboard/transcribe", {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(55_000),
+      });
+      const parsed = await parseApiJsonResponse<Transcription>(response);
+      if (!parsed.ok || !parsed.data?.words?.length) {
+        throw new Error(
+          parsed.errorMessage ||
+          `Não foi possível transcrever a parte ${index + 1} de ${chunks.length}.`
+        );
+      }
+      providerName = parsed.data.provider || providerName;
+
+      for (const word of parsed.data.words) {
+        const midpoint = (word.ini + word.fim) / 2;
+        if (midpoint < chunk.keepFromSeconds || midpoint >= chunk.keepUntilSeconds) continue;
+        const ini = Math.max(0, Math.min(decodedBuffer.duration, word.ini + chunk.startSeconds));
+        const fim = Math.max(ini + 0.04, Math.min(decodedBuffer.duration, word.fim + chunk.startSeconds));
+        if (fim <= ini) continue;
+        combinedWords.push({ ...word, ini, fim });
+      }
+    }
+
+    combinedWords.sort((a, b) => a.ini - b.ini);
+    const deduplicatedWords = combinedWords.filter((word, index, list) => {
+      if (index === 0) return true;
+      const previous = list[index - 1];
+      return !(word.w.toLowerCase() === previous.w.toLowerCase() && Math.abs(word.ini - previous.ini) < 0.18);
+    });
+    if (!deduplicatedWords.length) {
+      throw new Error("A transcrição terminou, mas não foram encontrados timestamps de palavras.");
+    }
+
+    setWords(deduplicatedWords);
+    setDuration(decodedBuffer.duration);
+    setProvider(providerName);
+    setStatus(`Transcrição concluída: ${deduplicatedWords.length} palavras em ${chunks.length} partes, com linha do tempo unificada.`);
   }, [idioma]);
 
   async function onFile(file?: File, mode: "audio" | "zip" = "audio") {
