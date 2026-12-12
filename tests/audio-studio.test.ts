@@ -52,7 +52,10 @@ describe("Audio Studio Options & Language Mapping", () => {
     assert.equal(SUPPORTED_AUDIO_LANGUAGES.length, 8);
     assert.equal(AUDIO_STUDIO_VOICES.length, 12);
     assert.equal(AUDIO_NARRATION_STYLES.length, 7);
-    assert.equal(MAX_AUDIO_STUDIO_TEXT_LENGTH, 12000);\n    assert.equal(MAX_AUDIO_STUDIO_WORDS, 1300);\n    assert.equal(countAudioStudioWords("  uma\\nfrase   com palavras "), 4);\n    assert.equal(countAudioStudioWords("   "), 0);
+    assert.equal(MAX_AUDIO_STUDIO_TEXT_LENGTH, 12000);
+    assert.equal(MAX_AUDIO_STUDIO_WORDS, 1300);
+    assert.equal(countAudioStudioWords("  uma\nfrase   com palavras "), 4);
+    assert.equal(countAudioStudioWords("   "), 0);
   });
 
   test("maps studio language labels accurately to ISO language codes", () => {
