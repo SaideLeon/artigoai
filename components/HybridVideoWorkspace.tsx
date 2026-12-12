@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Music, Pause, Play,
-  RectangleHorizontal, RectangleVertical, Sparkles, Square, Video, Volume2, X,
+  RectangleHorizontal, RectangleVertical, RefreshCw, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
@@ -508,6 +508,7 @@ export default function HybridVideoWorkspace({
   const [notes, setNotes] = useState("");
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
+  const [imageQueueBusy, setImageQueueBusy] = useState(false);
   const [visualTab, setVisualTab] = useState<"preview" | "library">("preview");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -1288,7 +1289,7 @@ export default function HybridVideoWorkspace({
       if (!planParsed.ok || !planParsed.data?.scenes?.length) {
         throw new Error(planParsed.errorMessage || "Não foi possível criar a direção visual.");
       }
-      const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image").slice(0, 14);
+      const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image");
       const imageIds = new Set(imageScenes.map(scene => scene.id));
       const plannedScenes = planParsed.data.scenes.map(scene =>
         imageIds.has(scene.id) ? { ...scene, imageStatus: "queued" as const } :
@@ -1302,7 +1303,7 @@ export default function HybridVideoWorkspace({
         setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (máximo de 2 em simultâneo)…`);
         let completed = 0;
         let cursor = 0;
-        const workers = Array.from({ length: Math.min(2, imageScenes.length) }, async () => {
+        const workers = Array.from({ length: 1 }, async () => {
           while (cursor < imageScenes.length) {
             const scene = imageScenes[cursor++];
             setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
@@ -1359,6 +1360,86 @@ export default function HybridVideoWorkspace({
       setStatus("");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function generateOneSceneImage(scene: Scene) {
+    const activeDims = getVideoDimensions(videoFormatRef.current);
+    setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageStatus: "generating" } : item));
+    try {
+      const response = await fetch("/api/hybrid/images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+          plano: planoGeracao,
+          videoId: videoIdRef.current,
+          sceneId: scene.id,
+          startTime: scene.startTime,
+          endTime: scene.endTime,
+          format: videoFormatRef.current,
+        }),
+        signal: AbortSignal.timeout(90000),
+      });
+      const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
+      if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
+      const imageSource = parsed.data.url;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = imageSource;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Não foi possível carregar a imagem gerada."));
+      });
+      if (isRenderedImageSolidBlack(img)) throw new Error("A imagem devolvida está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
+      if (!dustBySceneRef.current["global"]) dustBySceneRef.current["global"] = buildSceneDustParticles("global", activeDims.W, activeDims.H);
+      setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageUrl: imageSource, imageStatus: "ready" } : item));
+      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+      return true;
+    } catch (imageError) {
+      setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageStatus: "error" } : item));
+      setError(`Cena ${scene.id}: ${imageError instanceof Error ? imageError.message : "Falha ao gerar imagem."}`);
+      return false;
+    }
+  }
+
+  async function continueImageGeneration(sceneId?: string) {
+    if (imageQueueBusy || busy) return;
+    const savedVideoId = videoIdRef.current || (() => {
+      try { return localStorage.getItem("hybrid-video:last-id") || ""; } catch { return ""; }
+    })();
+    if (!savedVideoId) {
+      setError("Não encontrei o identificador desta geração. Crie novamente a direção visual para poder retomar.");
+      return;
+    }
+    videoIdRef.current = savedVideoId;
+    const pending = scenes.filter(scene =>
+      scene.engine === "image" &&
+      (!scene.imageUrl || scene.imageStatus === "error" || scene.imageStatus === "queued" || scene.imageStatus === "generating") &&
+      (!sceneId || scene.id === sceneId)
+    );
+    if (!pending.length) {
+      setStatus("Todas as imagens desta geração já estão prontas.");
+      return;
+    }
+    setImageQueueBusy(true);
+    setError("");
+    setImageProgress({ done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: scenes.filter(s => s.engine === "image").length });
+    let succeeded = 0;
+    try {
+      for (const scene of pending) {
+        setStatus(`A retomar geração: ${succeeded + 1}/${pending.length} — cena ${scene.id}. Apenas uma imagem de cada vez.`);
+        if (await generateOneSceneImage(scene)) succeeded++;
+        setImageProgress({
+          done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length + succeeded,
+          total: scenes.filter(s => s.engine === "image").length,
+        });
+      }
+      setStatus(`Retoma concluída: ${succeeded} imagem(ns) gerada(s), ${pending.length - succeeded} com falha. Pode tentar novamente apenas as falhadas.`);
+    } finally {
+      setImageQueueBusy(false);
     }
   }
 
@@ -1926,10 +2007,12 @@ export default function HybridVideoWorkspace({
           </div>
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
-            {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens preparadas: {imageProgress.done}/{imageProgress.total}</p>}
+            {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens prontas: {scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length}/{scenes.filter(s => s.engine === "image").length}</p>}
+            {scenes.some(s => s.engine === "image" && (!s.imageUrl || s.imageStatus === "error" || s.imageStatus === "queued" || s.imageStatus === "generating")) && <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${imageQueueBusy ? "animate-spin" : ""}`}/>{imageQueueBusy ? "A continuar geração…" : "Continuar todas as imagens pendentes"}</button>}
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Impacto tipográfico</option><option value="image">Imagem dinâmica</option></select></div>
               <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
+              {scene.engine === "image" && scene.imageStatus !== "ready" && <button type="button" onClick={() => void continueImageGeneration(scene.id)} disabled={imageQueueBusy || busy} className="mt-2 inline-flex items-center gap-1 rounded-md border border-violet-300 px-2 py-1 text-[10px] font-bold text-violet-700 disabled:opacity-50 dark:border-violet-800 dark:text-violet-300"><RefreshCw className="h-3 w-3"/> {scene.imageStatus === "error" ? "Tentar esta imagem novamente" : "Gerar esta imagem"}</button>}
             </article>)}
           </div>
         </div>
