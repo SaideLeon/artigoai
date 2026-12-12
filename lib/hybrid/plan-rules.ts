@@ -128,8 +128,7 @@ export function normalizeHybridScenes(
     const scene = scenes[i];
     if (isQuoteNarration(scene.narration) && scene.engine !== "kinetic") {
       scene.engine = "kinetic";
-      scene.kineticText =
-        scene.kineticText || buildFallbackKineticText(scene.narration);
+      scene.kineticText = scene.narration.trim();
       scene.imagePrompt = "";
       scene.reason =
         scene.reason ||
