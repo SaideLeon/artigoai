@@ -183,12 +183,12 @@ export default function AudioStudioWorkspace({
   const [language, setLanguage] = useState(() =>
     resolveAudioLanguageCode(idiomaPadrao)
   );
-  const [voice, setVoice] = useState("Kore");
+  const [voice, setVoice] = useState("Charon");
   const [stylePreset, setStylePreset] = useState("natural");
   const [customStyle, setCustomStyle] = useState("");
 
   const [leftTab, setLeftTab] = useState<LeftPanelTab>("text");
-  const [rightTab, setRightTab] = useState<RightPanelTab>("words");
+  const [rightTab, setRightTab] = useState<RightPanelTab>("progress");
   const [mobilePanel, setMobilePanel] = useState<MobilePanelView>("input");
 
   const [step, setStep] = useState<PipelineStep>("idle");
@@ -607,6 +607,7 @@ export default function AudioStudioWorkspace({
     setSrtWordContent("");
     setSrtSegmentContent("");
     setPlaybackTime(0);
+    setRightTab("progress");
     setStep("generating_audio");
     setMobilePanel("output");
 
@@ -684,6 +685,7 @@ export default function AudioStudioWorkspace({
 
   const handleRetryTranscription = async () => {
     if (!audioBlob || isProcessing) return;
+    setRightTab("progress");
     try {
       await runTranscription(audioBlob, language);
     } catch (err) {
@@ -1338,6 +1340,18 @@ export default function AudioStudioWorkspace({
               <nav className="flex md:flex-col gap-1 overflow-x-auto">
                 <button
                   type="button"
+                  onClick={() => setRightTab("progress")}
+                  className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    rightTab === "progress"
+                      ? "bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 border border-slate-200 dark:border-slate-700 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border border-transparent"
+                  }`}
+                >
+                  <ListChecks className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Progresso</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setRightTab("words")}
                   className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     rightTab === "words"
@@ -1372,18 +1386,7 @@ export default function AudioStudioWorkspace({
                   <Captions className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Legendas (.srt)</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab("progress")}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    rightTab === "progress"
-                      ? "bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 border border-slate-200 dark:border-slate-700 shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 border border-transparent"
-                  }`}
-                >
-                  <ListChecks className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Progresso</span>
-                </button>
+
               </nav>
             </div>
 
