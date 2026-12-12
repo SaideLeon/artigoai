@@ -1320,6 +1320,7 @@ export default function HybridVideoWorkspace({
                   endTime: scene.endTime,
                   format: videoFormat,
                 }),
+                signal: AbortSignal.timeout(90000),
               });
               const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
               if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
