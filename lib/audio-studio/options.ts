@@ -122,14 +122,19 @@ export function splitAudioStudioTextIntoChunks(
   value: string,
   maxWords = AUDIO_STUDIO_TTS_CHUNK_WORDS
 ): string[] {
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
+  const tokens = value.match(/\S+\s*/g) ?? [];
+  if (tokens.length === 0) return [];
   if (!Number.isInteger(maxWords) || maxWords < 1) {
     throw new Error("O tamanho de cada parte deve ser um número positivo de palavras.");
   }
   const chunks: string[] = [];
-  for (let index = 0; index < words.length; index += maxWords) {
-    chunks.push(words.slice(index, index + maxWords).join(" "));
+  let current: string[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    current.push(tokens[index]);
+    if (current.length === maxWords || index === tokens.length - 1) {
+      chunks.push(current.join("").trim());
+      current = [];
+    }
   }
   return chunks;
 }
