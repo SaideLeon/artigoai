@@ -50,6 +50,7 @@ describe("Regras de direção do Hybrid Video Engine", () => {
     const normalized = normalizeHybridScenes(input, 31);
     assert.equal(normalized.find(s => s.id === "verse")?.engine, "kinetic");
     assert.equal(normalized.find(s => s.id === "quote")?.engine, "kinetic");
+    assert.equal(normalized.find(s => s.id === "quote")?.kineticText, "Jesus disse: “Amai-vos uns aos outros.”");
     assert.ok(normalized.filter(s => s.engine === "image").length > normalized.filter(s => s.engine === "kinetic").length);
   });
 
