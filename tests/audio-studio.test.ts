@@ -8,7 +8,9 @@ import {
   AUDIO_STUDIO_VOICES,
   MAX_AUDIO_STUDIO_TEXT_LENGTH,
   MAX_AUDIO_STUDIO_WORDS,
+  AUDIO_STUDIO_TTS_CHUNK_WORDS,
   countAudioStudioWords,
+  splitAudioStudioTextIntoChunks,
   resolveAudioLanguageCode,
   SUPPORTED_AUDIO_LANGUAGES,
 } from "@/lib/audio-studio/options";
@@ -50,14 +52,20 @@ function createTestWavBuffer(
 }
 
 describe("Audio Studio Options & Language Mapping", () => {
-  test("provides 8 languages, 12 voices, 7 narration styles and supports 1300 words", () => {
+  test("provides 8 languages, 12 voices, 7 narration styles and supports 2000 words and 700-word chunks", () => {
     assert.equal(SUPPORTED_AUDIO_LANGUAGES.length, 8);
     assert.equal(AUDIO_STUDIO_VOICES.length, 12);
     assert.equal(AUDIO_NARRATION_STYLES.length, 7);
     assert.equal(MAX_AUDIO_STUDIO_TEXT_LENGTH, 12000);
-    assert.equal(MAX_AUDIO_STUDIO_WORDS, 1300);
+    assert.equal(MAX_AUDIO_STUDIO_WORDS, 2000);
+    assert.equal(AUDIO_STUDIO_TTS_CHUNK_WORDS, 700);
     assert.equal(countAudioStudioWords("  uma\nfrase   com palavras "), 4);
     assert.equal(countAudioStudioWords("   "), 0);
+    const longText = Array.from({ length: 1362 }, (_, index) => `palavra${index + 1}`).join(" ");
+    const chunks = splitAudioStudioTextIntoChunks(longText);
+    assert.deepEqual(chunks.map(countAudioStudioWords), [700, 662]);
+    assert.equal(chunks.join(" ").split(/\s+/).length, 1362);
+    assert.deepEqual(splitAudioStudioTextIntoChunks(""), []);
   });
 
   test("maps studio language labels accurately to ISO language codes", () => {
