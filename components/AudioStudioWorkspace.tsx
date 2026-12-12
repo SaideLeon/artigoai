@@ -32,6 +32,8 @@ import {
   AUDIO_NARRATION_STYLES,
   AUDIO_STUDIO_VOICES,
   MAX_AUDIO_STUDIO_TEXT_LENGTH,
+  MAX_AUDIO_STUDIO_WORDS,
+  countAudioStudioWords,
   resolveAudioLanguageCode,
   SUPPORTED_AUDIO_LANGUAGES,
   type AudioTranscriptionResult,
@@ -591,6 +593,14 @@ export default function AudioStudioWorkspace({
       setStep("error");
       return;
     }
+    const requestedWordCount = countAudioStudioWords(trimmed);
+    if (requestedWordCount > MAX_AUDIO_STUDIO_WORDS) {
+      setErrorMessage(
+        `O texto tem ${requestedWordCount.toLocaleString("pt-BR")} palavras. Reduza para no máximo ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras para gerar o áudio.`
+      );
+      setStep("error");
+      return;
+    }
 
     setErrorMessage(null);
     setTranscription(null);
@@ -1042,7 +1052,7 @@ export default function AudioStudioWorkspace({
                       <span>Narrar</span>
                     </button>
                     <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                      {text.length} / {MAX_AUDIO_STUDIO_TEXT_LENGTH}
+                      {wordCount.toLocaleString("pt-BR")} / {MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras
                     </span>
                   </div>
                 </div>
@@ -1064,7 +1074,7 @@ export default function AudioStudioWorkspace({
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
                   <span className="font-mono tabular-nums">
-                    {wordCount} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados
+                    {wordCount.toLocaleString("pt-BR")} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados · recomendado: 1.100–1.300
                   </span>
                   {dictationStatus === "reviewed" && (
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
@@ -1149,7 +1159,7 @@ export default function AudioStudioWorkspace({
                         Texto revisado (enviado para narração)
                       </label>
                       <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                        {text.length} / {MAX_AUDIO_STUDIO_TEXT_LENGTH}
+                        {wordCount.toLocaleString("pt-BR")} / {MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras
                       </span>
                     </div>
                     <textarea
