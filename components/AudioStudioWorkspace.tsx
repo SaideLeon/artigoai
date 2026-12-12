@@ -200,6 +200,7 @@ export default function AudioStudioWorkspace({
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
+  const [audioChunkCount, setAudioChunkCount] = useState<number>(0);
   const [audioSizeBytes, setAudioSizeBytes] = useState<number | null>(null);
   const [playbackTime, setPlaybackTime] = useState<number>(0);
 
@@ -658,6 +659,7 @@ export default function AudioStudioWorkspace({
       });
       setAudioBlob(wavBlob);
       setAudioDuration(Number(audioData.durationSeconds || 0));
+      setAudioChunkCount(Number(audioData.chunksCount || 1));
       setAudioSizeBytes(Number(audioData.sizeBytes || wavBlob.size));
 
       const nextTitle =
@@ -1500,8 +1502,8 @@ export default function AudioStudioWorkspace({
                       done: Boolean(audioBlob),
                       active: step === "generating_audio",
                       detail: audioBlob
-                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s), com as partes unidas em ordem.`
-                        : "Aguardando síntese de narração.",
+                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s); ${audioChunkCount} parte(s) unidas em ordem.`
+                        : `Aguardando síntese em partes de até 700 palavras (${audioChunkCount || "calculando"} parte(s)); depois os WAVs serão unidos.`,
                     },
                     {
                       title: "2. Transcrição & Alinhamento Temporal",
