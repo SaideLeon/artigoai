@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AudioLines, BrainCircuit, Clock3, Download, FileArchive, FileAudio,
+  AudioLines, BrainCircuit, Check, Clipboard, Clock3, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Music, Pause, Play,
   RectangleHorizontal, RectangleVertical, RefreshCw, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
@@ -41,6 +41,7 @@ type Scene = {
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string; provider?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
+type YouTubeMetadata = { title: string; description: string; tags: string[]; provider?: string; model?: string };
 type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
 export type ExternalOhonaPackage = {
   id: string;
@@ -519,6 +520,10 @@ export default function HybridVideoWorkspace({
   const [provider, setProvider] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [videoMime, setVideoMime] = useState("");
+  const [youtubeMetadata, setYoutubeMetadata] = useState<YouTubeMetadata | null>(null);
+  const [youtubeThumbnail, setYoutubeThumbnail] = useState("");
+  const [youtubeAssetsBusy, setYoutubeAssetsBusy] = useState(false);
+  const [youtubeCopied, setYoutubeCopied] = useState("");
 
   const [selectedTrack, setSelectedTrack] = useState<number>(5);
   const [customSoundtrack, setCustomSoundtrack] = useState<{
@@ -1266,6 +1271,54 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  async function generateYoutubeAssets() {
+    if (!words.length || youtubeAssetsBusy) return;
+    setYoutubeAssetsBusy(true);
+    setError("");
+    setStatus("A preparar título, descrição e tags para o YouTube…");
+    try {
+      const metadataResponse = await fetch("/api/hybrid/youtube-metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ words, idioma, durationSeconds: duration, topicHint: pendingExternalPackage?.topicHint || "" }),
+        signal: AbortSignal.timeout(50000),
+      });
+      const metadataParsed = await parseApiJsonResponse<YouTubeMetadata & { erro?: string }>(metadataResponse);
+      if (!metadataParsed.ok || !metadataParsed.data?.title) throw new Error(metadataParsed.errorMessage || metadataParsed.data?.erro || "Não foi possível gerar os metadados.");
+      setYoutubeMetadata(metadataParsed.data);
+      setStatus("Metadados prontos. A gerar a thumbnail horizontal 16:9…");
+      const videoId = videoIdRef.current || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now());
+      videoIdRef.current = videoId;
+      try { localStorage.setItem("hybrid-video:last-id", videoId); } catch {}
+      const thumbnailPrompt = `Crie uma thumbnail profissional para YouTube em formato horizontal 16:9, com impacto visual forte e composição limpa. Tema do vídeo: ${metadataParsed.data.title}. Contexto fiel à narração: ${metadataParsed.data.description.slice(0, 700)}. Use uma cena cinematográfica que represente o assunto, contraste claro, assunto principal grande e legível em ecrãs pequenos. Deixe espaço visual para um título curto, mas NÃO escreva texto, letras, números, marcas ou logótipos na imagem.`;
+      const imageResponse = await fetch("/api/hybrid/images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: thumbnailPrompt, plano: planoGeracao, videoId, sceneId: "youtube-thumbnail", startTime: 0, endTime: duration, format: "horizontal" }),
+        signal: AbortSignal.timeout(90000),
+      });
+      const imageParsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(imageResponse);
+      if (!imageParsed.ok || !imageParsed.data?.url) throw new Error(imageParsed.errorMessage || imageParsed.data?.erro || "Metadados prontos, mas a thumbnail falhou. Pode tentar novamente.");
+      setYoutubeThumbnail(imageParsed.data.url);
+      setStatus("Pacote de publicação do YouTube pronto: título, descrição, tags e thumbnail.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha ao preparar os dados do YouTube.");
+      setStatus("Pode tentar gerar novamente os dados de publicação.");
+    } finally {
+      setYoutubeAssetsBusy(false);
+    }
+  }
+
+  async function copyYoutubeText(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setYoutubeCopied(key);
+      window.setTimeout(() => setYoutubeCopied(""), 1800);
+    } catch {
+      setError("Não foi possível copiar automaticamente neste navegador.");
+    }
+  }
+
   async function createVideo() {
     if (!audio || !audioBytes || !words.length || duration <= 0) return;
     stopSoundtrackPreview();
@@ -1355,7 +1408,8 @@ export default function HybridVideoWorkspace({
         await Promise.all(workers);
       }
       setCurrent(0);
-      setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas; as restantes cenas usam tipografia de impacto. Pré-visualização disponível.`);
+      setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
+      void generateYoutubeAssets();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao criar o vídeo no Ohóna vídeo.");
       setStatus("");
@@ -2011,7 +2065,16 @@ export default function HybridVideoWorkspace({
               <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;if(bgmRef.current&&Number.isFinite(bgmRef.current.duration)&&bgmRef.current.duration>0)bgmRef.current.currentTime=t%bgmRef.current.duration;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
               <button type="button" onClick={()=>void exportVideo()} disabled={exporting || busy} className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40">{exporting?<Loader2 className="h-4 w-4 animate-spin"/>:<Video className="h-4 w-4"/>}{exporting?"A exportar…":"Exportar vídeo"}</button>
             </div>
-            {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`ohona-video.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}
+            {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`ohona-video.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}{(youtubeMetadata || youtubeAssetsBusy) && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/20">
+              <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black">Pacote de publicação para YouTube</h3>{youtubeAssetsBusy && <span className="text-[10px] font-bold text-violet-600">A preparar…</span>}</div>
+              {youtubeMetadata && <>
+                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Título</label><button type="button" onClick={() => void copyYoutubeText("title",youtubeMetadata.title)} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="title"?"Copiado":"Copiar"}</button></div><textarea readOnly value={youtubeMetadata.title} rows={2} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
+                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Descrição</label><button type="button" onClick={() => void copyYoutubeText("description",youtubeMetadata.description)} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="description"?"Copiado":"Copiar"}</button></div><textarea readOnly value={youtubeMetadata.description} rows={6} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
+                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Tags</label><button type="button" onClick={() => void copyYoutubeText("tags",youtubeMetadata.tags.join(", "))} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="tags"?"Copiado":"Copiar todas"}</button></div><textarea readOnly value={youtubeMetadata.tags.join(", ")} rows={3} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
+              </>}
+              {youtubeThumbnail && <div className="space-y-2"><p className="text-xs font-bold">Thumbnail 16:9</p><img src={youtubeThumbnail} alt="Thumbnail gerada para o YouTube" className="w-full rounded-lg border"/><a href={youtubeThumbnail} target="_blank" rel="noreferrer" className="inline-flex rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white">Abrir thumbnail</a></div>}
+              <button type="button" onClick={() => void generateYoutubeAssets()} disabled={youtubeAssetsBusy || busy} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${youtubeAssetsBusy?"animate-spin":""}`}/>{youtubeAssetsBusy?"A gerar…":"Gerar novamente título, descrição, tags e thumbnail"}</button>
+            </section>}
           </div>
           <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
             <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
