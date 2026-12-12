@@ -108,7 +108,14 @@ export interface AudioTranscriptionResult {
   provider?: string;
 }
 
-export const MAX_AUDIO_STUDIO_TEXT_LENGTH = 5000;
+// 1.100–1.300 palavras correspondem normalmente a cerca de 7.000–10.000 caracteres.
+export const MAX_AUDIO_STUDIO_WORDS = 1300;
+export const MAX_AUDIO_STUDIO_TEXT_LENGTH = 12000;
+
+export function countAudioStudioWords(value: string): number {
+  const cleaned = value.trim();
+  return cleaned ? cleaned.split(/\\s+/).length : 0;
+}
 
 export function resolveAudioLanguageCode(idioma?: string | null): string {
   if (!idioma) return "pt";
