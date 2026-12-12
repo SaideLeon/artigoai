@@ -620,6 +620,78 @@ export function encodeMonoWavBytes(
  * Resamples an arbitrary AudioBuffer into mono 16 kHz PCM WAV (~32 KB/s)
  * so huge uncompressed WAV files can be transcribed rapidly without 504 timeouts.
  */
+export type WhiteboardTranscriptionChunk = {
+  bytes: Uint8Array;
+  startSeconds: number;
+  endSeconds: number;
+  keepFromSeconds: number;
+  keepUntilSeconds: number;
+};
+
+/**
+ * Divide um AudioBuffer em WAVs mono de 16 kHz pequenos para upload.
+ * Usa 1 s de sobreposição entre partes e limites de propriedade no meio
+ * dessa sobreposição para evitar palavras duplicadas ou lacunas temporais.
+ */
+export function splitAudioBufferForTranscription(
+  audioBuffer: AudioBuffer,
+  options: { maxChunkSeconds?: number; overlapSeconds?: number; targetSampleRate?: number } = {}
+): WhiteboardTranscriptionChunk[] {
+  const targetSampleRate = options.targetSampleRate ?? 16000;
+  const maxChunkSeconds = options.maxChunkSeconds ?? 90;
+  const overlapSeconds = options.overlapSeconds ?? 1;
+  if (
+    !Number.isFinite(targetSampleRate) || targetSampleRate < 8000 ||
+    !Number.isFinite(maxChunkSeconds) || maxChunkSeconds <= 0 ||
+    !Number.isFinite(overlapSeconds) || overlapSeconds < 0 ||
+    overlapSeconds >= maxChunkSeconds
+  ) {
+    throw new Error("Configuração inválida para dividir o áudio em partes.");
+  }
+
+  const sourceRate = audioBuffer.sampleRate || 44100;
+  const sourceLength = audioBuffer.length;
+  const channels = Math.max(1, audioBuffer.numberOfChannels || 1);
+  const totalOutputSamples = Math.floor(sourceLength * targetSampleRate / sourceRate);
+  const chunkSamples = Math.max(1, Math.floor(maxChunkSeconds * targetSampleRate));
+  const overlapSamples = Math.floor(overlapSeconds * targetSampleRate);
+  const stepSamples = Math.max(1, chunkSamples - overlapSamples);
+  const channelData = Array.from({ length: channels }, (_, channel) => audioBuffer.getChannelData(channel));
+  const totalDuration = audioBuffer.duration;
+  const chunks: WhiteboardTranscriptionChunk[] = [];
+
+  for (let start = 0; start < totalOutputSamples; start += stepSamples) {
+    const end = Math.min(totalOutputSamples, start + chunkSamples);
+    const samples = new Float32Array(end - start);
+    for (let i = start; i < end; i++) {
+      const sourcePosition = i * sourceRate / targetSampleRate;
+      const index0 = Math.min(sourceLength - 1, Math.floor(sourcePosition));
+      const index1 = Math.min(sourceLength - 1, index0 + 1);
+      const fraction = sourcePosition - index0;
+      let mixed = 0;
+      for (let channel = 0; channel < channels; channel++) {
+        const data = channelData[channel];
+        mixed += (data[index0] ?? 0) * (1 - fraction) + (data[index1] ?? 0) * fraction;
+      }
+      samples[i - start] = mixed / channels;
+    }
+
+    const startSeconds = start / targetSampleRate;
+    const endSeconds = end / targetSampleRate;
+    chunks.push({
+      bytes: encodeMonoWavBytes(samples, targetSampleRate),
+      startSeconds,
+      endSeconds,
+      keepFromSeconds: start === 0 ? 0 : startSeconds + overlapSeconds / 2,
+      keepUntilSeconds: end === totalOutputSamples
+        ? totalDuration
+        : endSeconds - overlapSeconds / 2,
+    });
+    if (end === totalOutputSamples) break;
+  }
+  return chunks;
+}
+
 export function audioBufferToCompactWavBytes(
   audioBuffer: AudioBuffer,
   targetSampleRate = 16000
