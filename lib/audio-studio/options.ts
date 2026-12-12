@@ -114,7 +114,7 @@ export const MAX_AUDIO_STUDIO_TEXT_LENGTH = 12000;
 
 export function countAudioStudioWords(value: string): number {
   const cleaned = value.trim();
-  return cleaned ? cleaned.split(/\\s+/).length : 0;
+  return cleaned ? cleaned.split(/\s+/).length : 0;
 }
 
 export function resolveAudioLanguageCode(idioma?: string | null): string {
