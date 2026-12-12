@@ -90,7 +90,7 @@ Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC ne
         startTime, endTime, engine,
         narration: typeof s.narration === "string" ? s.narration.slice(0, 1200) : "",
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
-        kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 100) : "",
+        kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 1200) : "",
         imagePrompt: typeof s.imagePrompt === "string" ? s.imagePrompt.slice(0, 1200) : "",
         transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridPlanScene["transition"],
         reason: typeof s.reason === "string" ? s.reason.slice(0, 220) : "",
