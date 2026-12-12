@@ -38,7 +38,7 @@ type Scene = {
   transition: "cut" | "fade" | "wipe";
   reason: string;
 };
-type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string };
+type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string; provider?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
 type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
@@ -1083,8 +1083,8 @@ export default function HybridVideoWorkspace({
       for (const word of parsed.data.words) {
         const midpoint = (word.ini + word.fim) / 2;
         if (midpoint < chunk.keepFromSeconds || midpoint >= chunk.keepUntilSeconds) continue;
-        const ini = Math.max(0, Math.min(decodedBuffer.duration, word.ini + chunk.startSeconds));
-        const fim = Math.max(ini + 0.04, Math.min(decodedBuffer.duration, word.fim + chunk.startSeconds));
+        const ini = Math.max(0, Math.min(decodedBuffer.duration - 0.04, word.ini + chunk.startSeconds));
+        const fim = Math.min(decodedBuffer.duration, Math.max(ini + 0.04, word.fim + chunk.startSeconds));
         if (fim <= ini) continue;
         combinedWords.push({ ...word, ini, fim });
       }
