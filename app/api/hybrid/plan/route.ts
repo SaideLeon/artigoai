@@ -45,7 +45,6 @@ export async function POST(req: Request) {
     const notes = typeof body.styleNotes === "string" ? body.styleNotes.slice(0, 500) : "";
     // Referência visual: pelo menos 4 imagens por minuto (20 imagens em 5 minutos).
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
-    const maximumScenes = Math.min(48, minimumImageScenes + Math.max(4, Math.ceil(minimumImageScenes * 0.2)));
 
     const prompt = `Você é o diretor visual de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image".
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
@@ -60,7 +59,7 @@ QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Quando a narração mudar de ideia, exemplo, local, personagem, emoção ou situação, crie uma nova cena e uma nova imagem.
 - Para atingir a quantidade mínima, subdivida trechos longos em cenas menores usando os timestamps das palavras. Preserve rigorosamente a ordem e o texto falado.
 - Pode criar mais imagens que o mínimo quando houver mudanças visuais relevantes. Não reduza a quantidade para economizar chamadas.
-- Planeje no máximo ${maximumScenes} cenas totais, priorizando o mínimo de cenas IMAGE acima do número de cenas KINETIC.
+- Não existe limite máximo fixo de cenas ou imagens. Inclua todas as mudanças visuais relevantes e todas as cenas IMAGE necessárias para cobrir a narração integralmente. Não corte, resuma nem descarte cenas para respeitar qualquer quantidade máxima.
 
 CRITÉRIOS DE DIREÇÃO:
 - KINETIC: use com moderação, principalmente no gancho inicial (2s a 5s) e em citações/frases de impacto que realmente ganham força com tipografia.
@@ -80,7 +79,7 @@ Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC ne
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
-    const rawScenes: HybridPlanScene[] = parsed.scenes.slice(0, 48).map((raw, index) => {
+    const rawScenes: HybridPlanScene[] = parsed.scenes.map((raw, index) => {
       const s = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const startTime = Math.max(0, Math.min(duration, Number(s.startTime ?? 0)));
       const endTime = Math.max(startTime + 0.5, Math.min(duration, Number(s.endTime ?? duration)));
