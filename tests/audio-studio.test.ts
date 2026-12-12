@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import {
   AUDIO_NARRATION_STYLES,
   AUDIO_STUDIO_VOICES,
-  MAX_AUDIO_STUDIO_TEXT_LENGTH,
+  MAX_AUDIO_STUDIO_TEXT_LENGTH,\n  MAX_AUDIO_STUDIO_WORDS,\n  countAudioStudioWords,
   resolveAudioLanguageCode,
   SUPPORTED_AUDIO_LANGUAGES,
 } from "@/lib/audio-studio/options";
@@ -48,11 +48,11 @@ function createTestWavBuffer(
 }
 
 describe("Audio Studio Options & Language Mapping", () => {
-  test("provides 8 languages, 12 voices, 7 narration styles and 5000 char limit", () => {
+  test("provides 8 languages, 12 voices, 7 narration styles and supports 1300 words", () => {
     assert.equal(SUPPORTED_AUDIO_LANGUAGES.length, 8);
     assert.equal(AUDIO_STUDIO_VOICES.length, 12);
     assert.equal(AUDIO_NARRATION_STYLES.length, 7);
-    assert.equal(MAX_AUDIO_STUDIO_TEXT_LENGTH, 5000);
+    assert.equal(MAX_AUDIO_STUDIO_TEXT_LENGTH, 12000);\n    assert.equal(MAX_AUDIO_STUDIO_WORDS, 1300);\n    assert.equal(countAudioStudioWords("  uma\\nfrase   com palavras "), 4);\n    assert.equal(countAudioStudioWords("   "), 0);
   });
 
   test("maps studio language labels accurately to ISO language codes", () => {
