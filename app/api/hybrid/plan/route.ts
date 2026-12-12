@@ -43,21 +43,31 @@ export async function POST(req: Request) {
     const narration = words.map(w => `${w.w}[${w.ini.toFixed(2)}-${w.fim.toFixed(2)}]`).join(" ");
     const idioma = typeof body.idioma === "string" ? body.idioma.slice(0, 60) : "Português";
     const notes = typeof body.styleNotes === "string" ? body.styleNotes.slice(0, 500) : "";
+    // Referência visual: pelo menos 4 imagens por minuto (20 imagens em 5 minutos).
+    const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
+    const maximumScenes = Math.min(48, minimumImageScenes + Math.max(4, Math.ceil(minimumImageScenes * 0.2)));
 
     const prompt = `Você é o diretor visual de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image".
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
 
+QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
+- Crie NO MÍNIMO ${minimumImageScenes} cenas distintas com motor "image" (4 imagens por minuto; um vídeo de 5 minutos deve ter pelo menos 20 imagens).
+- Não economize imagens para reduzir custo: a prioridade é variedade visual, cobertura das ideias e riqueza narrativa.
+- Cada cena "image" representa uma imagem nova e específica, não reutilize o mesmo prompt nem repita o mesmo enquadramento.
+- Distribua as imagens ao longo de TODO o vídeo, do início ao fim. Não concentre imagens apenas na abertura.
+- Quando a narração mudar de ideia, exemplo, local, personagem, emoção ou situação, crie uma nova cena e uma nova imagem.
+- Para atingir a quantidade mínima, subdivida trechos longos em cenas menores usando os timestamps das palavras. Preserve rigorosamente a ordem e o texto falado.
+- Pode criar mais imagens que o mínimo quando houver mudanças visuais relevantes. Não reduza a quantidade para economizar chamadas.
+- Planeje no máximo ${maximumScenes} cenas totais, priorizando o mínimo de cenas IMAGE acima do número de cenas KINETIC.
+
 CRITÉRIOS DE DIREÇÃO:
-- MAIORIA DE IMAGENS (obrigatório): a maior parte do vídeo (entre 65% e 85% das cenas, até 14 cenas IMAGE) deve usar o motor "image". Sempre deve haver MAIS cenas "image" do que cenas "kinetic".
-- KINETIC (uso focado): use "kinetic" APENAS:
-  1) Nos PRIMEIROS SEGUNDOS do vídeo (cena 1, começando em 0s com duração aproximada de 2s a 5s) para gerar gancho e chamar atenção imediata;
-  2) Nas CITAÇÕES (frases citadas, entre aspas, provérbios ou falas atribuídas a alguém como "como disse...", "segundo...", "nas palavras de...").
-- IMAGE: use "image" em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Agrupe frases da mesma ideia em cenas visuais de 4s a 10s com composição rica e legendas em baixo.
+- KINETIC: use com moderação, principalmente no gancho inicial (2s a 5s) e em citações/frases de impacto que realmente ganham força com tipografia.
+- IMAGE: use em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Cada imagem deve ficar em cena pelo tempo necessário para acompanhar a fala, sem cortes excessivamente rápidos.
 - imagePrompt deve descrever uma imagem ${formatDesc}, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
-- Cortes em pausas/fronteiras de frases, sem perder palavras. Primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
-- Não invente fala: narration deve ser um trecho literal da transcrição.
+- Cortes em pausas/fronteiras de frases, sem perder palavras. A primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
+- Não invente fala: narration deve ser um trecho literal e contínuo da transcrição, com os timestamps correspondentes.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
 - imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
@@ -66,11 +76,11 @@ CRITÉRIOS DE DIREÇÃO:
 Formato obrigatório:
 {"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : "9:16"}","transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
-Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição.`;
+Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC necessárias. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição. Não agrupe várias mudanças visuais numa única imagem.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
-    const rawScenes: HybridPlanScene[] = parsed.scenes.slice(0, 24).map((raw, index) => {
+    const rawScenes: HybridPlanScene[] = parsed.scenes.slice(0, 48).map((raw, index) => {
       const s = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const startTime = Math.max(0, Math.min(duration, Number(s.startTime ?? 0)));
       const endTime = Math.max(startTime + 0.5, Math.min(duration, Number(s.endTime ?? duration)));
@@ -88,7 +98,7 @@ Retorne de 3 a 16 cenas quando a duração permitir. As cenas devem cobrir do in
     }).filter(s => s.endTime > s.startTime && s.narration.trim());
     if (!rawScenes.length) throw new Error("A IA não conseguiu montar cenas utilizáveis.");
     const scenes = normalizeHybridScenes(rawScenes, duration, format);
-    return NextResponse.json({ scenes, durationSeconds: duration, provider: result.provedor, model: result.modelo, usedOwnKey: Boolean(result.usedOwnKey) });
+    return NextResponse.json({ scenes, durationSeconds: duration, minimumImageScenes, provider: result.provedor, model: result.modelo, usedOwnKey: Boolean(result.usedOwnKey) });
   } catch (error) {
     return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao criar o plano híbrido." }, { status: 500 });
   }
