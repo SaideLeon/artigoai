@@ -596,7 +596,7 @@ export default function AudioStudioWorkspace({
     const requestedWordCount = countAudioStudioWords(trimmed);
     if (requestedWordCount > MAX_AUDIO_STUDIO_WORDS) {
       setErrorMessage(
-        `O texto tem ${requestedWordCount.toLocaleString("pt-BR")} palavras. Reduza para no máximo ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras para gerar o áudio.`
+        `O texto tem ${requestedWordCount.toLocaleString("pt-BR")} palavras. O limite atual é ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras; cada parte é limitada a 700 palavras.`
       );
       setStep("error");
       return;
@@ -1076,7 +1076,7 @@ export default function AudioStudioWorkspace({
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
                   <span className="font-mono tabular-nums">
-                    {wordCount.toLocaleString("pt-BR")} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados · recomendado: 1.100–1.300
+                    {wordCount.toLocaleString("pt-BR")} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados · partes automáticas de até 700 palavras
                   </span>
                   {dictationStatus === "reviewed" && (
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
@@ -1500,7 +1500,7 @@ export default function AudioStudioWorkspace({
                       done: Boolean(audioBlob),
                       active: step === "generating_audio",
                       detail: audioBlob
-                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s).`
+                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s), com as partes unidas em ordem.`
                         : "Aguardando síntese de narração.",
                     },
                     {
