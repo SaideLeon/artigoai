@@ -62,7 +62,8 @@ QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Não existe limite máximo fixo de cenas ou imagens. Inclua todas as mudanças visuais relevantes e todas as cenas IMAGE necessárias para cobrir a narração integralmente. Não corte, resuma nem descarte cenas para respeitar qualquer quantidade máxima.
 
 CRITÉRIOS DE DIREÇÃO:
-- KINETIC: use com moderação, principalmente no gancho inicial (2s a 5s) e em citações/frases de impacto que realmente ganham força com tipografia.
+- KINETIC: use com moderação no gancho inicial (2s a 5s), MAS É OBRIGATÓRIO para toda citação literal, versículo bíblico citado textualmente e citação direta de qualquer pessoa. Nunca transforme uma citação literal em imagem. Preserve integralmente as palavras citadas em kineticText/narration, dividindo em blocos animados quando necessário, sem resumir nem reescrever.
+- IMAGE: deve continuar a ser o motor predominante em todo o desenvolvimento, explicações, exemplos, contextos, ambientes e fechamento. As cenas IMAGE devem ser maioria sempre que isso não exigir apagar ou converter citações obrigatórias.
 - IMAGE: use em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Cada imagem deve ficar em cena pelo tempo necessário para acompanhar a fala, sem cortes excessivamente rápidos.
 - imagePrompt deve descrever uma imagem ${formatDesc}, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. A primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.

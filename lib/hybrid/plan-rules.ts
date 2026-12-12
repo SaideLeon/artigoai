@@ -14,10 +14,19 @@ export type HybridPlanScene = {
 export function isQuoteNarration(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  if (/["“”«»]/.test(trimmed)) return true;
-  return /\b(como disse|segundo|afirmou|escreveu|citou|dizia|nas palavras de|provérbio|ditado)\b/i.test(
-    trimmed
-  );
+
+  // Citações literais delimitadas por aspas, incluindo aspas tipográficas.
+  if (/["“”«»„‟]/.test(trimmed)) return true;
+
+  // Atribuições explícitas de citações diretas.
+  if (/\b(como disse|segundo|afirmou|escreveu|citou|nas palavras de|citação direta|disse:|declarou:|ensinou:|respondeu:)\b/i.test(trimmed)) return true;
+
+  // Referências bíblicas explícitas (ex.: João 3:16, 1 Coríntios capítulo 13 versículo 4).
+  const bibleBook = /\b(?:G[eê]nesis|[ÊE]xodo|Lev[ií]tico|N[uú]meros|Deuteron[oô]mio|Josu[eé]|Ju[ií]zes|Rute|1\s*Samuel|2\s*Samuel|1\s*Reis|2\s*Reis|1\s*Cr[oô]nicas|2\s*Cr[oô]nicas|Esdras|Neemias|Ester|J[oó]|Salmos?|Prov[eé]rbios|Eclesiastes|Cantares|Isa[ií]as|Jeremias|Lamenta[cç][oõ]es|Ezequiel|Daniel|Oseias|Joel|Am[oó]s|Obadias|Jonas|Miqueias|Naum|Habacuque|Sofonias|Ageu|Zacarias|Malaquias|Mateus|Marcos|Lucas|Jo[aã]o|Atos|Romanos|1\s*Cor[ií]ntios|2\s*Cor[ií]ntios|G[aá]latas|Ef[eé]sios|Filipenses|Colossenses|1\s*Tessalonicenses|2\s*Tessalonicenses|1\s*Tim[oó]teo|2\s*Tim[oó]teo|Tito|Filemom|Hebreus|Tiago|1\s*Pedro|2\s*Pedro|1\s*Jo[aã]o|2\s*Jo[aã]o|3\s*Jo[aã]o|Judas|Apocalipse)\b/i;
+  const hasBibleReference = bibleBook.test(trimmed) && /\b(?:\d{1,3}\s*[:：]\s*\d{1,3}|cap[ií]tulo\s+\d+.*vers[ií]culo\s+\d+|\d+\s+vers[ií]culo\s+\d+)\b/i.test(trimmed);
+  if (hasBibleReference) return true;
+
+  return false;
 }
 
 function buildFallbackKineticText(narration: string): string {
@@ -114,8 +123,8 @@ export function normalizeHybridScenes(
     }
   }
 
-  // 2. Citações devem aparecer em Kinetic Typography
-  for (let i = 1; i < scenes.length; i++) {
+  // 2. Citações diretas e referências bíblicas devem aparecer em Kinetic Typography
+  for (let i = 0; i < scenes.length; i++) {
     const scene = scenes[i];
     if (isQuoteNarration(scene.narration) && scene.engine !== "kinetic") {
       scene.engine = "kinetic";
@@ -152,23 +161,8 @@ export function normalizeHybridScenes(
       kineticCount--;
     }
 
-    // Caso ainda haja empate/excesso (ex.: vídeo só de citações), converte excedentes mais longas mantendo abertura + citações principais
-    if (imageCount <= kineticCount) {
-      const remainingCandidates = scenes
-        .map((s, idx) => ({ s, idx, dur: s.endTime - s.startTime }))
-        .filter(({ s, idx }) => idx > 0 && s.engine === "kinetic")
-        .sort((a, b) => b.dur - a.dur);
-
-      for (const candidate of remainingCandidates) {
-        if (imageCount > kineticCount) break;
-        candidate.s.engine = "image";
-        candidate.s.imagePrompt =
-          candidate.s.imagePrompt || buildFallbackImagePrompt(candidate.s, format);
-        candidate.s.kineticText = "";
-        imageCount++;
-        kineticCount--;
-      }
-    }
+    // Nunca converter abertura ou citações literais para imagem apenas para forçar a maioria.
+    // O planeador deve criar cenas IMAGE suficientes para manter o vídeo maioritariamente cinematográfico.
   } else if (
     scenes.length === 2 &&
     scenes[0].engine === "kinetic" &&
