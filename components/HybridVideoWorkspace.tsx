@@ -520,14 +520,14 @@ export default function HybridVideoWorkspace({
   const [videoUrl, setVideoUrl] = useState("");
   const [videoMime, setVideoMime] = useState("");
 
-  const [selectedTrack, setSelectedTrack] = useState<number>(0);
+  const [selectedTrack, setSelectedTrack] = useState<number>(5);
   const [customSoundtrack, setCustomSoundtrack] = useState<{
     name: string;
     url: string;
     bytes: Uint8Array;
   } | null>(null);
   const [synthesizedBgmUrl, setSynthesizedBgmUrl] = useState("");
-  const [soundtrackVolume, setSoundtrackVolume] = useState(0.28);
+  const [soundtrackVolume, setSoundtrackVolume] = useState(0.35);
   const [duckOnVoice, setDuckOnVoice] = useState(true);
   const [previewWithVoice, setPreviewWithVoice] = useState(true);
   const [previewTrackId, setPreviewTrackId] = useState<number | null>(null);
@@ -1300,10 +1300,10 @@ export default function HybridVideoWorkspace({
       setProvider([planParsed.data.provider, planParsed.data.model].filter(Boolean).join(" · "));
 
       if (imageScenes.length) {
-        setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (máximo de 2 em simultâneo)…`);
+        setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (até 3 em simultâneo)…`);
         let completed = 0;
         let cursor = 0;
-        const workers = Array.from({ length: 1 }, async () => {
+        const workers = Array.from({ length: Math.min(3, imageScenes.length) }, async () => {
           while (cursor < imageScenes.length) {
             const scene = imageScenes[cursor++];
             setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
@@ -1429,16 +1429,23 @@ export default function HybridVideoWorkspace({
     setError("");
     setImageProgress({ done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: scenes.filter(s => s.engine === "image").length });
     let succeeded = 0;
+    let cursor = 0;
+    let failed = 0;
     try {
-      for (const scene of pending) {
-        setStatus(`A retomar geração: ${succeeded + 1}/${pending.length} — cena ${scene.id}. Apenas uma imagem de cada vez.`);
-        if (await generateOneSceneImage(scene)) succeeded++;
-        setImageProgress({
-          done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length + succeeded,
-          total: scenes.filter(s => s.engine === "image").length,
-        });
-      }
-      setStatus(`Retoma concluída: ${succeeded} imagem(ns) gerada(s), ${pending.length - succeeded} com falha. Pode tentar novamente apenas as falhadas.`);
+      const workers = Array.from({ length: Math.min(3, pending.length) }, async () => {
+        while (cursor < pending.length) {
+          const scene = pending[cursor++];
+          setStatus(`A retomar geração: ${Math.min(cursor, pending.length)}/${pending.length} — cena ${scene.id}. Até 3 imagens em simultâneo.`);
+          if (await generateOneSceneImage(scene)) succeeded++;
+          else failed++;
+          setImageProgress({
+            done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length + succeeded,
+            total: scenes.filter(s => s.engine === "image").length,
+          });
+        }
+      });
+      await Promise.all(workers);
+      setStatus(`Retoma concluída: ${succeeded} imagem(ns) gerada(s), ${failed} com falha. Nenhuma cena foi descartada; pode tentar novamente as falhadas.`);
     } finally {
       setImageQueueBusy(false);
     }
