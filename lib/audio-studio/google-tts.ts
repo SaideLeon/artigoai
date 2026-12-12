@@ -8,7 +8,7 @@ import {
 import {
   AUDIO_NARRATION_STYLES,
   AUDIO_STUDIO_VOICES,
-  MAX_AUDIO_STUDIO_TEXT_LENGTH,
+  MAX_AUDIO_STUDIO_TEXT_LENGTH,\n  MAX_AUDIO_STUDIO_WORDS,\n  countAudioStudioWords,
   SUPPORTED_AUDIO_LANGUAGES,
 } from "@/lib/audio-studio/options";
 
@@ -100,6 +100,12 @@ export async function generateAudioStudioTts(
   const text = params.text?.trim() ?? "";
   if (!text) {
     throw new Error("O texto para narração não pode estar vazio.");
+  }
+  const wordCount = countAudioStudioWords(text);
+  if (wordCount > MAX_AUDIO_STUDIO_WORDS) {
+    throw new Error(
+      `O texto contém ${wordCount.toLocaleString("pt-BR")} palavras. O limite do Estúdio de Áudio é de ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras.`
+    );
   }
   if (text.length > MAX_AUDIO_STUDIO_TEXT_LENGTH) {
     throw new Error(
