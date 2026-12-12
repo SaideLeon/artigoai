@@ -1159,7 +1159,7 @@ export default function AudioStudioWorkspace({
                         Texto revisado (enviado para narração)
                       </label>
                       <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                        {text.length} / {MAX_AUDIO_STUDIO_TEXT_LENGTH}
+                        {wordCount.toLocaleString("pt-BR")} / {MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras
                       </span>
                     </div>
                     <textarea
