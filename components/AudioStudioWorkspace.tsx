@@ -200,6 +200,7 @@ export default function AudioStudioWorkspace({
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
+  const [audioChunkCount, setAudioChunkCount] = useState<number>(0);
   const [audioSizeBytes, setAudioSizeBytes] = useState<number | null>(null);
   const [playbackTime, setPlaybackTime] = useState<number>(0);
 
@@ -596,7 +597,7 @@ export default function AudioStudioWorkspace({
     const requestedWordCount = countAudioStudioWords(trimmed);
     if (requestedWordCount > MAX_AUDIO_STUDIO_WORDS) {
       setErrorMessage(
-        `O texto tem ${requestedWordCount.toLocaleString("pt-BR")} palavras. Reduza para no máximo ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras para gerar o áudio.`
+        `O texto tem ${requestedWordCount.toLocaleString("pt-BR")} palavras. O limite atual é ${MAX_AUDIO_STUDIO_WORDS.toLocaleString("pt-BR")} palavras; cada parte é limitada a 700 palavras.`
       );
       setStep("error");
       return;
@@ -658,6 +659,7 @@ export default function AudioStudioWorkspace({
       });
       setAudioBlob(wavBlob);
       setAudioDuration(Number(audioData.durationSeconds || 0));
+      setAudioChunkCount(Number(audioData.chunksCount || 1));
       setAudioSizeBytes(Number(audioData.sizeBytes || wavBlob.size));
 
       const nextTitle =
@@ -1076,7 +1078,7 @@ export default function AudioStudioWorkspace({
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
                   <span className="font-mono tabular-nums">
-                    {wordCount.toLocaleString("pt-BR")} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados · recomendado: 1.100–1.300
+                    {wordCount.toLocaleString("pt-BR")} palavras · ~{Math.max(1, Math.round((wordCount / 138) * 60))}s estimados · partes automáticas de até 700 palavras
                   </span>
                   {dictationStatus === "reviewed" && (
                     <span className="text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1.5">
@@ -1500,8 +1502,8 @@ export default function AudioStudioWorkspace({
                       done: Boolean(audioBlob),
                       active: step === "generating_audio",
                       detail: audioBlob
-                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s).`
-                        : "Aguardando síntese de narração.",
+                        ? `WAV 24 kHz gerado (${audioDuration.toFixed(1)}s); ${audioChunkCount} parte(s) unidas em ordem.`
+                        : `Aguardando síntese em partes de até 700 palavras (${audioChunkCount || "calculando"} parte(s)); depois os WAVs serão unidos.`,
                     },
                     {
                       title: "2. Transcrição & Alinhamento Temporal",

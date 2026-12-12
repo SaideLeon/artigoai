@@ -1,6 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
 import { mergeWavBuffers } from "@/lib/admin-scripts";
-import { splitTextForTts } from "@/lib/admin-scripts-shared";
 import {
   formatGeminiError,
   getGeminiBetaClient,
@@ -10,7 +9,9 @@ import {
   AUDIO_STUDIO_VOICES,
   MAX_AUDIO_STUDIO_TEXT_LENGTH,
   MAX_AUDIO_STUDIO_WORDS,
+  AUDIO_STUDIO_TTS_CHUNK_WORDS,
   countAudioStudioWords,
+  splitAudioStudioTextIntoChunks,
   SUPPORTED_AUDIO_LANGUAGES,
 } from "@/lib/audio-studio/options";
 
@@ -31,6 +32,7 @@ export interface GenerateAudioStudioTtsResult {
   wavBuffer: Buffer;
   durationSeconds: number;
   mimeType: "audio/wav";
+  chunksCount: number;
 }
 
 function isWavBuffer(buffer: Buffer): boolean {
@@ -154,12 +156,15 @@ export async function generateAudioStudioTts(
       })
     : getGeminiBetaClient();
 
-  const textChunks = splitTextForTts(text, 1500);
-  const chunksToSynthesize = textChunks.length > 0 ? textChunks : [text];
-  const deadlineAt = Date.now() + 45_000;
+  const chunksToSynthesize = splitAudioStudioTextIntoChunks(
+    text,
+    AUDIO_STUDIO_TTS_CHUNK_WORDS
+  );
+  if (chunksToSynthesize.length === 0) {
+    throw new Error("Não foi possível dividir o texto para síntese de voz.");
+  }
 
   const synthesizeChunk = async (chunkText: string): Promise<Buffer> => {
-    const remainingMs = Math.max(6_000, deadlineAt - Date.now());
     try {
       const response = await ttsAi.models.generateContent({
         model: TTS_MODEL,
@@ -188,7 +193,7 @@ export async function generateAudioStudioTts(
               },
             },
           },
-          abortSignal: AbortSignal.timeout(Math.min(35_000, remainingMs)),
+          abortSignal: AbortSignal.timeout(45_000),
         },
       });
 
@@ -211,15 +216,11 @@ export async function generateAudioStudioTts(
     }
   };
 
-  const wavSegments: Buffer[] = new Array<Buffer>(chunksToSynthesize.length);
-  for (let i = 0; i < chunksToSynthesize.length; i += 2) {
-    const batch = chunksToSynthesize.slice(i, i + 2);
-    const results = await Promise.all(batch.map((c) => synthesizeChunk(c)));
-    for (let j = 0; j < results.length; j++) {
-      wavSegments[i + j] = results[j];
-    }
-  }
-
+  // Gera todas as partes em paralelo; Promise.all preserva a ordem original.
+  // O WAV final é unido no servidor antes de iniciar a transcrição no cliente.
+  const wavSegments = await Promise.all(
+    chunksToSynthesize.map((chunk) => synthesizeChunk(chunk))
+  );
   const wavBuffer =
     wavSegments.length === 1 ? wavSegments[0] : mergeWavBuffers(wavSegments);
   const durationSeconds = getAudioStudioWavDurationSeconds(wavBuffer);
@@ -228,5 +229,6 @@ export async function generateAudioStudioTts(
     wavBuffer,
     durationSeconds,
     mimeType: "audio/wav",
+    chunksCount: chunksToSynthesize.length,
   };
 }

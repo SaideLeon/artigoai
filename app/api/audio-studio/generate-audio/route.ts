@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       mimeType: result.mimeType,
       durationSeconds: result.durationSeconds,
       sizeBytes: result.wavBuffer.length,
+      chunksCount: result.chunksCount,
       projectTitle,
       usedOwnKey: Boolean(userGeminiKey),
     });
