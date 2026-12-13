@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Check, Clipboard, Clock3, Download, FileArchive, FileAudio,
-  Film, Image as ImageIcon, Loader2, Music, Pause, Play,
+  Film, Image as ImageIcon, Loader2, Mic, Music, Pause, Play,
   RectangleHorizontal, RectangleVertical, RefreshCw, SlidersHorizontal, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
@@ -542,6 +542,7 @@ export default function HybridVideoWorkspace({
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
+  const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
   const [visualTab, setVisualTab] = useState<"preview" | "library">("preview");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editorTab, setEditorTab] = useState<"video" | "audio" | "captions" | "kinetic" | "images" | "themes">("video");
@@ -895,7 +896,7 @@ export default function HybridVideoWorkspace({
         if (motion === "parallax") offsetY += pulse * travelY * 0.72;
         if (motion === "tilt") rotation = pulse * intensity * 0.035;
         if (motion === "tracking") zoom += pulse * intensity * 0.08;
-        if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * intensity * 4) + "px)";
+        if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * (2.5 + intensity * 9)) + "px)";
         ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
@@ -952,13 +953,13 @@ export default function HybridVideoWorkspace({
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = "high";
               if (effect === "fog") {
-                const alpha = Math.min(0.34, strength * 0.85);
+                const alpha = Math.min(0.62, strength * 1.8);
                 const x1 = ((t * 12) % W + W) % W;
                 const x2 = ((-t * 8) % W + W) % W;
                 ctx.globalAlpha = alpha;
                 ctx.drawImage(assets.layerA, x1 - W, 0, W, H);
                 ctx.drawImage(assets.layerA, x1, 0, W, H);
-                ctx.globalAlpha = alpha * 0.65;
+                ctx.globalAlpha = Math.min(0.48, alpha * 0.82);
                 ctx.drawImage(assets.layerB, x2 - W, 0, W, H);
                 ctx.drawImage(assets.layerB, x2, 0, W, H);
               } else {
@@ -969,7 +970,7 @@ export default function HybridVideoWorkspace({
                   const y = effect === "smoke"
                     ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
                     : (particle.y0 + phase * H) % H;
-                  ctx.globalAlpha = particle.alpha * strength * 2.1;
+                  ctx.globalAlpha = Math.min(0.88, particle.alpha * strength * (effect === "smoke" ? 5.5 : 3.2));
                   if (effect === "rain") {
                     ctx.strokeStyle = "rgba(205,225,255,.85)";
                     ctx.lineWidth = Math.max(1, particle.radius * 0.18);
@@ -978,8 +979,8 @@ export default function HybridVideoWorkspace({
                     ctx.fillStyle = "rgba(255,255,255,.92)";
                     ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
                   } else if (effect === "smoke") {
-                    ctx.fillStyle = "rgba(210,210,210,.48)";
-                    ctx.beginPath(); ctx.arc(x, y, particle.radius * (2 + phase * 2), 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = "rgba(205,205,205,.62)";
+                    ctx.beginPath(); ctx.arc(x, y, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
                   } else if (effect === "dust") {
                     const size = particle.radius * 2;
                     ctx.drawImage(particle.foreground ? assets.dustSpriteBlur : assets.dustSpriteSharp, x - particle.radius, y - particle.radius, size, size);
@@ -1465,7 +1466,7 @@ export default function HybridVideoWorkspace({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  prompt: `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+                  prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. Estilo visual: ${getImageStyle(imageStyle).description}. ${notes}`,
                   plano: planoGeracao,
                   videoId: videoIdRef.current,
                   sceneId: scene.id,
@@ -1558,6 +1559,44 @@ export default function HybridVideoWorkspace({
       setError(`Cena ${scene.id}: ${imageError instanceof Error ? imageError.message : "Falha ao gerar imagem."}`);
       return false;
     }
+  }
+
+
+  function startVoiceImagePrompt(sceneId: string) {
+    const SpeechRecognitionCtor = (window as Window & { SpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void;
+    }; webkitSpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void;
+    } }).SpeechRecognition || (window as Window & { webkitSpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void;
+    } }).webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      setError("O reconhecimento de voz não é suportado neste navegador. Pode escrever a descrição.");
+      return;
+    }
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = "pt-PT";
+    recognition.interimResults = false;
+    recognition.continuous = false;
+    setVoicePromptSceneId(sceneId);
+    recognition.onresult = event => {
+      const spoken = Array.from(event.results).map(result => result[0]?.transcript || "").join(" ").trim();
+      if (spoken) {
+        setScenes(currentList => currentList.map(item => item.id === sceneId
+          ? { ...item, imagePrompt: [item.imagePrompt, spoken].filter(Boolean).join(". ") }
+          : item));
+        setStatus("Descrição por voz adicionada à cena. Confirma o texto e carrega em Gerar novamente.");
+      }
+    };
+    recognition.onerror = () => setError("Não foi possível reconhecer a voz. Verifica a permissão do microfone e tenta novamente.");
+    recognition.onend = () => setVoicePromptSceneId(null);
+    try { recognition.start(); } catch { setVoicePromptSceneId(null); setError("Não foi possível iniciar o microfone."); }
   }
 
   async function regenerateSceneImage(scene: Scene) {
@@ -2187,6 +2226,24 @@ export default function HybridVideoWorkspace({
                         {(scene.environmentEffect && scene.environmentEffect !== "none") && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{scene.environmentEffect}</span>}
                       </div>
                       {scene.imageStatus === "error" && <p className="text-[10px] font-semibold text-red-500">Verifique a resposta da API ou o carregamento da imagem.</p>}
+                      <label className="mt-2 block text-[10px] font-semibold text-slate-600 dark:text-slate-300">Como quer esta imagem?
+                        <textarea
+                          value={scene.imagePrompt || ""}
+                          onChange={event => setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imagePrompt: event.target.value } : item))}
+                          rows={3}
+                          placeholder="Descreva o que pretende alterar ou como a imagem deve ser…"
+                          className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-[11px] font-normal text-slate-800 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => startVoiceImagePrompt(scene.id)}
+                        disabled={voicePromptSceneId !== null}
+                        className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
+                      >
+                        <Mic className="h-3.5 w-3.5" />
+                        {voicePromptSceneId === scene.id ? "A ouvir… fale agora" : "Descrever por voz"}
+                      </button>
                       <button
                         type="button"
                         onClick={() => void regenerateSceneImage(scene)}
