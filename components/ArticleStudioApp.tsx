@@ -2792,6 +2792,7 @@ export default function ArticleStudioApp() {
               setNotificacoes((prev) => prev.map((n) => ({ ...n, lida: true })))
             }
             onNavigate={setActiveTab}
+            activeTab={activeTab}
             isAdmin={isAdmin}
             unreadInboxCount={unreadInboxCount}
           />
