@@ -95,23 +95,22 @@ export default function Sidebar({
       <div className="relative z-10 flex shrink-0 items-start justify-between px-2 pb-5">
         <Link
           href="/"
-          className="group flex w-full flex-col items-center text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 rounded-xl"
+          className={activeTab === "hybrid" ? "group flex w-full flex-row items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 rounded-xl" : "group flex w-full flex-col items-center text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 rounded-xl"}
         >
-          <div className="mb-3 flex h-15 w-15 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-[#5B4AF4] via-[#4F46E5] to-[#2563EB] p-2.5 shadow-lg shadow-indigo-950/50 transition-transform duration-200 group-hover:scale-105">
+          <div className={activeTab === "hybrid" ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5B4AF4] via-[#4F46E5] to-[#2563EB] p-2 shadow-lg shadow-indigo-950/50 transition-transform duration-200 group-hover:scale-105" : "mb-3 flex h-15 w-15 items-center justify-center rounded-2xl border border-white/15 bg-gradient-to-br from-[#5B4AF4] via-[#4F46E5] to-[#2563EB] p-2.5 shadow-lg shadow-indigo-950/50 transition-transform duration-200 group-hover:scale-105"}>
             <BrandLogo
               variant={ocupado ? "write" : "static"}
-              className="size-10 text-white"
+              className={activeTab === "hybrid" ? "size-7 text-white" : "size-10 text-white"}
               ariaLabel="Logotipo Gerador de Artigos"
             />
           </div>
-          <span className="text-[19px] font-bold leading-tight tracking-tight text-white">
+          <div className={activeTab === "hybrid" ? "min-w-0" : "flex flex-col items-center"}><span className="text-[19px] font-bold leading-tight tracking-tight text-white">
             {activeTab === "hybrid" ? "Ohóna" : "Gerador"}
-            <br />
-            {activeTab === "hybrid" ? "Vídeo" : "de Artigos"}
+            {activeTab === "hybrid" ? " Vídeo" : <><br />de Artigos</>}
           </span>
           <p className="mt-1.5 text-xs leading-snug text-slate-400">
             {activeTab === "hybrid" ? "Criação audiovisual com IA" : "Crie conteúdos incríveis com IA"}
-          </p>
+          </p></div>
         </Link>
         <button
           type="button"
