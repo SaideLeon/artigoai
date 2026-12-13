@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import ArticleStudioApp from "@/components/ArticleStudioApp";
 import { DEFAULT_OPEN_GRAPH, DEFAULT_TWITTER, SITE_URL } from "@/lib/seo";
 
-const STUDIO_TITLE = "Gerador de Artigos para Blogs";
+const STUDIO_TITLE = "Estúdio de Vídeo e Conteúdo com IA";
 const STUDIO_DESCRIPTION =
-  "Gere artigos para blogs seção a seção com IA, pesquisa web em tempo real, ilustrações automáticas e exportação em HTML limpo.";
+  "Crie vídeos a partir de narrações com cenas visuais geradas por IA, legendas sincronizadas e Kinetic Typography. O estúdio de artigos continua disponível.";
 
 export const metadata: Metadata = {
   title: STUDIO_TITLE,
