@@ -10,7 +10,6 @@ import {
   FileText,
   Globe,
   Image as ImageIcon,
-  Link2,
   LogIn,
   Mail,
   Menu,
@@ -39,46 +38,6 @@ import { LANDING_FAQS } from "@/lib/seo";
 
 // ---------- dados estáticos da landing ----------
 
-type PreviewPresetId = "produtividade" | "voz" | "links" | "noticia";
-
-const PREVIEW_PRESETS: Record<
-  PreviewPresetId,
-  { label: string; tema: string; tom: string; meta: string; secao: string }
-> = {
-  produtividade: {
-    label: "Produtividade IA",
-    tema: "Guia prático de produtividade com IA no trabalho",
-    tom: "Informativo · Primeira pessoa",
-    meta: "2.300 palavras · 7 secções · 6 fontes",
-    secao:
-      "1. O ponto de partida na minha rotina — Quando comecei a testar assistentes de escrita em relatórios semanais, percebi que o ganho real está em estruturar a pesquisa inicial e ganhar clareza antes de redigir.",
-  },
-  voz: {
-    label: "Narração por Voz",
-    tema: "Bastidores do meu blog gravados no microfone",
-    tom: "Conversacional · Primeira pessoa",
-    meta: "1.550 palavras · 5 secções · Narração organizada",
-    secao:
-      "1. Por que falar destrava ideias complexas — Dois minutos de áudio para o Mulébi: a transcrição mantém os exemplos reais e remove repetições antes da redação.",
-  },
-  links: {
-    label: "Links Primários",
-    tema: "Análise baseada em 3 documentações oficiais",
-    tom: "Jornalístico · Terceira pessoa",
-    meta: "2.300 palavras · 3 fontes primárias · SEO 5/5",
-    secao:
-      "1. Síntese direta das páginas de referência — Partindo das URLs enviadas como fonte primária, cada capítulo preserva os números e critérios publicados originalmente.",
-  },
-  noticia: {
-    label: "Notícia Tech",
-    tema: "Novas diretrizes europeias para modelos abertos de IA",
-    tom: "Notícia · Terceira pessoa",
-    meta: "1.550 palavras · 5 secções · 8 fontes",
-    secao:
-      "1. Principais exigências do novo marco regulatório — As diretrizes estabelecem critérios objectivos de documentação técnica e rastreabilidade de dados de treino.",
-  },
-};
-
 const NAV_LINKS = [
   { href: "#inicio", label: "Início" },
   { href: "#recursos", label: "Recursos de vídeo" },
@@ -95,7 +54,6 @@ export default function LandingPage() {
   const { user, signInWithGoogle } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
-  const [presetId, setPresetId] = useState<PreviewPresetId>("produtividade");
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [styleShowcaseUrls, setStyleShowcaseUrls] = useState<
@@ -154,7 +112,6 @@ export default function LandingPage() {
       ? styleShowcaseUrls[previewStyleId]
       : undefined;
 
-  const preset = PREVIEW_PRESETS[presetId];
   const allFaqs = useMemo(
     () => [...LANDING_FAQS, ...SUBSCRIPTION_FAQS],
     []
