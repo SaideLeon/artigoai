@@ -1888,7 +1888,7 @@ export default function HybridVideoWorkspace({
     }
     const count = directorParts.length;
     const parts = directorParts.map(part => ({ ...part }));
-    const ordered = [...parts].sort((a, b) => a.startTime - b.startTime);
+    const ordered = parts;
     const coversScene = Math.abs(ordered[0].startTime - original.startTime) < 0.02 &&
       Math.abs(ordered[ordered.length - 1].endTime - original.endTime) < 0.02 &&
       ordered.every((part, index) => part.endTime > part.startTime && (index === 0 || Math.abs(ordered[index - 1].endTime - part.startTime) < 0.02));
@@ -1997,7 +1997,7 @@ export default function HybridVideoWorkspace({
     setStatus(`A gerar ${directorParts.length} imagens para substituir apenas a cena selecionada…`);
     const activeDims = getVideoDimensions(videoFormatRef.current);
     const parts = directorParts.map(part => ({ ...part }));
-    const orderedParts = [...parts].sort((a, b) => a.startTime - b.startTime);
+    const orderedParts = parts;
     if (Math.abs(orderedParts[0].startTime - original.startTime) >= 0.02 || Math.abs(orderedParts[orderedParts.length - 1].endTime - original.endTime) >= 0.02 || orderedParts.some((part, index) => part.endTime <= part.startTime || (index > 0 && Math.abs(orderedParts[index - 1].endTime - part.startTime) >= 0.02))) {
       setError("Os intervalos das imagens precisam cobrir a cena inteira, sem lacunas ou sobreposições.");
       return;
