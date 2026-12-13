@@ -8,11 +8,16 @@ const rawSiteUrl =
 
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, "");
 export const SITE_NAME = "Mulebi";
-export const SITE_TITLE = "Mulebi — Gerador de Artigos para Blogs com IA";
+export const SITE_TITLE = "Mulebi — Criação de Vídeos com IA e Estúdio de Artigos";
 export const SITE_DESCRIPTION =
-  "Gerador de artigos para blogs com IA a partir de título, links primários ou narração por voz. Pesquisa web em tempo real, 6 estilos de imagem, auditoria SEO e HTML limpo.";
+  "Transforme narrações e ideias em vídeos com IA, cenas visuais, legendas sincronizadas e Kinetic Typography. Inclui também um estúdio de criação e publicação de artigos para blogs.";
 
 export const DEFAULT_KEYWORDS = [
+  "criação de vídeos com inteligência artificial",
+  "transformar narração em vídeo",
+  "gerador de vídeos para YouTube",
+  "legendas sincronizadas com IA",
+  "Ohóna Vídeo",
   "gerador de artigos para blogs",
   "gerador de artigos para blog com ia",
   "criar artigos para blog por voz",
@@ -37,7 +42,7 @@ export const DEFAULT_OPEN_GRAPH: NonNullable<Metadata["openGraph"]> = {
       url: "/opengraph-image",
       width: 1200,
       height: 630,
-      alt: "Mulebi — Gerador de Artigos para Blogs com IA",
+      alt: "Mulebi — Criação de Vídeos com IA",
     },
   ],
 };
@@ -140,6 +145,10 @@ export function buildStructuredDataJsonLd() {
         image: `${SITE_URL}/opengraph-image`,
         termsOfService: `${SITE_URL}/termos-de-uso`,
         featureList: [
+          "Criação de vídeos a partir de narrações e ideias com cenas visuais geradas por IA",
+          "Legendas sincronizadas e destaques em Kinetic Typography",
+          "Transferência direta do Estúdio de Áudio para o Ohóna Vídeo",
+          "Preparação de vídeos e elementos de apoio para publicação no YouTube",
           "Geração de artigos longos para blogs seção a seção em 5 idiomas",
           "Narração por voz com transcrição e organização automática de pauta",
           "Leitura de até 5 links de referência como Fonte Primária e descoberta de pautas inéditas pelo endereço do blog",

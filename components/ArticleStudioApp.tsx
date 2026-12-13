@@ -378,6 +378,11 @@ export default function ArticleStudioApp() {
   const { user, profileReady, signInWithGoogle } = useAuth();
   const { theme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<NavTab>("inicio");
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    if (requestedTab === "hybrid") setActiveTab("hybrid");
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modalTipo, setModalTipo] = useState<
     "upgrade" | "ajuda" | "sobre" | null
