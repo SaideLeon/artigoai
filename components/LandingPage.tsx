@@ -47,6 +47,25 @@ const NAV_LINKS = [
   { href: "#contato", label: "Contato" },
 ] as const;
 
+const VIDEO_FAQS = [
+  {
+    q: "Como começo a criar um vídeo no Ohóna Vídeo?",
+    a: "Podes preparar a narração no Estúdio de Áudio e enviá-la diretamente para o Ohóna Vídeo, ou iniciar o fluxo de vídeo com um áudio e uma transcrição compatível.",
+  },
+  {
+    q: "Preciso de descarregar o áudio para o voltar a carregar?",
+    a: "Quando utilizas a transferência entre o Estúdio de Áudio e o Ohóna Vídeo, o áudio e os dados de legendas podem ser encaminhados diretamente dentro da plataforma.",
+  },
+  {
+    q: "O vídeo é feito apenas com texto animado?",
+    a: "Não. A proposta visual mantém as cenas com imagens como elemento principal. A Kinetic Typography é utilizada para destacar ideias, frases de impacto e citações que merecem atenção.",
+  },
+  {
+    q: "Posso usar o Ohóna Vídeo para conteúdos de YouTube?",
+    a: "Sim. O fluxo foi concebido para preparar vídeos e elementos de apoio à publicação no YouTube. A publicação final é feita por ti na plataforma de destino.",
+  },
+] as const;
+
 // ---------- componente ----------
 
 export default function LandingPage() {
@@ -113,7 +132,7 @@ export default function LandingPage() {
       : undefined;
 
   const allFaqs = useMemo(
-    () => [...LANDING_FAQS, ...SUBSCRIPTION_FAQS],
+    () => [...VIDEO_FAQS, ...LANDING_FAQS, ...SUBSCRIPTION_FAQS],
     []
   );
 
