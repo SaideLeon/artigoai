@@ -871,7 +871,7 @@ export default function HybridVideoWorkspace({
         const intensity = clamp(scene.cameraIntensity ?? 0.3, 0.15, 0.65);
         const eased = progress * progress * (3 - 2 * progress);
         const pulse = Math.sin(progress * Math.PI);
-        let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.025;
+        let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.12;
         let offsetX = 0, offsetY = 0, rotation = 0;
         const travelX = W * intensity * 0.12;
         const travelY = H * intensity * 0.10;
@@ -2173,6 +2173,10 @@ export default function HybridVideoWorkspace({
                     <div className="space-y-1 p-2">
                       <p className="text-[10px] font-bold">Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}</p>
                       <p className="line-clamp-3 text-[10px] text-slate-500">{scene.imagePrompt || scene.visualGoal}</p>
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">{scene.cameraMotion || "zoom"}</span>
+                        {(scene.environmentEffect && scene.environmentEffect !== "none") && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{scene.environmentEffect}</span>}
+                      </div>
                       {scene.imageStatus === "error" && <p className="text-[10px] font-semibold text-red-500">Verifique a resposta da API ou o carregamento da imagem.</p>}
                       <button
                         type="button"
