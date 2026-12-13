@@ -41,7 +41,7 @@ import { LANDING_FAQS } from "@/lib/seo";
 const NAV_LINKS = [
   { href: "#inicio", label: "Início" },
   { href: "#recursos", label: "Recursos de vídeo" },
-  { href: "#como-funciona", label: "Como criar" },
+  { href: "#resultado", label: "O que vais criar" },
   { href: "#planos", label: "Planos" },
   { href: "#faq", label: "FAQ" },
   { href: "#contato", label: "Contato" },
@@ -149,15 +149,15 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#F4F6FB] text-[#1E2448] dark:bg-[#0B0E1F] dark:text-slate-100 font-[family-name:var(--font-jakarta,'Plus_Jakarta_Sans')]">
       {/* ANNOUNCEMENT */}
       <div className="bg-[#1E2448] text-white text-center text-xs sm:text-sm py-2 px-4">
-        🎬 Ohóna Vídeo: transforme narrações e ideias em vídeos para YouTube e redes sociais.
+        🎬 Cria vídeos para o teu canal sem passar horas a editar.
       </div>
 
       {/* NAV */}
       <header className="sticky top-0 z-50 backdrop-blur bg-[#F4F6FB]/85 dark:bg-[#0B0E1F]/85 border-b border-slate-200 dark:border-white/10">
         <div className="max-w-6xl maximize-container mx-auto px-5 h-[68px] flex items-center justify-between">
           <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg">
-            <BrandLogo className="size-8 text-[#5B4AF4]" ariaLabel="Mulebi" />
-            Mulebi
+            <BrandLogo className="size-8 text-[#5B4AF4]" ariaLabel="Ohóna Vídeo" />
+            Ohóna Vídeo
           </Link>
 
           <nav className="hidden md:flex gap-7 text-sm font-semibold">
@@ -238,14 +238,14 @@ export default function LandingPage() {
               A tua próxima ideia merece ser um <span className="text-[#5B4AF4]">vídeo.</span>
             </h1>
             <p className="mt-5 text-lg text-slate-600 dark:text-slate-300 max-w-xl">
-              Transforma a tua narração num vídeo com cenas visuais geradas por IA, legendas sincronizadas e destaques em Kinetic Typography. Prepara conteúdos para YouTube e redes sociais sem precisares de montar cada cena manualmente.
+              Cria vídeos completos para o YouTube a partir das tuas ideias e narrações. Recebe uma sequência visual organizada, com imagens, movimentos cinematográficos, música e textos animados — sem precisares de editar cena por cena.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
                 Criar o meu vídeo <ArrowRight className="size-4" />
               </Link>
               <a href="#como-funciona" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
-                Ver como funciona
+                Ver o que podes criar
               </a>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
@@ -426,120 +426,31 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* HOW IT WORKS */}
-      <section id="como-funciona" className="py-20">
+      {/* OFERTA — FOCO NO RESULTADO */}
+      <section id="resultado" className="py-20 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Da narração ao vídeo em três etapas.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Um fluxo pensado para reduzir o trabalho manual de planear cenas, sincronizar elementos e preparar o conteúdo final.</p>
-          </div>
-          <div className="mt-12 grid md:grid-cols-3 gap-6">
-            {[
-              {num:"01",title:"Fornece o áudio ou prepara a narração",desc:"Cria a narração no Estúdio de Áudio e envia-a diretamente para o Ohóna Vídeo, ou começa com um áudio e uma transcrição compatível."},
-              {num:"02",title:"Planeia as cenas e constrói o vídeo",desc:"A IA organiza a narrativa visual, prepara imagens e distribui legendas e destaques ao longo da duração real do áudio."},
-              {num:"03",title:"Revê e prepara a publicação",desc:"Confere o resultado, ajusta o que for necessário e utiliza os elementos de apoio para publicar o vídeo na plataforma escolhida."},
-            ].map((step)=>(
-              <div key={step.num} className="relative rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] p-7">
-                <div className="size-11 rounded-full bg-[#5B4AF4] text-white font-extrabold text-lg flex items-center justify-center shadow-[0_8px_20px_rgba(91,74,244,0.35)] mb-4">{step.num}</div>
-                <h3 className="text-lg font-bold mb-2">{step.title}</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400">{step.desc}</p>
+          <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-10 items-center">
+            <div>
+              <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O teu canal merece consistência</span>
+              <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Publica vídeos com aspeto profissional. Sem passar horas na edição.</h2>
+              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Transforma uma narração numa experiência visual completa: cenas ilustradas, ritmo cinematográfico, música e palavras que ganham vida no ecrã.</p>
+              <div className="mt-7 grid sm:grid-cols-2 gap-3 text-sm">
+                {[
+                  "Vídeos para canais de YouTube",
+                  "Histórias, reflexões e meditações",
+                  "Conteúdo motivacional e educativo",
+                  "Narrativas com imagens e texto animado",
+                ].map((item) => <div key={item} className="flex items-center gap-2 rounded-xl bg-[#F4F6FB] dark:bg-white/[0.04] p-3"><Check className="size-4 shrink-0 text-[#5B4AF4]" />{item}</div>)}
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ARTICLE STUDIO SECONDARY */}
-
-      <section className="py-16 bg-white dark:bg-white/[0.02]">
-        <div className="max-w-6xl maximize-container mx-auto px-5 grid md:grid-cols-[1fr_auto] gap-8 items-center">
-          <div>
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Também disponível na plataforma</span>
-            <h2 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight">O estúdio de artigos continua disponível.</h2>
-            <p className="mt-3 max-w-2xl text-slate-600 dark:text-slate-300">Além da criação de vídeos, podes continuar a produzir artigos com IA, pesquisar fontes, preparar imagens e publicar no Blogger. Esta função permanece no produto, mas o foco desta página é a criação audiovisual com o Ohóna Vídeo.</p>
-          </div>
-          <Link href="/studio" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#5B4AF4]/30 text-[#5B4AF4] hover:bg-[#5B4AF4]/10 font-bold px-6 py-3.5 transition">Explorar o estúdio <ArrowRight className="size-4"/></Link>
-        </div>
-      </section>
-
-      {/* PRICING — ARTICLE STUDIO */}
-
-      {/* PRICING */}
-      <section id="planos" className="py-20">
-        <div className="max-w-6xl maximize-container mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Planos do estúdio de artigos</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Planos disponíveis para criação de artigos</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Consulta os limites e valores do estúdio de artigos. Para conhecer as condições de utilização do Ohóna Vídeo, verifica os detalhes apresentados dentro da plataforma.</p>
-
-            <div className="mt-6 inline-flex items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] p-1">
-              <button
-                onClick={() => setBillingCycle("monthly")}
-                className={`px-4 py-1.5 text-sm font-bold rounded-full transition ${
-                  billingCycle === "monthly" ? "bg-[#5B4AF4] text-white" : "text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                Mensal
-              </button>
-              <button
-                onClick={() => setBillingCycle("yearly")}
-                className={`px-4 py-1.5 text-sm font-bold rounded-full transition ${
-                  billingCycle === "yearly" ? "bg-[#5B4AF4] text-white" : "text-slate-600 dark:text-slate-300"
-                }`}
-              >
-                Anual · 2 meses grátis
-              </button>
+            </div>
+            <div className="rounded-3xl border border-[#5B4AF4]/20 bg-gradient-to-br from-[#5B4AF4]/10 to-violet-400/5 p-7 sm:p-9">
+              <p className="text-sm font-bold text-[#5B4AF4] uppercase tracking-wider">Oferta de lançamento</p>
+              <div className="mt-3 flex items-end gap-2"><span className="text-5xl sm:text-6xl font-extrabold tracking-tight">R$ 5</span><span className="pb-2 text-slate-500 dark:text-slate-400 font-semibold">/ mês</span></div>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Acede ao estúdio que transforma as tuas ideias em vídeos. Utiliza as tuas próprias chaves de IA e escolhe os modelos que preferires, conforme a compatibilidade disponível.</p>
+              <Link href="/studio?tab=hybrid" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Quero criar os meus vídeos <ArrowRight className="size-4" /></Link>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">As chamadas às APIs externas são feitas com as tuas próprias credenciais e podem estar sujeitas aos limites ou custos dos respetivos fornecedores.</p>
             </div>
           </div>
-
-          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
-            {/* Free */}
-            <PlanCard
-              nome={FREE_PLAN.nome}
-              desc={FREE_PLAN.descricao}
-              preco="R$ 0"
-              periodo="/mês"
-              rodape="Sem cartão de crédito"
-              recursos={FREE_PLAN.recursos}
-              ctaLabel="Começar grátis"
-              ctaHref="/studio"
-            />
-
-            {SUBSCRIPTION_PLANS.map((plan) => {
-              const isYearly = billingCycle === "yearly";
-              const preco = isYearly
-                ? formatBrl(plan.equivalenteMensalAnualBrl)
-                : formatBrl(plan.precoMensalBrl);
-              const rodape = isYearly
-                ? `${formatBrl(plan.precoAnualBrl)}/ano · 2 meses grátis`
-                : `ou ${formatBrl(plan.precoAnualBrl)}/ano`;
-
-              return (
-                <PlanCard
-                  key={plan.id}
-                  nome={plan.nome}
-                  desc={plan.descricao}
-                  preco={preco}
-                  periodo="/mês"
-                  rodape={rodape}
-                  destaque={plan.destaque === "popular"}
-                  recursos={[
-                    `${plan.artigosMes} artigos/mês (até 3.200 palavras)`,
-                    `Até ${plan.imagensPorArtigo} imagens 1K por artigo (${plan.imagensMes}/mês)`,
-                    "6 estilos, voz e links primários",
-                    "Auditoria SEO, pesquisa web e HTML",
-                  ]}
-                  ctaLabel={plan.destaque === "popular" ? `Assinar ${plan.nome}` : `Assinar ${plan.nome}`}
-                  ctaHref="/studio"
-                />
-              );
-            })}
-          </div>
-
-          <p className="mt-7 text-center text-sm text-slate-500">
-            Cancele quando quiser · Cotas não acumulam · Pagamentos via Pix, Cartão ou Boleto em Real (R$) pela Cakto
-          </p>
         </div>
       </section>
 
@@ -601,16 +512,16 @@ export default function LandingPage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
             <div>
               <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg text-white">
-                <BrandLogo className="size-8" ariaLabel="Mulebi" />
-                Mulebi
+                <BrandLogo className="size-8" ariaLabel="Ohóna Vídeo" />
+                Ohóna Vídeo
               </Link>
               <p className="mt-3.5 text-sm max-w-xs">
-                Criação audiovisual com IA para transformar narrações e ideias em vídeos. O estúdio de artigos continua disponível como ferramenta complementar, incluindo os fluxos de publicação já existentes.
+                Vídeos cinematográficos para YouTube a partir das tuas ideias. O estúdio de artigos continua disponível como ferramenta complementar, incluindo os fluxos de publicação já existentes.
               </p>
             </div>
             <FooterCol title="Produto" links={[
               { href: "#recursos", label: "Recursos de vídeo" },
-              { href: "#como-funciona", label: "Como criar vídeos" },
+              { href: "#resultado", label: "Como criar vídeos" },
               { href: "#planos", label: "Planos" },
               { href: "#faq", label: "FAQ" },
             ]} />
@@ -632,7 +543,7 @@ export default function LandingPage() {
           </div>
 
           <div className="border-t border-white/10 pt-6 flex flex-wrap justify-between gap-3 text-xs">
-            <span>© 2026 Mulebi · criador.artificializar.site</span>
+            <span>© 2026 Ohóna Vídeo</span>
             <div className="flex items-center gap-3">
               <PWAInstallButton />
               <CookieSettingsButton />
