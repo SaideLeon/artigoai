@@ -513,6 +513,7 @@ export default function HybridVideoWorkspace({
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
   const [visualTab, setVisualTab] = useState<"preview" | "library">("preview");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -1848,16 +1849,16 @@ export default function HybridVideoWorkspace({
 
 
   return (
-    <section className="ohona-workspace space-y-6 rounded-[28px] border border-slate-200/80 bg-slate-50/70 p-3 text-slate-900 shadow-sm sm:p-5 lg:p-6 dark:border-slate-800 dark:bg-[#090d18] dark:text-white">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white px-4 py-4 shadow-sm sm:px-5 dark:border-slate-800 dark:bg-[#111827]">
+    <section className="ohona-workspace relative min-h-[calc(100dvh-150px)] space-y-3 overflow-visible rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2 text-slate-900 shadow-sm sm:p-3 dark:border-slate-800 dark:bg-[#090d18] dark:text-white">
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-[#111827]">
         <div className="flex items-center gap-2">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-900/20"><BrainCircuit className="h-6 w-6" /></span>
           <div><p className="text-[10px] font-bold uppercase tracking-[.22em] text-violet-600 dark:text-violet-300">Estúdio de criação</p><h2 className="mt-0.5 text-xl font-black tracking-tight sm:text-2xl">Ohóna vídeo</h2><p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">Transforme a sua narração numa experiência visual, com cenas, ritmo e legendas sincronizadas.</p></div>
         </div>
-        <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200">AI video studio</span>
+        <div className="flex items-center gap-2"><span className="hidden rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700 sm:inline-flex dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200">AI video studio</span><button type="button" onClick={() => setSettingsOpen(true)} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-600 dark:hover:bg-violet-500"><Settings2Icon/> Configurações</button></div>
       </header>
 
-      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
+      {settingsOpen && <><button type="button" aria-label="Fechar configurações" onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-[80] cursor-default bg-slate-950/45 backdrop-blur-[2px]" /><div className="fixed inset-y-0 left-0 z-[81] flex w-[min(390px,92vw)] flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#0b1220]"><div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-500">Painel lateral</p><h3 className="text-sm font-extrabold">Configurações do vídeo</h3></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar painel" className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4"/></button></div><div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 studio-scroll"><div className="grid items-start gap-3">
         <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#111827]">
           <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-extrabold"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"><AudioLines className="h-4 w-4" /></span> Narração e sincronização</div><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">01 · Fonte</span></div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1904,7 +1905,7 @@ export default function HybridVideoWorkspace({
         </div>
 
         <aside className="space-y-3 rounded-2xl border border-slate-200/70 bg-slate-100/70 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0d1422]">
-          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#111827]">
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#111827]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-sm font-bold">
                 <Music className="h-4 w-4 text-violet-500" />
@@ -2045,7 +2046,9 @@ export default function HybridVideoWorkspace({
             <div className="rounded-xl border border-sky-200/80 bg-white p-3 dark:border-sky-900 dark:bg-[#111827]"><b className="text-[11px] text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-0.5 text-[10px] text-slate-500">Cenas cinematográficas com legendas em baixo.</p></div>
           </div>
         </aside>
-      </div>
+      </div></div></>}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-[#111827]"><span className="font-semibold text-slate-600 dark:text-slate-300">{audio ? audio.name : "Adicione uma narração para começar"} {audio ? `· ${stamp(duration)} · ${words.length} palavras` : ""}</span><button type="button" onClick={() => void restoreSavedImages()} disabled={busy || exporting} className="rounded-lg border border-violet-300 px-2.5 py-1.5 text-[11px] font-bold text-violet-700 disabled:opacity-40 dark:border-violet-800 dark:text-violet-300">Recuperar imagens</button></div>
 
       <button type="button" onClick={() => void restoreSavedImages()} disabled={busy || exporting} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-40 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950">Recuperar imagens guardadas</button>
       {status && <p role="status" className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{status}{provider ? ` · Direção IA: ${provider}` : ""}</p>}
@@ -2086,7 +2089,7 @@ export default function HybridVideoWorkspace({
               {!scenes.some(scene => scene.imagePrompt || scene.imageStatus) && <p className="rounded-xl border border-dashed p-6 text-center text-xs text-slate-500">O Diretor Visual não selecionou cenas que precisem de imagens. Este vídeo utiliza tipografia de impacto.</p>}
             </div>
           ) : (
-        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid items-start gap-3">
           <div className="space-y-2">
             <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#05070c] p-1 shadow-2xl shadow-slate-950/10 dark:border-slate-700">
               <canvas ref={canvasRef} width={canvasDims.W} height={canvasDims.H} className="mx-auto h-auto max-h-[72dvh] w-auto max-w-full" />
@@ -2108,11 +2111,11 @@ export default function HybridVideoWorkspace({
               <button type="button" onClick={() => void generateYoutubeAssets()} disabled={youtubeAssetsBusy || busy} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${youtubeAssetsBusy?"animate-spin":""}`}/>{youtubeAssetsBusy?"A gerar…":"Gerar novamente título, descrição, tags e thumbnail"}</button>
             </section>}
           </div>
-          <div className="max-h-[72dvh] space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/80 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0b1220]">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold">Storyboard</h3><span className="rounded-full bg-violet-100 px-2.5 py-1 text-[10px] font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200">{scenes.length} cenas</span></div>
             {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens prontas: {scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length}/{scenes.filter(s => s.engine === "image").length}</p>}
             {scenes.some(s => s.engine === "image" && (!s.imageUrl || s.imageStatus === "error" || s.imageStatus === "queued" || s.imageStatus === "generating")) && <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${imageQueueBusy ? "animate-spin" : ""}`}/>{imageQueueBusy ? "A continuar geração…" : "Continuar todas as imagens pendentes"}</button>}
-            {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
+            {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-[#111827]">
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Impacto tipográfico</option><option value="image">Imagem dinâmica</option></select></div>
               <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
               {scene.engine === "image" && scene.imageStatus !== "ready" && <button type="button" onClick={() => void continueImageGeneration(scene.id)} disabled={imageQueueBusy || busy} className="mt-2 inline-flex items-center gap-1 rounded-md border border-violet-300 px-2 py-1 text-[10px] font-bold text-violet-700 disabled:opacity-50 dark:border-violet-800 dark:text-violet-300"><RefreshCw className="h-3 w-3"/> {scene.imageStatus === "error" ? "Tentar esta imagem novamente" : "Gerar esta imagem"}</button>}
