@@ -10,10 +10,12 @@ import {
   pickUserImageProvider,
   pickUserResearchProvider,
   pickUserTextProvider,
+  pickUserTtsCredential,
   type UserRuntimeApiKeys,
 } from "@/lib/user-api-keys";
 import {
   GEMINI_MODEL_CATALOG,
+  OPENAI_MODEL_CATALOG,
   USER_API_PROVIDER_CATALOG,
   USER_API_PROVIDER_IDS,
   isValidPreferredAudioProvider,
@@ -73,6 +75,18 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.ok(catalogIds.has("gemini-nano-banana-3"));
     assert.ok(catalogIds.has("gemini-3.8-flash-lite-tts"));
     assert.ok(catalogIds.has("gemini-3.5-transcribe"));
+
+    const openAiIds = new Set(OPENAI_MODEL_CATALOG.map((m) => m.id));
+    assert.ok(openAiIds.has("gpt-6.3-astra"));
+    assert.ok(openAiIds.has("gpt-6.2-sol"));
+    assert.ok(openAiIds.has("gpt-5.6-sol"));
+    assert.ok(openAiIds.has("gpt-image-2.6-flare"));
+    assert.ok(openAiIds.has("gpt-image-2.6-sunburst"));
+    assert.ok(openAiIds.has("gpt-4o-mini-tts"));
+    assert.ok(openAiIds.has("gpt-audio-1.5"));
+    assert.ok(openAiIds.has("gpt-transcribe"));
+    assert.ok(openAiIds.has("gpt-live-1.1"));
+    assert.ok(openAiIds.has("gpt-oss-120b"));
   });
 
   test("maskApiKey e sanitizeModelOverride ocultam segredos e sanitizam modelos", () => {
@@ -240,6 +254,56 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(pickUserResearchProvider(autoRuntime)?.provider, "groq");
     assert.equal(pickUserAudioProvider(autoRuntime)?.provider, "groq");
     assert.equal(pickUserTextProvider(null), null);
+
+    const openAiOnlyRuntime: UserRuntimeApiKeys = {
+      userId: "user-openai-only",
+      preferences: {
+        useCustomKeys: true,
+        preferredTextProvider: "openai",
+        preferredImageProvider: "openai",
+        preferredAudioProvider: "openai",
+      },
+      activeProviders: {
+        openai: {
+          provider: "openai",
+          apiKey: "oa-key",
+          model: "gpt-6.3-astra",
+          imageModel: "gpt-image-2.6-sunburst",
+          audioModel: "gpt-audio-1.5",
+          transcribeModel: "gpt-transcribe",
+          baseUrl: "https://api.openai.com/v1",
+        },
+      },
+    };
+
+    assert.equal(pickUserTextProvider(openAiOnlyRuntime)?.model, "gpt-6.3-astra");
+    const oaImg = pickUserImageProvider(openAiOnlyRuntime);
+    assert.equal(oaImg?.provider, "openai");
+    assert.equal(oaImg?.model, "gpt-image-2.6-sunburst");
+    const oaAud = pickUserAudioProvider(openAiOnlyRuntime);
+    assert.equal(oaAud?.provider, "openai");
+    assert.equal(oaAud?.transcribeModel, "gpt-transcribe");
+    assert.deepEqual(pickUserTtsCredential(openAiOnlyRuntime), {
+      provider: "openai",
+      apiKey: "oa-key",
+      model: "gpt-audio-1.5",
+    });
+
+    const openAiTextOnlyImagesSystem: UserRuntimeApiKeys = {
+      userId: "user-openai-text-only",
+      preferences: {
+        useCustomKeys: true,
+        preferredTextProvider: "openai",
+        preferredImageProvider: "system",
+        preferredAudioProvider: "system",
+      },
+      activeProviders: openAiOnlyRuntime.activeProviders,
+    };
+
+    assert.equal(pickUserTextProvider(openAiTextOnlyImagesSystem)?.provider, "openai");
+    assert.equal(pickUserImageProvider(openAiTextOnlyImagesSystem), null);
+    assert.equal(pickUserAudioProvider(openAiTextOnlyImagesSystem), null);
+    assert.equal(pickUserTtsCredential(openAiTextOnlyImagesSystem), null);
   });
 
   test("migração SQL protege user_api_keys e user_api_key_preferences com RLS e zero policies públicas", () => {
@@ -316,11 +380,14 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.ok(modelsRouteSrc.includes("isSameOriginRequest"));
     assert.ok(modelsRouteSrc.includes('"Cache-Control": "no-store"'));
     assert.ok(modelsRouteSrc.includes("discoverGeminiModelsForKey"));
+    assert.ok(modelsRouteSrc.includes("discoverOpenAiModelsForKey"));
 
     assert.ok(panelSrc.includes("/api/user-api-keys"));
     assert.ok(panelSrc.includes("/api/user-api-keys/test"));
     assert.ok(panelSrc.includes("/api/user-api-keys/models"));
     assert.ok(panelSrc.includes("USER_API_PROVIDER_CATALOG"));
+    assert.ok(panelSrc.includes("OPENAI_MODEL_CATALOG"));
+    assert.ok(panelSrc.includes("Usar só OpenAI (Tudo)"));
 
     assert.ok(librarySrc.includes("UserApiKeysSettingsPanel"));
     assert.ok(studioSrc.includes("authenticated={Boolean(user)}"));

@@ -4,9 +4,10 @@ import {
   type GeminiTtsVoiceName,
 } from "@/lib/admin-scripts";
 import { normalizePlano } from "@/lib/ai-providers";
+import { generateOpenAiStudioTts } from "@/lib/audio-studio/openai-tts";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
 import {
-  pickUserGeminiTtsCredential,
+  pickUserTtsCredential,
   resolveUserRuntimeKeysForRequest,
 } from "@/lib/user-api-keys";
 import {
@@ -44,10 +45,10 @@ export async function POST(req: Request) {
     }
 
     const userRuntime = await resolveUserRuntimeKeysForRequest();
-    const userGeminiTts = pickUserGeminiTtsCredential(userRuntime);
+    const userTts = pickUserTtsCredential(userRuntime);
     const requestedPlano = normalizePlano(body.plano);
 
-    if (!userGeminiTts) {
+    if (!userTts) {
       const quotaDecision = await enforceGenerationQuota({
         req,
         requestedPlano,
@@ -68,18 +69,50 @@ export async function POST(req: Request) {
       }
     }
 
+    const voiceName =
+      typeof body.voiceName === "string"
+        ? (body.voiceName as GeminiTtsVoiceName)
+        : "Kore";
+    const styleInstruction =
+      typeof body.styleInstruction === "string"
+        ? body.styleInstruction
+        : "Locução clara, natural e envolvente para vídeo curto educativo.";
+
+    if (userTts?.provider === "openai") {
+      const openAiRes = await generateOpenAiStudioTts({
+        text,
+        apiKey: userTts.apiKey,
+        model: userTts.model,
+        language: "pt",
+        voice: voiceName,
+        style: styleInstruction,
+      });
+      const wavBytes = new Uint8Array(openAiRes.wavBuffer);
+      const exactDuration =
+        getWavDurationSeconds(wavBytes) || openAiRes.durationSeconds;
+      const words = estimateWordTimestampsFromText(text, exactDuration);
+
+      return NextResponse.json({
+        audioBase64: openAiRes.wavBuffer.toString("base64"),
+        mimeType: openAiRes.mimeType,
+        duration: exactDuration,
+        words,
+        srtText: wordsToSrt(words),
+        voiceName,
+        usedOwnKey: true,
+      });
+    }
+
     const result = await synthesizeScriptSpeechWithGoogle({
       text,
-      voiceName:
-        typeof body.voiceName === "string"
-          ? (body.voiceName as GeminiTtsVoiceName)
-          : "Kore",
-      model: userGeminiTts?.model || "gemini-3.8-flash-lite-tts",
-      styleInstruction:
-        typeof body.styleInstruction === "string"
-          ? body.styleInstruction
-          : "Locução clara, natural e envolvente para vídeo curto educativo.",
-      apiKeyOverride: userGeminiTts?.apiKey || undefined,
+      voiceName,
+      model:
+        userTts?.provider === "gemini"
+          ? userTts.model
+          : "gemini-3.8-flash-lite-tts",
+      styleInstruction,
+      apiKeyOverride:
+        userTts?.provider === "gemini" ? userTts.apiKey : undefined,
     });
 
     const wavBytes = new Uint8Array(Buffer.from(result.audioBase64, "base64"));
@@ -94,7 +127,7 @@ export async function POST(req: Request) {
       words,
       srtText: wordsToSrt(words),
       voiceName: result.voiceName,
-      usedOwnKey: Boolean(userGeminiTts),
+      usedOwnKey: Boolean(userTts),
     });
   } catch (e) {
     return NextResponse.json(

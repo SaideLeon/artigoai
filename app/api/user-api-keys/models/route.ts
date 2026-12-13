@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/cakto-fulfillment";
 import { getAuthenticatedServerUser } from "@/lib/partners-server";
 import {
   discoverGeminiModelsForKey,
+  discoverOpenAiModelsForKey,
   resolveRawKeyForTest,
 } from "@/lib/user-api-keys";
 
@@ -42,9 +43,18 @@ export async function POST(req: NextRequest) {
       apiKey?: unknown;
     };
 
-    if (body.provider !== undefined && body.provider !== "gemini") {
+    const provider =
+      body.provider === undefined || body.provider === "gemini"
+        ? "gemini"
+        : body.provider === "openai"
+        ? "openai"
+        : null;
+
+    if (!provider) {
       return NextResponse.json(
-        { erro: "Descoberta dinâmica de modelos suportada apenas para Gemini." },
+        {
+          erro: "Descoberta dinâmica de modelos suportada para Gemini e OpenAI.",
+        },
         { status: 400 }
       );
     }
@@ -59,7 +69,7 @@ export async function POST(req: NextRequest) {
         const resolved = await resolveRawKeyForTest({
           admin,
           userId: user.id,
-          provider: "gemini",
+          provider,
         });
         apiKeyToQuery = resolved.apiKey;
       } catch {
@@ -68,10 +78,15 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const result = await discoverGeminiModelsForKey(apiKeyToQuery);
+    const result =
+      provider === "openai"
+        ? await discoverOpenAiModelsForKey(apiKeyToQuery)
+        : await discoverGeminiModelsForKey(apiKeyToQuery);
+
     return NextResponse.json(
       {
         ok: true,
+        provider,
         source: result.source,
         models: result.models,
       },
@@ -84,7 +99,7 @@ export async function POST(req: NextRequest) {
         erro:
           err instanceof Error
             ? err.message
-            : "Não foi possível consultar os modelos Gemini.",
+            : "Não foi possível consultar os modelos disponíveis.",
       },
       { status: 400 }
     );

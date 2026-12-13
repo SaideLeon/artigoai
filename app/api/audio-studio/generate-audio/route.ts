@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isProviderTimeoutError, normalizePlano } from "@/lib/ai-providers";
 import { generateAudioStudioTts } from "@/lib/audio-studio/google-tts";
+import { generateOpenAiStudioTts } from "@/lib/audio-studio/openai-tts";
 import { generateAudioProjectTitle } from "@/lib/audio-studio/text-reviewer";
 import {
   attachGuestQuotaCookie,
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
 import {
-  pickUserGeminiTtsCredential,
   pickUserTextProvider,
+  pickUserTtsCredential,
   resolveUserRuntimeKeysForRequest,
 } from "@/lib/user-api-keys";
 
@@ -43,13 +44,13 @@ export async function POST(req: NextRequest) {
     }
 
     const userRuntime = await resolveUserRuntimeKeysForRequest();
-    const userGeminiTts = pickUserGeminiTtsCredential(userRuntime);
+    const userTts = pickUserTtsCredential(userRuntime);
     const userTextProvider = pickUserTextProvider(userRuntime);
     const requestedPlano = normalizePlano(plano);
 
     let guestCookieToAttach: string | undefined;
 
-    if (!userGeminiTts) {
+    if (!userTts) {
       const quotaDecision = await enforceGenerationQuota({
         req,
         requestedPlano,
@@ -72,14 +73,25 @@ export async function POST(req: NextRequest) {
     }
 
     const [result, projectTitle] = await Promise.all([
-      generateAudioStudioTts({
-        text,
-        language,
-        voice,
-        style: typeof style === "string" ? style : undefined,
-        apiKeyOverride: userGeminiTts?.apiKey || undefined,
-        modelOverride: userGeminiTts?.model || undefined,
-      }),
+      userTts?.provider === "openai"
+        ? generateOpenAiStudioTts({
+            text,
+            apiKey: userTts.apiKey,
+            model: userTts.model,
+            language,
+            voice,
+            style: typeof style === "string" ? style : undefined,
+          })
+        : generateAudioStudioTts({
+            text,
+            language,
+            voice,
+            style: typeof style === "string" ? style : undefined,
+            apiKeyOverride:
+              userTts?.provider === "gemini" ? userTts.apiKey : undefined,
+            modelOverride:
+              userTts?.provider === "gemini" ? userTts.model : undefined,
+          }),
       generateAudioProjectTitle(text, language, userTextProvider),
     ]);
 
@@ -90,7 +102,7 @@ export async function POST(req: NextRequest) {
       sizeBytes: result.wavBuffer.length,
       chunksCount: result.chunksCount,
       projectTitle,
-      usedOwnKey: Boolean(userGeminiTts),
+      usedOwnKey: Boolean(userTts),
     });
 
     return attachGuestQuotaCookie(res, guestCookieToAttach);
@@ -100,7 +112,7 @@ export async function POST(req: NextRequest) {
       ? "A síntese de áudio demorou além do limite. Tente um texto mais curto ou tente novamente."
       : error instanceof Error
       ? error.message
-      : "Erro inesperado ao gerar áudio com Gemini TTS.";
+      : "Erro inesperado ao gerar áudio com TTS.";
 
     const lower = message.toLowerCase();
     const status = isTimeout

@@ -309,6 +309,350 @@ export const GEMINI_MODEL_CATALOG: GeminiCatalogModel[] = [
   },
 ];
 
+export type OpenAiModelCategory =
+  | "text"
+  | "image"
+  | "tts"
+  | "transcribe"
+  | "live";
+
+export type OpenAiCatalogModel = {
+  id: string;
+  name: string;
+  family: "GPT-6" | "GPT-5" | "GPT-4" | "GPT-Image" | "Audio & Realtime" | "Open-Weight & Outros";
+  category: OpenAiModelCategory;
+  description: string;
+  recommended?: boolean;
+};
+
+export const OPENAI_MODEL_CATALOG: OpenAiCatalogModel[] = [
+  // Flagship & Texto (GPT-6 / GPT-5 / GPT-4 / Open-Weight)
+  {
+    id: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    family: "GPT-6",
+    category: "text",
+    description: "Modelo flagship da OpenAI para os projetos mais exigentes.",
+    recommended: true,
+  },
+  {
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
+    family: "GPT-6",
+    category: "text",
+    description: "Modelo principal para trabalho diário, código, artigos e agentes.",
+    recommended: true,
+  },
+  {
+    id: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    family: "GPT-6",
+    category: "text",
+    description: "Rápido e eficiente para raciocínio visual e escrita clara e natural.",
+    recommended: true,
+  },
+  {
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
+    family: "GPT-6",
+    category: "text",
+    description: "Modelo mais eficiente da série GPT-6 para tarefas em alto volume.",
+  },
+  {
+    id: "gpt-6.2-astra",
+    name: "GPT-6.2 Astra",
+    family: "GPT-6",
+    category: "text",
+    description: "Modelo de raciocínio para programação e edição documental.",
+  },
+  {
+    id: "gpt-6-astra",
+    name: "GPT-6 Astra",
+    family: "GPT-6",
+    category: "text",
+    description: "Modelo de raciocínio avançado da família GPT-6.",
+  },
+  {
+    id: "gpt-6.1-sol",
+    name: "GPT-6.1 Sol",
+    family: "GPT-6",
+    category: "text",
+    description: "Desempenho próximo ao Astra com custo menor.",
+  },
+  {
+    id: "gpt-6-sol",
+    name: "GPT-6 Sol",
+    family: "GPT-6",
+    category: "text",
+    description: "Projetado para fluxos complexos de código e agentes.",
+  },
+  {
+    id: "gpt-5.6-sol",
+    name: "GPT-5.6 Sol",
+    family: "GPT-5",
+    category: "text",
+    description: "Modelo flagship 5.6 para tarefas profissionais complexas.",
+  },
+  {
+    id: "gpt-5.6-terra",
+    name: "GPT-5.6 Terra",
+    family: "GPT-5",
+    category: "text",
+    description: "Equilíbrio entre inteligência e custo na família 5.6.",
+  },
+  {
+    id: "gpt-5.6-luna",
+    name: "GPT-5.6 Luna",
+    family: "GPT-5",
+    category: "text",
+    description: "Otimizado para cargas de trabalho sensíveis a custo.",
+  },
+  {
+    id: "gpt-5.5",
+    name: "GPT-5.5",
+    family: "GPT-5",
+    category: "text",
+    description: "Alta capacidade para redação profissional e código.",
+  },
+  {
+    id: "gpt-5.5-pro",
+    name: "GPT-5.5 Pro",
+    family: "GPT-5",
+    category: "text",
+    description: "Versão Pro com respostas mais precisas.",
+  },
+  {
+    id: "gpt-5.4",
+    name: "GPT-5.4",
+    family: "GPT-5",
+    category: "text",
+    description: "Opção acessível para escrita estruturada e código.",
+  },
+  {
+    id: "gpt-5.4-pro",
+    name: "GPT-5.4 Pro",
+    family: "GPT-5",
+    category: "text",
+    description: "Versão Pro do GPT-5.4 para maior precisão.",
+  },
+  {
+    id: "gpt-5.4-mini",
+    name: "GPT-5.4 mini",
+    family: "GPT-5",
+    category: "text",
+    description: "Mini modelo rápido e versátil.",
+  },
+  {
+    id: "gpt-5.2",
+    name: "GPT-5.2",
+    family: "GPT-5",
+    category: "text",
+    description: "Modelo anterior com esforço de raciocínio configurável.",
+  },
+  {
+    id: "gpt-5.2-pro",
+    name: "GPT-5.2 Pro",
+    family: "GPT-5",
+    category: "text",
+    description: "Versão Pro da série 5.2.",
+  },
+  {
+    id: "gpt-4o-mini",
+    name: "GPT-4o mini",
+    family: "GPT-4",
+    category: "text",
+    description: "Modelo leve, económico e amplamente compatível.",
+  },
+  {
+    id: "gpt-4.1-mini",
+    name: "GPT-4.1 mini",
+    family: "GPT-4",
+    category: "text",
+    description: "Modelo rápido da geração 4.1.",
+  },
+  {
+    id: "gpt-4o",
+    name: "GPT-4o",
+    family: "GPT-4",
+    category: "text",
+    description: "Modelo multimodal clássico 4o.",
+  },
+  {
+    id: "gpt-4.1",
+    name: "GPT-4.1",
+    family: "GPT-4",
+    category: "text",
+    description: "Modelo estável da série 4.1.",
+  },
+  {
+    id: "gpt-oss-120b",
+    name: "gpt-oss-120b",
+    family: "Open-Weight & Outros",
+    category: "text",
+    description: "Modelo open-weight mais capaz sob licença Apache 2.0.",
+  },
+  {
+    id: "gpt-oss-20b",
+    name: "gpt-oss-20b",
+    family: "Open-Weight & Outros",
+    category: "text",
+    description: "Modelo open-weight médio para baixa latência.",
+  },
+
+  // Geração de Imagens (GPT-Image & DALL-E)
+  {
+    id: "gpt-image-2.6-flare",
+    name: "GPT-Image-2.6 Flare",
+    family: "GPT-Image",
+    category: "image",
+    description: "Geração e edição de imagens otimizada para iteração rápida.",
+    recommended: true,
+  },
+  {
+    id: "gpt-image-2.6-sunburst",
+    name: "GPT-Image-2.6 Sunburst",
+    family: "GPT-Image",
+    category: "image",
+    description: "Geração e edição de alta precisão para trabalho visual detalhado.",
+    recommended: true,
+  },
+  {
+    id: "gpt-image-2.5-sunburst",
+    name: "GPT-Image-2.5 Sunburst",
+    family: "GPT-Image",
+    category: "image",
+    description: "Modelo 2.5 mais capaz para criação e edição de imagens.",
+  },
+  {
+    id: "gpt-image-2.5-flare",
+    name: "GPT-Image-2.5 Flare",
+    family: "GPT-Image",
+    category: "image",
+    description: "Geração rápida e nítida para uso diário.",
+  },
+  {
+    id: "gpt-image-1",
+    name: "GPT Image 1",
+    family: "GPT-Image",
+    category: "image",
+    description: "Modelo base nativo de imagens da OpenAI.",
+  },
+  {
+    id: "dall-e-3",
+    name: "DALL·E 3",
+    family: "GPT-Image",
+    category: "image",
+    description: "Modelo clássico de geração de imagens em alta resolução.",
+  },
+
+  // Narração / Áudio (TTS & Audio Chat)
+  {
+    id: "gpt-4o-mini-tts",
+    name: "GPT-4o mini TTS",
+    family: "Audio & Realtime",
+    category: "tts",
+    description: "Síntese de voz natural com controle de estilo para narrações.",
+    recommended: true,
+  },
+  {
+    id: "gpt-audio-1.5",
+    name: "GPT-Audio-1.5",
+    family: "Audio & Realtime",
+    category: "tts",
+    description: "Melhor modelo de voz para entrada e saída de áudio.",
+    recommended: true,
+  },
+  {
+    id: "tts-1-hd",
+    name: "TTS-1 HD",
+    family: "Audio & Realtime",
+    category: "tts",
+    description: "Síntese de fala em alta definição via endpoint /audio/speech.",
+  },
+  {
+    id: "tts-1",
+    name: "TTS-1",
+    family: "Audio & Realtime",
+    category: "tts",
+    description: "Síntese de fala otimizada para baixa latência.",
+  },
+
+  // Transcrição de Áudio
+  {
+    id: "gpt-transcribe",
+    name: "GPT-Transcribe",
+    family: "Audio & Realtime",
+    category: "transcribe",
+    description: "Transcrição de fala para texto de alta precisão.",
+    recommended: true,
+  },
+  {
+    id: "gpt-live-transcribe",
+    name: "GPT-Live-Transcribe",
+    family: "Audio & Realtime",
+    category: "transcribe",
+    description: "Transcrição de fala com baixa latência em tempo real.",
+  },
+  {
+    id: "gpt-realtime-whisper",
+    name: "GPT-Realtime-Whisper",
+    family: "Audio & Realtime",
+    category: "transcribe",
+    description: "Streaming de transcrição baseado em Whisper.",
+  },
+  {
+    id: "gpt-4o-transcribe",
+    name: "GPT-4o Transcribe",
+    family: "Audio & Realtime",
+    category: "transcribe",
+    description: "Modelo de transcrição preciso da geração 4o.",
+  },
+  {
+    id: "whisper-1",
+    name: "Whisper-1",
+    family: "Audio & Realtime",
+    category: "transcribe",
+    description: "Modelo clássico com suporte nativo a timestamps palavra por palavra.",
+  },
+
+  // Realtime & Voice Live
+  {
+    id: "gpt-live-1.1",
+    name: "GPT-Live-1.1",
+    family: "Audio & Realtime",
+    category: "live",
+    description: "Modelo de voz full-duplex para conversas multilíngues.",
+  },
+  {
+    id: "gpt-realtime-2.1",
+    name: "GPT-Realtime-2.1",
+    family: "Audio & Realtime",
+    category: "live",
+    description: "Modelo realtime com raciocínio e uso de ferramentas.",
+  },
+  {
+    id: "gpt-realtime-2.1-mini",
+    name: "GPT-Realtime-2.1 mini",
+    family: "Audio & Realtime",
+    category: "live",
+    description: "Versão compacta do Realtime 2.1.",
+  },
+  {
+    id: "gpt-realtime-translate",
+    name: "GPT-Realtime-Translate",
+    family: "Audio & Realtime",
+    category: "live",
+    description: "Tradução contínua de voz para voz em tempo real.",
+  },
+  {
+    id: "gpt-realtime-1.5",
+    name: "GPT-Realtime-1.5",
+    family: "Audio & Realtime",
+    category: "live",
+    description: "Modelo realtime de baixa latência para entrada e saída de áudio.",
+  },
+];
+
 export function isGeminiImageModelId(modelId: string): boolean {
   const lower = modelId.trim().toLowerCase();
   return (
@@ -325,6 +669,34 @@ export function isGeminiTtsModelId(modelId: string): boolean {
 export function isGeminiTranscribeModelId(modelId: string): boolean {
   const lower = modelId.trim().toLowerCase();
   return lower.includes("transcribe");
+}
+
+export function isOpenAiImageModelId(modelId: string): boolean {
+  const lower = modelId.trim().toLowerCase();
+  return lower.includes("image") || lower.includes("dall-e");
+}
+
+export function isOpenAiTtsModelId(modelId: string): boolean {
+  const lower = modelId.trim().toLowerCase();
+  return (
+    lower.includes("tts") ||
+    lower.startsWith("gpt-audio") ||
+    lower === "tts-1" ||
+    lower === "tts-1-hd"
+  );
+}
+
+export function isOpenAiTranscribeModelId(modelId: string): boolean {
+  const lower = modelId.trim().toLowerCase();
+  return lower.includes("transcribe") || lower.includes("whisper");
+}
+
+export function isOpenAiRealtimeModelId(modelId: string): boolean {
+  const lower = modelId.trim().toLowerCase();
+  return (
+    lower.includes("realtime") ||
+    lower.startsWith("gpt-live")
+  ) && !isOpenAiTranscribeModelId(lower);
 }
 
 export type UserApiProviderCatalogEntry = {
@@ -412,16 +784,45 @@ export const USER_API_PROVIDER_CATALOG: UserApiProviderCatalogEntry[] = [
   },
   {
     id: "openai",
-    label: "OpenAI (GPT & Imagens)",
+    label: "OpenAI (GPT, Imagens & Voz)",
     shortLabel: "OpenAI",
     description:
-      "Geração de texto com modelos GPT, transcrição Whisper e criação de imagens.",
+      "Texto (GPT-6 / GPT-5 / GPT-4), imagens (GPT-Image-2.6 / 2.5 / DALL·E), narração (TTS / GPT-Audio) e transcrição (GPT-Transcribe / Whisper).",
     capabilities: ["text", "image", "audio"],
     keyPlaceholder: "sk-proj-...",
     defaultModel: "gpt-4o-mini",
-    defaultImageModel: "dall-e-3",
-    suggestedModels: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o", "gpt-4.1"],
-    suggestedImageModels: ["dall-e-3", "gpt-image-1"],
+    defaultImageModel: "gpt-image-2.6-flare",
+    defaultAudioModel: "gpt-4o-mini-tts",
+    defaultTranscribeModel: "gpt-transcribe",
+    suggestedModels: [
+      "gpt-6.2-sol",
+      "gpt-6.1-terra",
+      "gpt-6.3-astra",
+      "gpt-6-luna",
+      "gpt-5.6-sol",
+      "gpt-4o-mini",
+    ],
+    suggestedImageModels: [
+      "gpt-image-2.6-flare",
+      "gpt-image-2.6-sunburst",
+      "gpt-image-2.5-sunburst",
+      "gpt-image-2.5-flare",
+      "gpt-image-1",
+      "dall-e-3",
+    ],
+    suggestedAudioModels: [
+      "gpt-4o-mini-tts",
+      "gpt-audio-1.5",
+      "tts-1-hd",
+      "tts-1",
+    ],
+    suggestedTranscribeModels: [
+      "gpt-transcribe",
+      "gpt-live-transcribe",
+      "gpt-realtime-whisper",
+      "gpt-4o-transcribe",
+      "whisper-1",
+    ],
     defaultBaseUrl: "https://api.openai.com/v1",
     supportsCustomBaseUrl: false,
     docsUrl: "https://platform.openai.com/api-keys",

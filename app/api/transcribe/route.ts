@@ -224,10 +224,20 @@ export async function POST(req: Request) {
     }
 
     if (openAiKey) {
+      const openAiModel =
+        userAudioProvider?.provider === "openai" &&
+        userAudioProvider.transcribeModel?.trim()
+          ? userAudioProvider.transcribeModel.trim()
+          : "gpt-transcribe";
+      const supportsVerbose = openAiModel.toLowerCase() === "whisper-1";
+
       const openAiForm = new FormData();
       openAiForm.append("file", normalizedFile);
-      openAiForm.append("model", "whisper-1");
-      openAiForm.append("response_format", "verbose_json");
+      openAiForm.append("model", openAiModel);
+      openAiForm.append(
+        "response_format",
+        supportsVerbose ? "verbose_json" : "json"
+      );
       if (languageCode) {
         openAiForm.append("language", languageCode);
       }
@@ -244,7 +254,7 @@ export async function POST(req: Request) {
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
         throw new Error(
-          `OpenAI Whisper (${res.status}): ${
+          `OpenAI Audio (${openAiModel} · ${res.status}): ${
             errBody.slice(0, 220) || "verifique sua chave OpenAI nas Definições."
           }`
         );

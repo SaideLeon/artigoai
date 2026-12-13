@@ -203,30 +203,46 @@ export async function POST(req: Request) {
     const deadlineAt = Date.now() + 45_000;
 
     if (openAiKey) {
-      const normalizedFile = new File([buffer], filename, { type: mime });
-      const openAiForm = new FormData();
-      openAiForm.append("file", normalizedFile);
-      openAiForm.append("model", "whisper-1");
-      openAiForm.append("response_format", "verbose_json");
-      openAiForm.append("timestamp_granularities[]", "word");
-      openAiForm.append("timestamp_granularities[]", "segment");
-      if (languageCode) {
-        openAiForm.append("language", languageCode);
-      }
+      const openAiModel =
+        userAudioProvider?.provider === "openai" &&
+        userAudioProvider.transcribeModel?.trim()
+          ? userAudioProvider.transcribeModel.trim()
+          : "gpt-transcribe";
+      const supportsVerbose = openAiModel.toLowerCase() === "whisper-1";
 
-      const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${openAiKey}`,
-        },
-        body: openAiForm,
-        signal: AbortSignal.timeout(38_000),
-      });
+      const sendOpenAiTranscribe = async (useVerbose: boolean) => {
+        const normalizedFile = new File([buffer], filename, { type: mime });
+        const openAiForm = new FormData();
+        openAiForm.append("file", normalizedFile);
+        openAiForm.append("model", openAiModel);
+        openAiForm.append("response_format", useVerbose ? "verbose_json" : "json");
+        if (useVerbose) {
+          openAiForm.append("timestamp_granularities[]", "word");
+          openAiForm.append("timestamp_granularities[]", "segment");
+        }
+        if (languageCode) {
+          openAiForm.append("language", languageCode);
+        }
+
+        return fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${openAiKey}`,
+          },
+          body: openAiForm,
+          signal: AbortSignal.timeout(38_000),
+        });
+      };
+
+      let res = await sendOpenAiTranscribe(supportsVerbose);
+      if (!res.ok && supportsVerbose && res.status === 400) {
+        res = await sendOpenAiTranscribe(false);
+      }
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
         throw new Error(
-          `OpenAI Whisper (${res.status}): ${
+          `OpenAI Audio (${openAiModel} · ${res.status}): ${
             errBody.slice(0, 220) || "verifique sua chave OpenAI nas Definições."
           }`
         );
@@ -241,9 +257,12 @@ export async function POST(req: Request) {
         );
       }
 
+      const estimatedFallback =
+        fallbackDuration ??
+        Math.max(4, Math.round((text.split(/\s+/).length / 2.3) * 10) / 10);
       const { words, duration } = extractWordsFromWhisperPayload(
         verboseResult,
-        fallbackDuration
+        estimatedFallback
       );
       return NextResponse.json({
         text,
@@ -252,6 +271,7 @@ export async function POST(req: Request) {
         duration,
         language: verboseResult.language ?? languageCode ?? null,
         provider: "openai-whisper",
+        modelo: openAiModel,
         usedOwnKey: true,
       });
     }

@@ -26,10 +26,13 @@ import {
 import { parseApiJsonResponse } from "@/lib/http-json";
 import {
   GEMINI_MODEL_CATALOG,
+  OPENAI_MODEL_CATALOG,
   USER_API_PROVIDER_CATALOG,
   type GeminiCatalogModel,
   type GeminiModelCategory,
   type MaskedUserApiKeyDto,
+  type OpenAiCatalogModel,
+  type OpenAiModelCategory,
   type PreferredAudioProvider,
   type PreferredImageProvider,
   type PreferredTextProvider,
@@ -66,6 +69,22 @@ type DiscoveredGeminiModelItem = {
   source: "live" | "catalog";
 };
 
+type DiscoveredOpenAiModelItem = {
+  id: string;
+  name: string;
+  family:
+    | "GPT-6"
+    | "GPT-5"
+    | "GPT-4"
+    | "GPT-Image"
+    | "Audio & Realtime"
+    | "Open-Weight & Outros";
+  category: OpenAiModelCategory;
+  description: string;
+  recommended?: boolean;
+  source: "live" | "catalog";
+};
+
 const CAPABILITY_LABELS: Record<ProviderCapability, string> = {
   text: "Texto & Vídeo",
   search: "Pesquisa web",
@@ -85,6 +104,18 @@ const GEMINI_CATEGORY_FILTERS: Array<{
   { id: "live", label: "Live API" },
 ];
 
+const OPENAI_CATEGORY_FILTERS: Array<{
+  id: "all" | OpenAiModelCategory;
+  label: string;
+}> = [
+  { id: "all", label: "Todos" },
+  { id: "text", label: "Texto & Código" },
+  { id: "image", label: "Imagens (GPT-Image)" },
+  { id: "tts", label: "Voz / Audio" },
+  { id: "transcribe", label: "Transcrição" },
+  { id: "live", label: "Realtime & Live" },
+];
+
 const DEFAULT_PREFS: UserApiKeyPreferencesDto = {
   useCustomKeys: true,
   preferredTextProvider: "auto",
@@ -94,6 +125,13 @@ const DEFAULT_PREFS: UserApiKeyPreferencesDto = {
 
 function mapInitialCatalog(): DiscoveredGeminiModelItem[] {
   return GEMINI_MODEL_CATALOG.map((m: GeminiCatalogModel) => ({
+    ...m,
+    source: "catalog",
+  }));
+}
+
+function mapInitialOpenAiCatalog(): DiscoveredOpenAiModelItem[] {
+  return OPENAI_MODEL_CATALOG.map((m: OpenAiCatalogModel) => ({
     ...m,
     source: "catalog",
   }));
@@ -172,6 +210,23 @@ export default function UserApiKeysSettingsPanel({
     "all" | GeminiModelCategory
   >("all");
   const [showGeminiExplorer, setShowGeminiExplorer] = useState(true);
+
+  // Explorador de modelos OpenAI
+  const [openAiModels, setOpenAiModels] = useState<DiscoveredOpenAiModelItem[]>(
+    () => mapInitialOpenAiCatalog()
+  );
+  const [openAiModelsSource, setOpenAiModelsSource] = useState<
+    "live" | "catalog"
+  >("catalog");
+  const [loadingOpenAiModels, setLoadingOpenAiModels] = useState(false);
+  const [openAiModelsError, setOpenAiModelsError] = useState<string | null>(
+    null
+  );
+  const [openAiSearch, setOpenAiSearch] = useState("");
+  const [openAiCategoryFilter, setOpenAiCategoryFilter] = useState<
+    "all" | OpenAiModelCategory
+  >("all");
+  const [showOpenAiExplorer, setShowOpenAiExplorer] = useState(true);
 
   const applyServerState = useCallback((state: UserApiKeysStateResponse) => {
     setMigrationPending(Boolean(state.migrationPending));
@@ -257,6 +312,12 @@ export default function UserApiKeysSettingsPanel({
     preferences.preferredImageProvider === "gemini" &&
     (preferences.preferredAudioProvider ?? "auto") === "gemini";
 
+  const isOpenAiOnlyMode =
+    preferences.useCustomKeys &&
+    preferences.preferredTextProvider === "openai" &&
+    preferences.preferredImageProvider === "openai" &&
+    (preferences.preferredAudioProvider ?? "auto") === "openai";
+
   const filteredGeminiModels = useMemo(() => {
     const q = geminiSearch.trim().toLowerCase();
     return geminiModels.filter((m) => {
@@ -275,6 +336,25 @@ export default function UserApiKeysSettingsPanel({
       );
     });
   }, [geminiCategoryFilter, geminiModels, geminiSearch]);
+
+  const filteredOpenAiModels = useMemo(() => {
+    const q = openAiSearch.trim().toLowerCase();
+    return openAiModels.filter((m) => {
+      if (
+        openAiCategoryFilter !== "all" &&
+        m.category !== openAiCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        m.id.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        m.family.toLowerCase().includes(q) ||
+        m.description.toLowerCase().includes(q)
+      );
+    });
+  }, [openAiCategoryFilter, openAiModels, openAiSearch]);
 
   async function savePreferences(nextPrefs: UserApiKeyPreferencesDto) {
     const previous = preferences;
@@ -613,7 +693,84 @@ export default function UserApiKeysSettingsPanel({
     return g.modelOverride.trim() === model.id;
   }
 
-  function getApplySlotLabel(category: GeminiModelCategory): string {
+  async function handleDiscoverOpenAiModels() {
+    setLoadingOpenAiModels(true);
+    setOpenAiModelsError(null);
+    try {
+      const draftKey = drafts.openai.apiKey.trim();
+      const res = await fetch("/api/user-api-keys/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "openai",
+          ...(draftKey ? { apiKey: draftKey } : {}),
+        }),
+      });
+      const parsed = await parseApiJsonResponse<{
+        ok?: boolean;
+        source?: "live" | "catalog";
+        models?: DiscoveredOpenAiModelItem[];
+        erro?: string;
+      }>(res);
+      if (!parsed.ok || !parsed.data?.ok || !Array.isArray(parsed.data.models)) {
+        setOpenAiModelsError(
+          parsed.errorMessage ||
+            parsed.data?.erro ||
+            "Não foi possível consultar os modelos na API OpenAI."
+        );
+        return;
+      }
+      setOpenAiModels(parsed.data.models);
+      setOpenAiModelsSource(parsed.data.source === "live" ? "live" : "catalog");
+      setShowOpenAiExplorer(true);
+    } catch {
+      setOpenAiModelsError("Falha de rede ao consultar modelos OpenAI.");
+    } finally {
+      setLoadingOpenAiModels(false);
+    }
+  }
+
+  function applyOpenAiModelToSlot(model: DiscoveredOpenAiModelItem) {
+    setDrafts((prev) => {
+      const current = prev.openai;
+      if (model.category === "image") {
+        return {
+          ...prev,
+          openai: { ...current, imageModelOverride: model.id },
+        };
+      }
+      if (model.category === "tts") {
+        return {
+          ...prev,
+          openai: { ...current, audioModelOverride: model.id },
+        };
+      }
+      if (model.category === "transcribe") {
+        return {
+          ...prev,
+          openai: { ...current, transcribeModelOverride: model.id },
+        };
+      }
+      return {
+        ...prev,
+        openai: { ...current, modelOverride: model.id },
+      };
+    });
+  }
+
+  function isOpenAiModelSelectedInDraft(model: DiscoveredOpenAiModelItem): boolean {
+    const oa = drafts.openai;
+    if (model.category === "image") return oa.imageModelOverride.trim() === model.id;
+    if (model.category === "tts") return oa.audioModelOverride.trim() === model.id;
+    if (model.category === "transcribe") {
+      return oa.transcribeModelOverride.trim() === model.id;
+    }
+    return oa.modelOverride.trim() === model.id;
+  }
+
+  function getApplySlotLabel(
+    category: GeminiModelCategory | OpenAiModelCategory
+  ): string {
     if (category === "image") return "Definir p/ Imagens";
     if (category === "tts") return "Definir p/ Voz";
     if (category === "transcribe") return "Definir p/ Transcrição";
@@ -622,6 +779,7 @@ export default function UserApiKeysSettingsPanel({
   }
 
   const geminiSaved = savedByProvider.get("gemini");
+  const openAiSaved = savedByProvider.get("openai");
 
   return (
     <div className="space-y-4 rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
@@ -644,10 +802,10 @@ export default function UserApiKeysSettingsPanel({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-              Escolha qualquer modelo Gemini (incluindo Gemini 4, Gemini 3, Nano
-              Banana e TTS/Transcrição) ou outro provedor para{" "}
-              <strong>Artigos, Áudio &amp; Legendas e Ohóna Vídeo</strong>. Sem
-              chaves configuradas, a plataforma usa automaticamente as chaves
+              Escolha qualquer modelo Gemini (4, 3, Nano Banana, TTS/Transcribe)
+              ou OpenAI (GPT-6, GPT-5, GPT-Image-2.6, GPT-Audio, GPT-Transcribe)
+              para <strong>Artigos, Áudio &amp; Legendas e Ohóna Vídeo</strong>.
+              Sem chaves configuradas, a plataforma usa automaticamente as chaves
               padrão do sistema.
             </p>
           </div>
@@ -739,16 +897,16 @@ export default function UserApiKeysSettingsPanel({
               </button>
             </div>
 
-            {/* Atalho rápido: Gemini apenas para tudo vs chaves padrão */}
+            {/* Atalho rápido: Modo unificado Gemini, OpenAI ou sistema */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2.5 dark:border-indigo-900/50 dark:bg-indigo-950/35">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                  Modo Unificado Google Gemini
+                  Modo Unificado por Provedor
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Usa a sua chave Gemini para{" "}
-                  <strong>Texto, Imagens (Nano Banana) e Áudio/Transcrição</strong>{" "}
-                  em Artigos, Estúdio de Áudio e Ohóna Vídeo.
+                  Use só a sua chave Gemini ou só a sua chave OpenAI para{" "}
+                  <strong>Texto, Imagens e Áudio/Transcrição</strong> em
+                  Artigos, Estúdio de Áudio e Ohóna Vídeo.
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -777,6 +935,34 @@ export default function UserApiKeysSettingsPanel({
                     {isGeminiOnlyMode
                       ? "Gemini ativo p/ tudo"
                       : "Usar só Gemini (Tudo)"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingPrefs || loading}
+                  onClick={() => {
+                    if (!openAiSaved?.hasKey) {
+                      setExpandedProvider("openai");
+                    }
+                    void savePreferences({
+                      useCustomKeys: true,
+                      preferredTextProvider: "openai",
+                      preferredImageProvider: "openai",
+                      preferredAudioProvider: "openai",
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    isOpenAiOnlyMode
+                      ? "bg-indigo-600 text-white"
+                      : "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>
+                    {isOpenAiOnlyMode
+                      ? "OpenAI ativa p/ tudo"
+                      : "Usar só OpenAI (Tudo)"}
                   </span>
                 </button>
 
@@ -862,10 +1048,8 @@ export default function UserApiKeysSettingsPanel({
                       : ""}
                   </option>
                   <option value="openai">
-                    OpenAI (DALL·E 3 / GPT Image)
-                    {savedByProvider.get("openai")?.hasKey
-                      ? " (Configurada)"
-                      : ""}
+                    OpenAI (GPT-Image-2.6 / DALL·E 3)
+                    {openAiSaved?.hasKey ? " (Configurada)" : ""}
                   </option>
                 </select>
               </div>
@@ -904,10 +1088,8 @@ export default function UserApiKeysSettingsPanel({
                       : ""}
                   </option>
                   <option value="openai">
-                    OpenAI (Whisper)
-                    {savedByProvider.get("openai")?.hasKey
-                      ? " (Configurada)"
-                      : ""}
+                    OpenAI (TTS, GPT-Audio &amp; Transcribe)
+                    {openAiSaved?.hasKey ? " (Configurada)" : ""}
                   </option>
                 </select>
               </div>
@@ -931,6 +1113,7 @@ export default function UserApiKeysSettingsPanel({
                   testingProvider === entry.id ||
                   deletingProvider === entry.id;
                 const isGemini = entry.id === "gemini";
+                const isOpenAi = entry.id === "openai";
                 const supportsCustomImageModel =
                   entry.id === "gemini" ||
                   entry.id === "nvidia" ||
@@ -1425,6 +1608,308 @@ export default function UserApiKeysSettingsPanel({
                                               type="button"
                                               onClick={() =>
                                                 applyGeminiModelToSlot(model)
+                                              }
+                                              className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
+                                                selected
+                                                  ? "bg-indigo-600 text-white"
+                                                  : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                              }`}
+                                            >
+                                              {selected
+                                                ? "Selecionado"
+                                                : getApplySlotLabel(
+                                                    model.category
+                                                  )}
+                                            </button>
+                                          </div>
+                                        );
+                                      })
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : isOpenAi ? (
+                          <div className="space-y-3">
+                            {/* Escopo específico da chave OpenAI para Imagens vs Só Texto */}
+                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/45 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                              <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                                Escopo da sua chave OpenAI para Imagens
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                                Escolha se a sua chave OpenAI gera{" "}
+                                <strong>apenas texto/código</strong> (deixando
+                                imagens nas chaves padrão do sistema) ou{" "}
+                                <strong>texto e imagens (GPT-Image / DALL·E)</strong>.
+                              </p>
+                              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "system",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "system" ||
+                                    preferences.preferredImageProvider === "auto"
+                                      ? "border-indigo-500 bg-white text-indigo-700 dark:border-indigo-400 dark:bg-slate-900 dark:text-indigo-300"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Só texto com minha chave (imagens do sistema)
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "openai",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "openai"
+                                      ? "border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Texto + Imagens com minha chave OpenAI
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Campos de modelo por capacidade */}
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <FileText className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Texto, SEO &amp; Roteiro</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.modelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        modelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <ImageIcon className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Imagens (GPT-Image / DALL·E)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.imageModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        imageModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultImageModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <AudioLines className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Narração / Voz (TTS &amp; Audio)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.audioModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        audioModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultAudioModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <Mic className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Transcrição / Legendas</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.transcribeModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        transcribeModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultTranscribeModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Explorador & Pesquisa de qualquer modelo OpenAI */}
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShowOpenAiExplorer((prev) => !prev)
+                                  }
+                                  className="flex items-center gap-1.5 text-left text-[11px] font-bold text-slate-800 dark:text-slate-100"
+                                >
+                                  <Search className="h-3.5 w-3.5 text-indigo-500" />
+                                  <span>
+                                    Explorador de Modelos OpenAI (
+                                    {openAiModels.length})
+                                  </span>
+                                  <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
+                                    {openAiModelsSource === "live"
+                                      ? "Live da sua chave"
+                                      : "Catálogo completo"}
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={loadingOpenAiModels}
+                                  onClick={() => void handleDiscoverOpenAiModels()}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                                >
+                                  {loadingOpenAiModels ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="h-3 w-3" />
+                                  )}
+                                  <span>Carregar modelos da minha chave</span>
+                                </button>
+                              </div>
+
+                              {openAiModelsError && (
+                                <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                                  {openAiModelsError}
+                                </p>
+                              )}
+
+                              {showOpenAiExplorer && (
+                                <div className="mt-2.5 space-y-2.5">
+                                  <div className="relative flex items-center">
+                                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+                                    <input
+                                      type="text"
+                                      value={openAiSearch}
+                                      onChange={(e) =>
+                                        setOpenAiSearch(e.target.value)
+                                      }
+                                      placeholder="Pesquisar qualquer modelo OpenAI (ex: gpt-6, gpt-5, gpt-image-2.6, transcribe, audio, oss)…"
+                                      className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    />
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {OPENAI_CATEGORY_FILTERS.map((cat) => (
+                                      <button
+                                        key={cat.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setOpenAiCategoryFilter(cat.id)
+                                        }
+                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                          openAiCategoryFilter === cat.id
+                                            ? "border-indigo-500 bg-indigo-600 text-white"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {cat.label}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                                    {filteredOpenAiModels.length === 0 ? (
+                                      <p className="py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                                        Nenhum modelo corresponde à pesquisa. Pode
+                                        introduzir manualmente o ID exato nos
+                                        campos acima.
+                                      </p>
+                                    ) : (
+                                      filteredOpenAiModels.map((model) => {
+                                        const selected =
+                                          isOpenAiModelSelectedInDraft(model);
+                                        return (
+                                          <div
+                                            key={model.id}
+                                            className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                              selected
+                                                ? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40"
+                                                : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/90"
+                                            }`}
+                                          >
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
+                                                  {model.name}
+                                                </span>
+                                                <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                                  {model.id}
+                                                </code>
+                                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                                                  {model.family}
+                                                </span>
+                                                {model.source === "live" && (
+                                                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                                    <Radio className="h-2.5 w-2.5" />
+                                                    <span>Disponível</span>
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                                {model.description}
+                                              </p>
+                                            </div>
+
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                applyOpenAiModelToSlot(model)
                                               }
                                               className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
                                                 selected

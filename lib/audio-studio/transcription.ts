@@ -237,31 +237,44 @@ async function transcribeWithOpenAiWhisper(params: {
   mimeType: string;
   languageCode: string;
   apiKey: string;
+  model?: string;
 }): Promise<WhisperVerboseResponse> {
-  const form = new FormData();
-  const blob = new Blob([new Uint8Array(params.buffer)], {
-    type: params.mimeType,
-  });
-  form.append("file", blob, params.filename);
-  form.append("model", "whisper-1");
-  form.append("response_format", "verbose_json");
-  form.append("timestamp_granularities[]", "word");
-  form.append("timestamp_granularities[]", "segment");
-  form.append("language", params.languageCode);
+  const modelName = params.model?.trim() || "gpt-transcribe";
+  const supportsVerbose = modelName.toLowerCase() === "whisper-1";
 
-  const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-    },
-    body: form,
-    signal: AbortSignal.timeout(38_000),
-  });
+  const sendRequest = async (useVerbose: boolean) => {
+    const form = new FormData();
+    const blob = new Blob([new Uint8Array(params.buffer)], {
+      type: params.mimeType,
+    });
+    form.append("file", blob, params.filename);
+    form.append("model", modelName);
+    form.append("response_format", useVerbose ? "verbose_json" : "json");
+    if (useVerbose) {
+      form.append("timestamp_granularities[]", "word");
+      form.append("timestamp_granularities[]", "segment");
+    }
+    form.append("language", params.languageCode);
+
+    return fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${params.apiKey}`,
+      },
+      body: form,
+      signal: AbortSignal.timeout(38_000),
+    });
+  };
+
+  let res = await sendRequest(supportsVerbose);
+  if (!res.ok && supportsVerbose && res.status === 400) {
+    res = await sendRequest(false);
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
     throw new AudioTranscriptionError(
-      `OpenAI Whisper (${res.status}): ${
+      `OpenAI Audio (${modelName} · ${res.status}): ${
         errText.slice(0, 220) || "verifique a sua chave OpenAI nas Definições."
       }`,
       { statusCode: res.status, stage: "openai_api" }
@@ -430,6 +443,10 @@ export async function transcribeAudioStudioWav(params: {
   }
 
   if (openAiKey) {
+    const openAiTranscribeModel =
+      userAudioProvider?.provider === "openai"
+        ? userAudioProvider.transcribeModel?.trim()
+        : undefined;
     const combinedTextParts: string[] = [];
     const combinedSegments: AudioTranscriptionSegment[] = [];
     const combinedWords: AudioTranscriptionWord[] = [];
@@ -444,33 +461,63 @@ export async function transcribeAudioStudioWav(params: {
         mimeType: "audio/wav",
         languageCode: languageInfo.code,
         apiKey: openAiKey,
+        model: openAiTranscribeModel,
       });
 
       if (rawResponse.language) detectedLanguage = rawResponse.language;
-      if (rawResponse.text?.trim()) {
-        combinedTextParts.push(rawResponse.text.trim());
+      const chunkText = rawResponse.text?.trim() || "";
+      if (chunkText) {
+        combinedTextParts.push(chunkText);
       }
 
       const offset = chunk.offsetSeconds;
-      for (const seg of rawResponse.segments ?? []) {
-        const cleaned = seg.text?.trim();
-        if (!cleaned) continue;
-        combinedSegments.push({
-          id: combinedSegments.length + 1,
-          start: Number((seg.start + offset).toFixed(3)),
-          end: Number((seg.end + offset).toFixed(3)),
-          text: cleaned,
-        });
+      const chunkDuration = rawResponse.duration ?? chunk.durationSeconds;
+      const hasNativeSegments =
+        Array.isArray(rawResponse.segments) && rawResponse.segments.length > 0;
+      const hasNativeWords =
+        Array.isArray(rawResponse.words) && rawResponse.words.length > 0;
+
+      if (hasNativeSegments || hasNativeWords) {
+        for (const seg of rawResponse.segments ?? []) {
+          const cleaned = seg.text?.trim();
+          if (!cleaned) continue;
+          combinedSegments.push({
+            id: combinedSegments.length + 1,
+            start: Number((seg.start + offset).toFixed(3)),
+            end: Number((seg.end + offset).toFixed(3)),
+            text: cleaned,
+          });
+        }
+        for (const w of rawResponse.words ?? []) {
+          if (!w.word) continue;
+          combinedWords.push({
+            word: w.word.trim(),
+            start: Number((w.start + offset).toFixed(3)),
+            end: Number((w.end + offset).toFixed(3)),
+          });
+        }
+      } else if (chunkText) {
+        const estimated = estimateWordsAndSegmentsFromText(
+          chunkText,
+          chunkDuration
+        );
+        for (const seg of estimated.segments) {
+          combinedSegments.push({
+            id: combinedSegments.length + 1,
+            start: Number((seg.start + offset).toFixed(3)),
+            end: Number((seg.end + offset).toFixed(3)),
+            text: seg.text,
+          });
+        }
+        for (const w of estimated.words) {
+          combinedWords.push({
+            word: w.word,
+            start: Number((w.start + offset).toFixed(3)),
+            end: Number((w.end + offset).toFixed(3)),
+          });
+        }
       }
-      for (const w of rawResponse.words ?? []) {
-        if (!w.word) continue;
-        combinedWords.push({
-          word: w.word.trim(),
-          start: Number((w.start + offset).toFixed(3)),
-          end: Number((w.end + offset).toFixed(3)),
-        });
-      }
-      totalDuration += rawResponse.duration ?? chunk.durationSeconds;
+      totalDuration += chunkDuration;
     }
 
     return {
@@ -656,12 +703,17 @@ export async function transcribeAudioStudioDictation(params: {
   }
 
   if (openAiKey) {
+    const openAiTranscribeModel =
+      userAudioProvider?.provider === "openai"
+        ? userAudioProvider.transcribeModel?.trim()
+        : undefined;
     const rawResponse = await transcribeWithOpenAiWhisper({
       buffer: audioBuffer,
       filename,
       mimeType,
       languageCode: languageInfo.code,
       apiKey: openAiKey,
+      model: openAiTranscribeModel,
     });
     const text = (rawResponse.text ?? "").trim();
     if (!text) {

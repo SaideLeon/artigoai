@@ -10,16 +10,22 @@ import {
   isGeminiImageModelId,
   isGeminiTranscribeModelId,
   isGeminiTtsModelId,
+  isOpenAiImageModelId,
+  isOpenAiRealtimeModelId,
+  isOpenAiTranscribeModelId,
+  isOpenAiTtsModelId,
   isValidPreferredAudioProvider,
   isValidPreferredImageProvider,
   isValidPreferredTextProvider,
   isValidUserApiProviderId,
   maskApiKey,
+  OPENAI_MODEL_CATALOG,
   sanitizeModelOverride,
   USER_API_PROVIDER_CATALOG,
   USER_API_PROVIDER_MAP,
   type GeminiModelCategory,
   type MaskedUserApiKeyDto,
+  type OpenAiModelCategory,
   type PreferredAudioProvider,
   type PreferredImageProvider,
   type PreferredTextProvider,
@@ -1098,6 +1104,50 @@ export function pickUserGeminiTtsCredential(
   };
 }
 
+export type ResolvedUserTtsCredential = {
+  provider: "gemini" | "openai";
+  apiKey: string;
+  model: string;
+};
+
+export function pickUserTtsCredential(
+  runtime: UserRuntimeApiKeys | null
+): ResolvedUserTtsCredential | null {
+  if (!runtime) return null;
+  const pref = runtime.preferences.preferredAudioProvider ?? "auto";
+  if (pref === "system" || pref === "groq") return null;
+
+  if (pref === "openai") {
+    const oa = runtime.activeProviders.openai;
+    if (!oa?.apiKey?.trim()) return null;
+    const model =
+      oa.audioModel?.trim() ||
+      (isOpenAiTtsModelId(oa.model)
+        ? oa.model.trim()
+        : USER_API_PROVIDER_MAP.openai.defaultAudioModel || "gpt-4o-mini-tts");
+    return { provider: "openai", apiKey: oa.apiKey.trim(), model };
+  }
+
+  const gem = pickUserGeminiTtsCredential(runtime);
+  if (gem) {
+    return { provider: "gemini", apiKey: gem.apiKey, model: gem.model };
+  }
+
+  if (pref === "gemini") return null;
+
+  const oa = runtime.activeProviders.openai;
+  if (oa?.apiKey?.trim()) {
+    const model =
+      oa.audioModel?.trim() ||
+      (isOpenAiTtsModelId(oa.model)
+        ? oa.model.trim()
+        : USER_API_PROVIDER_MAP.openai.defaultAudioModel || "gpt-4o-mini-tts");
+    return { provider: "openai", apiKey: oa.apiKey.trim(), model };
+  }
+
+  return null;
+}
+
 export async function resolveRawKeyForTest(params: {
   admin: SupabaseClient;
   userId: string;
@@ -1295,6 +1345,132 @@ export async function discoverGeminiModelsForKey(
       source: "catalog",
       models: GEMINI_MODEL_CATALOG.map((m) => ({ ...m, source: "catalog" })),
     };
+  }
+
+  const hasLive = Array.from(merged.values()).some((m) => m.source === "live");
+  return {
+    source: hasLive ? "live" : "catalog",
+    models: Array.from(merged.values()),
+  };
+}
+
+export type DiscoveredOpenAiModelDto = {
+  id: string;
+  name: string;
+  family:
+    | "GPT-6"
+    | "GPT-5"
+    | "GPT-4"
+    | "GPT-Image"
+    | "Audio & Realtime"
+    | "Open-Weight & Outros";
+  category: OpenAiModelCategory;
+  description: string;
+  recommended?: boolean;
+  source: "live" | "catalog";
+};
+
+function inferOpenAiCategory(id: string): OpenAiModelCategory {
+  if (isOpenAiImageModelId(id)) return "image";
+  if (isOpenAiTranscribeModelId(id)) return "transcribe";
+  if (isOpenAiTtsModelId(id)) return "tts";
+  if (isOpenAiRealtimeModelId(id)) return "live";
+  return "text";
+}
+
+function inferOpenAiFamily(
+  id: string
+): DiscoveredOpenAiModelDto["family"] {
+  const lower = id.toLowerCase();
+  if (isOpenAiImageModelId(lower)) return "GPT-Image";
+  if (
+    isOpenAiTtsModelId(lower) ||
+    isOpenAiTranscribeModelId(lower) ||
+    isOpenAiRealtimeModelId(lower)
+  ) {
+    return "Audio & Realtime";
+  }
+  if (lower.startsWith("gpt-6")) return "GPT-6";
+  if (lower.startsWith("gpt-5")) return "GPT-5";
+  if (lower.startsWith("gpt-4") || lower.startsWith("chatgpt-4")) return "GPT-4";
+  return "Open-Weight & Outros";
+}
+
+export async function discoverOpenAiModelsForKey(
+  apiKey?: string | null
+): Promise<{
+  source: "live" | "catalog";
+  models: DiscoveredOpenAiModelDto[];
+}> {
+  const catalogById = new Map(OPENAI_MODEL_CATALOG.map((m) => [m.id, m]));
+  const cleanKey = (apiKey ?? "").trim();
+
+  if (!cleanKey) {
+    return {
+      source: "catalog",
+      models: OPENAI_MODEL_CATALOG.map((m) => ({ ...m, source: "catalog" })),
+    };
+  }
+
+  const merged = new Map<string, DiscoveredOpenAiModelDto>();
+  try {
+    const res = await fetch("https://api.openai.com/v1/models", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${cleanKey}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      if (res.status === 401 || res.status === 403) {
+        throw new Error(
+          `A chave OpenAI foi rejeitada ao listar modelos (HTTP ${res.status}): ${
+            body.slice(0, 160) || "verifique se a chave está ativa."
+          }`
+        );
+      }
+    } else {
+      const payload = (await res.json()) as {
+        data?: Array<{ id?: string; owned_by?: string }>;
+      };
+
+      for (const raw of payload.data ?? []) {
+        const id = (raw.id ?? "").trim();
+        if (!id) continue;
+        const lower = id.toLowerCase();
+        if (lower.includes("embedding") || lower.includes("moderation")) {
+          continue;
+        }
+        const curated = catalogById.get(id);
+        merged.set(id, {
+          id,
+          name: curated?.name || id,
+          family: curated?.family || inferOpenAiFamily(id),
+          category: curated?.category ?? inferOpenAiCategory(id),
+          description:
+            curated?.description ||
+            "Modelo disponível na sua conta OpenAI API.",
+          recommended: curated?.recommended,
+          source: "live",
+        });
+      }
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes("A chave OpenAI foi rejeitada")
+    ) {
+      throw err;
+    }
+  }
+
+  for (const item of OPENAI_MODEL_CATALOG) {
+    if (!merged.has(item.id)) {
+      merged.set(item.id, { ...item, source: "catalog" });
+    }
   }
 
   const hasLive = Array.from(merged.values()).some((m) => m.source === "live");

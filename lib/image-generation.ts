@@ -1042,16 +1042,51 @@ export async function generateNvidiaImage(
 
 export async function generateOpenAiImage(
   prompt: string,
-  options: { apiKey: string; model?: string }
+  options: { apiKey: string; model?: string; width?: number; height?: number }
 ): Promise<{ url: string; model: string; width: number; height: number }> {
+  const rawModel = options.model?.trim() || "";
   const model =
-    options.model?.trim().toLowerCase().includes("image") ||
-    options.model?.trim().toLowerCase().includes("dall-e")
-      ? options.model.trim()
-      : "dall-e-3";
-  const isGptImage = model.startsWith("gpt-image");
-  const size = isGptImage ? "1536x1024" : "1792x1024";
-  const [width, height] = isGptImage ? [1536, 1024] : [1792, 1024];
+    rawModel.toLowerCase().includes("image") ||
+    rawModel.toLowerCase().includes("dall-e")
+      ? rawModel
+      : "gpt-image-2.6-flare";
+  const isGptImage = model.toLowerCase().startsWith("gpt-image");
+  const targetRatio =
+    (options.width ?? NVIDIA_IMAGE_WIDTH) /
+    Math.max(1, options.height ?? NVIDIA_IMAGE_HEIGHT);
+
+  let size: string;
+  let width: number;
+  let height: number;
+  if (isGptImage) {
+    if (targetRatio < 0.74) {
+      size = "1024x1536";
+      width = 1024;
+      height = 1536;
+    } else if (targetRatio <= 1.25) {
+      size = "1024x1024";
+      width = 1024;
+      height = 1024;
+    } else {
+      size = "1536x1024";
+      width = 1536;
+      height = 1024;
+    }
+  } else {
+    if (targetRatio < 0.74) {
+      size = "1024x1792";
+      width = 1024;
+      height = 1792;
+    } else if (targetRatio <= 1.25) {
+      size = "1024x1024";
+      width = 1024;
+      height = 1024;
+    } else {
+      size = "1792x1024";
+      width = 1792;
+      height = 1024;
+    }
+  }
 
   const response = await fetch("https://api.openai.com/v1/images/generations", {
     method: "POST",
@@ -1452,6 +1487,8 @@ export async function generateImageWithProvider(
     const out = await generateOpenAiImage(prompt, {
       apiKey: userImageProvider.apiKey,
       model: userImageProvider.imageModel || userImageProvider.model,
+      width: options?.width,
+      height: options?.height,
     });
     return {
       url: out.url,
