@@ -866,6 +866,7 @@ export default function HybridVideoWorkspace({
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
+        if (ENABLE_CAMERA_FX) {
         const motion = scene.cameraMotion || "zoom";
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensity ?? 0.3, 0.15, 0.65);
