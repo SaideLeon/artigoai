@@ -238,7 +238,7 @@ export default function LandingPage() {
               A tua próxima ideia merece ser um <span className="text-[#5B4AF4]">vídeo.</span>
             </h1>
             <p className="mt-5 text-lg text-slate-600 dark:text-slate-300 max-w-xl">
-              Transforma uma narração ou um texto num vídeo com cenas visuais geradas por IA, legendas sincronizadas e destaques em Kinetic Typography. Prepara conteúdos para YouTube e redes sociais sem precisares de montar cada cena manualmente.
+              Transforma a tua narração num vídeo com cenas visuais geradas por IA, legendas sincronizadas e destaques em Kinetic Typography. Prepara conteúdos para YouTube e redes sociais sem precisares de montar cada cena manualmente.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
@@ -606,7 +606,7 @@ export default function LandingPage() {
                 Mulebi
               </Link>
               <p className="mt-3.5 text-sm max-w-xs">
-                Criação audiovisual com IA para transformar narrações e ideias em vídeos. O estúdio de artigos continua disponível como ferramenta complementar.
+                Criação audiovisual com IA para transformar narrações e ideias em vídeos. O estúdio de artigos continua disponível como ferramenta complementar, incluindo os fluxos de publicação já existentes.
               </p>
             </div>
             <FooterCol title="Produto" links={[
