@@ -259,26 +259,29 @@ export default function LandingPage() {
             <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-[#5B4AF4]/20 via-violet-400/10 to-transparent blur-2xl" />
             <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-[#11152d] shadow-[0_24px_80px_rgba(30,36,72,0.22)] text-white">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                <div className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-rose-400" /><span className="size-2.5 rounded-full bg-amber-300" /><span className="size-2.5 rounded-full bg-emerald-400" /><span className="ml-2 text-xs text-slate-300">Ohóna Vídeo · prévia ilustrativa</span></div>
-                <span className="text-[10px] uppercase tracking-widest text-violet-200">AI Video Engine</span>
+                <div className="flex items-center gap-2">
+                  <span className="size-2.5 rounded-full bg-rose-400" />
+                  <span className="size-2.5 rounded-full bg-amber-300" />
+                  <span className="size-2.5 rounded-full bg-emerald-400" />
+                  <span className="ml-2 text-xs text-slate-300">Demonstração real · Ohóna Vídeo</span>
+                </div>
+                <span className="text-[10px] uppercase tracking-widest text-violet-200">60 segundos</span>
               </div>
-              <div className="p-4 sm:p-6">
-                <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-950 via-[#30256d] to-slate-900 flex items-center justify-center">
-                  <div className="absolute inset-0 opacity-40" style={{backgroundImage:"radial-gradient(circle at 25% 25%, #a78bfa 0, transparent 28%), radial-gradient(circle at 75% 70%, #60a5fa 0, transparent 30%)"}} />
-                  <div className="relative text-center px-5">
-                    <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10 backdrop-blur"><Mic className="size-7 text-violet-200" /></div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-200">Da narração à imagem</p>
-                    <p className="mt-2 text-xl sm:text-2xl font-extrabold">Uma história.<br/>Muitas cenas.</p>
-                    <p className="mt-2 text-xs text-slate-300">Imagens, ritmo, legendas e destaques visuais.</p>
-                  </div>
-                  <span className="absolute bottom-3 right-3 rounded-md bg-black/60 px-2 py-1 text-[10px] font-semibold">16:9 · vídeo horizontal</span>
+              <div className="p-3 sm:p-4">
+                <video
+                  className="block aspect-video w-full rounded-2xl bg-black object-contain"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label="Demonstração de um vídeo criado com o Ohóna Vídeo"
+                >
+                  <source src="/videos/ohona-demonstracao-60s.mp4" type="video/mp4" />
+                  O teu navegador não suporta a reprodução de vídeo.
+                </video>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-300">
+                  <span>Um exemplo criado com o próprio Ohóna Vídeo.</span>
+                  <span className="font-semibold text-violet-200">Full HD convertido para 720p · 16:9</span>
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-2">
-                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><ImageIcon className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Cenas com IA</p><p className="mt-1 text-[10px] text-slate-400">Direção visual</p></div>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><FileText className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Legendas</p><p className="mt-1 text-[10px] text-slate-400">Sincronizadas</p></div>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><Sparkles className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Kinetic</p><p className="mt-1 text-[10px] text-slate-400">Destaques</p></div>
-                </div>
-                <div className="mt-4 flex items-center justify-between text-xs text-slate-300"><span>Do áudio ao vídeo final</span><span className="font-bold text-violet-200">Ohóna Vídeo</span></div>
               </div>
             </div>
           </div>
