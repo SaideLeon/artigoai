@@ -77,7 +77,7 @@ CRITÉRIOS DE DIREÇÃO:
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : "9:16"}","transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : "9:16"}","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"fog","environmentIntensity":0.2,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC necessárias. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição. Não agrupe várias mudanças visuais numa única imagem.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
@@ -95,10 +95,10 @@ Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC ne
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
         kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 1200) : "",
         imagePrompt: typeof s.imagePrompt === "string" ? s.imagePrompt.slice(0, 1200) : "",
-        cameraMotion: ["zoom","pan","tilt","tracking","diagonal","parallax","rack-focus","light-sweep"].includes(String(s.cameraMotion)) ? String(s.cameraMotion) : "pan",
-        cameraDirection: ["left","right","up","down","diagonal"].includes(String(s.cameraDirection)) ? String(s.cameraDirection) : "right",
+        cameraMotion: (["zoom","pan","tilt","tracking","diagonal","parallax","rack-focus","light-sweep"].includes(String(s.cameraMotion)) ? String(s.cameraMotion) : "pan") as HybridPlanScene["cameraMotion"],
+        cameraDirection: (["left","right","up","down","diagonal"].includes(String(s.cameraDirection)) ? String(s.cameraDirection) : "right") as HybridPlanScene["cameraDirection"],
         cameraIntensity: Math.max(0.15, Math.min(0.65, Number(s.cameraIntensity) || 0.3)),
-        environmentEffect: ["none","dust","fog","rain","snow","smoke"].includes(String(s.environmentEffect)) ? String(s.environmentEffect) : "none",
+        environmentEffect: (["none","dust","fog","rain","snow","smoke"].includes(String(s.environmentEffect)) ? String(s.environmentEffect) : "none") as HybridPlanScene["environmentEffect"],
         environmentIntensity: Math.max(0, Math.min(0.5, Number(s.environmentIntensity) || 0)),
         transition: (s.transition === "fade" || s.transition === "wipe" ? s.transition : "cut") as HybridPlanScene["transition"],
         reason: typeof s.reason === "string" ? s.reason.slice(0, 220) : "",
