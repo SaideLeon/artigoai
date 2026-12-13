@@ -1942,8 +1942,8 @@ export default function HybridVideoWorkspace({
       if (!spoken) return;
       setDirectorCommand(spoken);
       const wordNumbers: Record<string, number> = { uma: 1, um: 1, duas: 2, dois: 2, tres: 3, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
-      const numeric = spoken.match(/\b(\d+)\s*(?:imagens?|cenas?|partes?)\b/i);
-      const written = spoken.match(/\b(uma|um|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\s+(?:imagens?|cenas?|partes?)\b/i);
+      const numeric = spoken.match(/\b(?:em|para)\s+(\d+)\b/i) || spoken.match(/\b(\d+)\s*(?:imagens?|cenas?|partes?)\b/i);
+      const written = spoken.match(/\b(?:em|para)\s+(uma|um|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\b/i) || spoken.match(/\b(uma|um|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\s+(?:imagens?|cenas?|partes?)\b/i);
       const requested = numeric ? Number(numeric[1]) : written ? wordNumbers[written[1].toLocaleLowerCase("pt-PT")] : null;
       if (requested && requested > 0) resizeDirectorParts(requested);
       setStatus(requested ? "Comando de voz recebido. A quantidade de imagens foi atualizada; revê as descrições individuais." : "Comando de voz recebido. O diretor usará esta orientação ao preparar a cena.");
