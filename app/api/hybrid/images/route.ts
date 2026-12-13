@@ -57,9 +57,14 @@ export async function POST(request: Request) {
     const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0,4000) : "";
     const videoId = segment(body.videoId);
     const sceneId = segment(body.sceneId);
-    const format = body.format === "horizontal" ? "horizontal" : "vertical";
-    const imgWidth = format === "horizontal" ? 1344 : 768;
-    const imgHeight = format === "horizontal" ? 768 : 1344;
+    const format =
+      body.format === "horizontal"
+        ? "horizontal"
+        : body.format === "square"
+        ? "square"
+        : "vertical";
+    const imgWidth = format === "horizontal" ? 1344 : format === "square" ? 1024 : 768;
+    const imgHeight = format === "horizontal" ? 768 : format === "square" ? 1024 : 1344;
     if (!prompt || !videoId || !sceneId) return NextResponse.json({ erro: "Prompt, vídeo e cena são obrigatórios." }, { status: 400 });
 
     const { supabase, user } = await context();

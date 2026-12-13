@@ -50,7 +50,12 @@ export async function POST(req: Request) {
       .filter(word => typeof word.w === "string" && Number.isFinite(Number(word.ini)) && Number.isFinite(Number(word.fim)))
       .map(word => ({ word: String(word.w).slice(0, 100), start: Number(word.ini), end: Number(word.fim) }))
       .filter(word => word.end > start && word.start < end).slice(0, 8000);
-    const format = body.format === "vertical" ? "vertical 9:16" : "horizontal 16:9";
+    const format =
+      body.format === "vertical"
+        ? "vertical 9:16"
+        : body.format === "square"
+        ? "quadrado 1:1"
+        : "horizontal 16:9";
     const style = typeof body.style === "string" ? body.style.slice(0, 500) : "fotografia cinematográfica realista";
     const command = typeof body.command === "string" ? body.command.slice(0, 1500) : "";
     const narration = typeof scene.narration === "string" ? scene.narration.slice(0, 5000) : "";

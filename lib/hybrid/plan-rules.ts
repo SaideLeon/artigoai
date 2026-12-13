@@ -45,12 +45,14 @@ function buildFallbackKineticText(narration: string): string {
 
 function buildFallbackImagePrompt(
   scene: HybridPlanScene,
-  format: "vertical" | "horizontal" = "vertical"
+  format: "vertical" | "horizontal" | "square" = "vertical"
 ): string {
   const base = (scene.visualGoal || scene.narration || "").trim();
   const orientation =
     format === "horizontal"
       ? "horizontal widescreen 16:9"
+      : format === "square"
+      ? "quadrado 1:1"
       : "vertical 9:16";
   return base
     ? `Fotografia cinematográfica ${orientation} representando: ${base}. Iluminação natural dramática, profundidade de campo, sem texto, sem letras, sem logótipos.`
@@ -60,7 +62,7 @@ function buildFallbackImagePrompt(
 export function normalizeHybridScenes(
   inputScenes: HybridPlanScene[],
   duration: number,
-  format: "vertical" | "horizontal" = "vertical"
+  format: "vertical" | "horizontal" | "square" = "vertical"
 ): HybridPlanScene[] {
   if (!inputScenes.length) return [];
 

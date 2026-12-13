@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AudioLines, BrainCircuit, Check, Clipboard, Clock3, Download, FileArchive, FileAudio,
-  Film, Image as ImageIcon, Loader2, Mic, Music, Pause, Play,
-  RectangleHorizontal, RectangleVertical, RefreshCw, SlidersHorizontal, Sparkles, Square, Video, Volume2, X,
+  Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
+  Film, Image as ImageIcon, Loader2, Maximize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
+  RefreshCw, RotateCcw, Settings, SlidersHorizontal, Smartphone, Sparkles, Square, Type, Upload,
+  Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
@@ -67,7 +68,9 @@ type HybridVideoWorkspaceProps = {
   onConsumeExternalPackage?: (id: string) => void;
 };
 
-type VideoFormat = "vertical" | "horizontal";
+type VideoFormat = "vertical" | "horizontal" | "square";
+type ExportQuality = "1080p" | "720p" | "480p";
+type ExportContainer = "auto" | "mp4" | "webm";
 type ImageStyleId = "cinematic" | "photorealistic" | "illustration" | "digital-art" | "watercolor" | "oil-painting" | "3d-render" | "anime" | "documentary";
 const IMAGE_STYLES: Array<{ id: ImageStyleId; label: string; description: string; hint: string }> = [
 { id: "cinematic", label: "Cinematográfico", description: "fotografia cinematográfica realista, iluminação dramática natural, profundidade de campo, composição de filme e cores sofisticadas", hint: "Realista, dramático e envolvente" },
@@ -82,26 +85,39 @@ const IMAGE_STYLES: Array<{ id: ImageStyleId; label: string; description: string
 ];
 function getImageStyle(id: ImageStyleId) { return IMAGE_STYLES.find(style => style.id === id) ?? IMAGE_STYLES[0]; }
 
-function getVideoDimensions(format: VideoFormat) {
-  return format === "horizontal"
-    ? {
-        W: 1920,
-        H: 1080,
-        imgW: 1344,
-        imgH: 768,
-        aspectLabel: "16:9",
-        aspectClass: "aspect-video",
-        promptDesc: "Fotografia cinematográfica horizontal widescreen 16:9",
-      }
-    : {
-        W: 1080,
-        H: 1920,
-        imgW: 768,
-        imgH: 1344,
-        aspectLabel: "9:16",
-        aspectClass: "aspect-[9/16]",
-        promptDesc: "Fotografia cinematográfica vertical 9:16",
-      };
+function getVideoDimensions(format: VideoFormat, quality: ExportQuality = "1080p") {
+  const scale = quality === "480p" ? 480 / 1080 : quality === "720p" ? 720 / 1080 : 1;
+  if (format === "horizontal") {
+    return {
+      W: Math.round(1920 * scale),
+      H: Math.round(1080 * scale),
+      imgW: 1344,
+      imgH: 768,
+      aspectLabel: "16:9",
+      aspectClass: "aspect-video",
+      promptDesc: "Fotografia cinematográfica horizontal widescreen 16:9",
+    };
+  }
+  if (format === "square") {
+    return {
+      W: Math.round(1080 * scale),
+      H: Math.round(1080 * scale),
+      imgW: 1024,
+      imgH: 1024,
+      aspectLabel: "1:1",
+      aspectClass: "aspect-square",
+      promptDesc: "Fotografia cinematográfica quadrada 1:1",
+    };
+  }
+  return {
+    W: Math.round(1080 * scale),
+    H: Math.round(1920 * scale),
+    imgW: 768,
+    imgH: 1344,
+    aspectLabel: "9:16",
+    aspectClass: "aspect-[9/16]",
+    promptDesc: "Fotografia cinematográfica vertical 9:16",
+  };
 }
 
 const ENABLE_CAMERA_FX = true;
@@ -528,15 +544,27 @@ export default function HybridVideoWorkspace({
   const dustBySceneRef = useRef<Record<string, DustParticle[]>>({});
   const dustCountRef = useRef<number>(Math.max(DUST_MIN_COUNT, DUST_COUNT));
 
+  const stageContainerRef = useRef<HTMLDivElement>(null);
+  const [projectTitle, setProjectTitle] = useState("Meu Projeto de Vídeo");
+  const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
+  const [exportQuality, setExportQuality] = useState<ExportQuality>("1080p");
+  const [exportContainer, setExportContainer] = useState<ExportContainer>("mp4");
+  const [showWatermark, setShowWatermark] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [autoYoutubePack, setAutoYoutubePack] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
   const [imageStyle, setImageStyle] = useState<ImageStyleId>("cinematic");
   const videoFormatRef = useRef<VideoFormat>("horizontal");
-  const canvasDims = getVideoDimensions(videoFormat);
+  const exportQualityRef = useRef<ExportQuality>("1080p");
+  const showWatermarkRef = useRef(false);
+  const showCaptionsRef = useRef(true);
+  const autoYoutubePackRef = useRef(true);
+  const canvasDims = getVideoDimensions(videoFormat, exportQuality);
   const [audio, setAudio] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
   const [audioBytes, setAudioBytes] = useState<Uint8Array | null>(null);
-  const [audioMime, setAudioMime] = useState("audio/mpeg");
   const [words, setWords] = useState<WhiteboardWord[]>([]);
   const [duration, setDuration] = useState(0);
   const [notes, setNotes] = useState("");
@@ -551,7 +579,7 @@ export default function HybridVideoWorkspace({
   const [directorBusy, setDirectorBusy] = useState(false);
   const [directorPrepared, setDirectorPrepared] = useState(false);
   const [visualTab, setVisualTab] = useState<"preview" | "library">("preview");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(true);
   const [editorTab, setEditorTab] = useState<"video" | "audio" | "captions" | "kinetic" | "images" | "themes">("video");
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -579,6 +607,9 @@ export default function HybridVideoWorkspace({
   const [previewWithVoice, setPreviewWithVoice] = useState(true);
   const [previewTrackId, setPreviewTrackId] = useState<number | null>(null);
   const [hasVoiceBuffer, setHasVoiceBuffer] = useState(false);
+  const [timelineWaveform, setTimelineWaveform] = useState<number[]>(() =>
+    Array.from({ length: 72 }, (_, i) => 22 + ((i * 19) % 72)),
+  );
 
   const activeBgmUrl =
     selectedTrack === -1
@@ -593,6 +624,14 @@ export default function HybridVideoWorkspace({
     subtitleChunksRef.current = buildImageSubtitleChunks(words);
   }, [words]);
   useEffect(() => { durationRef.current = duration; }, [duration]);
+  useEffect(() => { showWatermarkRef.current = showWatermark; }, [showWatermark]);
+  useEffect(() => { showCaptionsRef.current = showCaptions; }, [showCaptions]);
+  useEffect(() => { autoYoutubePackRef.current = autoYoutubePack; }, [autoYoutubePack]);
+  useEffect(() => { exportQualityRef.current = exportQuality; }, [exportQuality]);
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = isMuted;
+    if (bgmRef.current) bgmRef.current.muted = isMuted;
+  }, [isMuted]);
   useEffect(() => {
     soundtrackVolumeRef.current = soundtrackVolume;
     if (bgmRef.current && !playingRef.current) {
@@ -709,9 +748,10 @@ export default function HybridVideoWorkspace({
     ctx.restore();
   }, []);
 
-  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number, _scene: Scene) => {
-    const W = ctx.canvas.width || getVideoDimensions(videoFormatRef.current).W;
-    const H = ctx.canvas.height || getVideoDimensions(videoFormatRef.current).H;
+  const drawKinetic = useCallback((ctx: CanvasRenderingContext2D, time: number) => {
+    const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
+    const W = ctx.canvas.width || dims.W;
+    const H = ctx.canvas.height || dims.H;
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, H);
     drawKineticWord(ctx, time);
@@ -744,11 +784,13 @@ export default function HybridVideoWorkspace({
       }
     }
 
-    const W = ctx.canvas.width || getVideoDimensions(videoFormatRef.current).W;
-    const H = ctx.canvas.height || getVideoDimensions(videoFormatRef.current).H;
+    const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
+    const W = ctx.canvas.width || dims.W;
+    const H = ctx.canvas.height || dims.H;
     const isHorizontal = W > H;
-    const maxTextWidth = isHorizontal ? Math.min(1360, W - 260) : W - 150;
-    let fontSize = isHorizontal ? 48 : 52;
+    const scaleFactor = Math.max(0.42, Math.min(W, H) / 1080);
+    const maxTextWidth = isHorizontal ? Math.min(W * 0.72, W - Math.round(240 * scaleFactor)) : W - Math.round(140 * scaleFactor);
+    let fontSize = Math.round((isHorizontal ? 48 : 52) * scaleFactor);
 
     ctx.save();
     const layoutLines = (size: number) => {
@@ -789,8 +831,9 @@ export default function HybridVideoWorkspace({
     };
 
     let layout = layoutLines(fontSize);
+    const minSubFont = Math.max(18, Math.round(38 * scaleFactor));
     while (
-      fontSize > 38 &&
+      fontSize > minSubFont &&
       layout.lines.some(line => line.width > maxTextWidth)
     ) {
       fontSize -= 2;
@@ -799,9 +842,9 @@ export default function HybridVideoWorkspace({
 
     const lineHeight = Math.round(fontSize * 1.28);
     const maxLineWidth = Math.max(...layout.lines.map(line => line.width));
-    const padX = 32;
-    const padY = 18;
-    const boxW = Math.min(W - 88, maxLineWidth + padX * 2);
+    const padX = Math.round(32 * scaleFactor);
+    const padY = Math.round(18 * scaleFactor);
+    const boxW = Math.min(W - Math.round(88 * scaleFactor), maxLineWidth + padX * 2);
     const boxH = layout.lines.length * lineHeight + padY * 2;
     const fadeIn = clamp((time - chunk.startTime) / 0.12, 0, 1);
     const offsetY = (1 - fadeIn) * 6;
@@ -851,7 +894,7 @@ export default function HybridVideoWorkspace({
     if (!scene) return;
 
     if (scene.engine === "kinetic") {
-      drawKinetic(ctx, t, scene);
+      drawKinetic(ctx, t);
     } else {
       const source = preparedImageRefs.current[scene.id] || imageRefs.current[scene.id];
       const srcW = source
@@ -1035,7 +1078,7 @@ export default function HybridVideoWorkspace({
         ctx.rect(0, 0, canvas.width * p, canvas.height);
         ctx.clip();
         const previous = list[index - 1];
-        if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03), previous);
+        if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03));
         else {
           const previousImage = preparedImageRefs.current[previous.id] || imageRefs.current[previous.id];
           const prevW = previousImage
@@ -1067,13 +1110,40 @@ export default function HybridVideoWorkspace({
         ctx.restore();
       }
     }
-    if (scene.engine !== "kinetic") {
+    if (scene.engine !== "kinetic" && showCaptionsRef.current) {
       drawImageSubtitle(ctx, t);
     }
-
-    // Os motores são exclusivos por cena: no Whiteboard, o lápis e os desenhos
-    // ocupam o ecrã sem a camada cinética. A tipografia colorida só aparece
-    // nas cenas Kinetic, incluindo os segmentos de fundo preto.
+    if (showWatermarkRef.current) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const wmScale = Math.max(0.45, Math.min(W, H) / 1080);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      const pad = Math.round(32 * wmScale);
+      const pillH = Math.round(44 * wmScale);
+      const fontSz = Math.round(22 * wmScale);
+      ctx.font = `800 ${fontSz}px "Plus Jakarta Sans", "Inter", Arial, sans-serif`;
+      const textW = ctx.measureText("Ohóna Vídeo").width;
+      const pillW = Math.round(textW + 56 * wmScale);
+      drawRoundedBoxPath(ctx, pad, pad, pillW, pillH, 12 * wmScale);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.52)";
+      ctx.fill();
+      ctx.fillStyle = "#5B4AF4";
+      ctx.beginPath();
+      const ix = pad + 16 * wmScale;
+      const iy = pad + pillH / 2;
+      const ir = 8 * wmScale;
+      ctx.moveTo(ix, iy - ir);
+      ctx.lineTo(ix + ir * 1.5, iy);
+      ctx.lineTo(ix, iy + ir);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Ohóna Vídeo", pad + 38 * wmScale, iy);
+      ctx.restore();
+    }
 
   }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
 
@@ -1099,9 +1169,9 @@ export default function HybridVideoWorkspace({
     setAudioUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
     setAudio(file);
     setAudioBytes(bytes);
-    setAudioMime(mime);
     voiceAudioBufferRef.current = null;
     setHasVoiceBuffer(false);
+    setTimelineWaveform(Array.from({ length: 72 }, (_, i) => 22 + ((i * 19) % 72)));
 
     let decodedBuffer: AudioBuffer | null = null;
     try {
@@ -1114,6 +1184,19 @@ export default function HybridVideoWorkspace({
           decodedBuffer = await ctx.decodeAudioData(bytes.slice().buffer);
           voiceAudioBufferRef.current = decodedBuffer;
           setHasVoiceBuffer(true);
+          if (decodedBuffer && decodedBuffer.length > 0) {
+            const data = decodedBuffer.getChannelData(0);
+            const step = Math.max(1, Math.floor(data.length / 72));
+            setTimelineWaveform(
+              Array.from({ length: 72 }, (_, i) => {
+                let peak = 0;
+                for (let j = i * step; j < Math.min(data.length, (i + 1) * step); j++) {
+                  peak = Math.max(peak, Math.abs(data[j]));
+                }
+                return Math.max(12, Math.round(peak * 100));
+              }),
+            );
+          }
         } finally {
           void ctx.close().catch(() => {});
         }
@@ -1122,6 +1205,7 @@ export default function HybridVideoWorkspace({
       decodedBuffer = null;
       voiceAudioBufferRef.current = null;
       setHasVoiceBuffer(false);
+      setTimelineWaveform(Array.from({ length: 72 }, (_, i) => 22 + ((i * 19) % 72)));
     }
 
     if (suppliedSrt?.trim() || suppliedTiming?.words?.length) {
@@ -1516,8 +1600,12 @@ export default function HybridVideoWorkspace({
         await Promise.all(workers);
       }
       setCurrent(0);
-      setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
-      void generateYoutubeAssets();
+      if (autoYoutubePackRef.current) {
+        setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
+        void generateYoutubeAssets();
+      } else {
+        setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. Vídeo pronto para pré-visualização.`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao criar o vídeo no Ohóna vídeo.");
       setStatus("");
@@ -1733,9 +1821,10 @@ export default function HybridVideoWorkspace({
 
   useEffect(() => {
     videoFormatRef.current = videoFormat;
+    exportQualityRef.current = exportQuality;
     mistAssetsRef.current = null;
     dustBySceneRef.current = {};
-    const dims = getVideoDimensions(videoFormat);
+    const dims = getVideoDimensions(videoFormat, exportQuality);
     const entries = Object.entries(imageRefs.current);
     let cancelled = false;
     if (entries.length > 0) {
@@ -1755,7 +1844,7 @@ export default function HybridVideoWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [videoFormat, renderFrame]);
+  }, [videoFormat, exportQuality, renderFrame]);
 
   useEffect(() => {
     playingRef.current = playing;
@@ -1764,7 +1853,7 @@ export default function HybridVideoWorkspace({
   useEffect(() => {
     if (!scenes.length || playingRef.current) return;
     renderFrame(current);
-  }, [scenes, current, renderFrame]);
+  }, [scenes, current, showWatermark, showCaptions, renderFrame]);
 
   useEffect(() => {
     if (!playing) return;
@@ -2141,15 +2230,24 @@ export default function HybridVideoWorkspace({
         ...videoStream.getVideoTracks(),
         ...audioStream.getAudioTracks(),
       ]);
-      const mime = [
+      const mp4Mimes = [
         "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
         "video/mp4",
+      ];
+      const webmMimes = [
         "video/webm;codecs=vp9,opus",
         "video/webm;codecs=vp8,opus",
         "video/webm",
-      ].find(type => MediaRecorder.isTypeSupported(type));
+      ];
+      const mimeOrder =
+        exportContainer === "webm"
+          ? [...webmMimes, ...mp4Mimes]
+          : [...mp4Mimes, ...webmMimes];
+      const mime = mimeOrder.find(type => MediaRecorder.isTypeSupported(type));
       if (!mime) throw new Error("O navegador não oferece um formato de gravação compatível.");
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 7_000_000 });
+      const videoBitsPerSecond =
+        exportQuality === "480p" ? 2_200_000 : exportQuality === "720p" ? 4_200_000 : 7_000_000;
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond });
       const chunks: BlobPart[] = [];
       const finished = new Promise<void>((resolve, reject) => {
         recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -2190,363 +2288,1953 @@ export default function HybridVideoWorkspace({
   }
 
 
-  const timelineWaveform = (() => { const buffer = voiceAudioBufferRef.current; if (!buffer || !buffer.length) return Array.from({ length: 72 }, (_, i) => 18 + ((i * 17) % 73)); const data = buffer.getChannelData(0); const step = Math.max(1, Math.floor(data.length / 72)); return Array.from({ length: 72 }, (_, i) => { let peak = 0; for (let j = i * step; j < Math.min(data.length, (i + 1) * step); j++) peak = Math.max(peak, Math.abs(data[j])); return Math.max(8, Math.round(peak * 100)); }); })();
+  const timelineTotal = duration > 0 ? duration : 10;
+  const playheadPct = clamp((current / Math.max(0.1, timelineTotal)) * 100, 0, 100);
+  const subtitleChunks = buildImageSubtitleChunks(words);
+  const rulerTicks = [0, 0.2, 0.4, 0.6, 0.8, 1].map((frac) => Math.round(timelineTotal * frac));
+
+  const formatClock = (value: number) => {
+    const safe = Math.max(0, Math.floor(value || 0));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  };
+
+  const seekTo = (targetTime: number) => {
+    const t = clamp(targetTime, 0, Math.max(0.1, duration || 10));
+    if (audioRef.current) audioRef.current.currentTime = t;
+    if (
+      bgmRef.current &&
+      Number.isFinite(bgmRef.current.duration) &&
+      bgmRef.current.duration > 0
+    ) {
+      bgmRef.current.currentTime = t % bgmRef.current.duration;
+    }
+    setCurrent(t);
+    renderFrame(t);
+  };
+
+  const toggleFullscreen = () => {
+    const el = stageContainerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else if (typeof el.requestFullscreen === "function") {
+      void el.requestFullscreen().catch(() => {});
+    }
+  };
+
+  const panelTitle =
+    editorTab === "audio"
+      ? "Trilha Sonora"
+      : editorTab === "captions"
+      ? "Legendas"
+      : editorTab === "kinetic"
+      ? "Kinetic Text"
+      : editorTab === "themes"
+      ? "Temas Visuais"
+      : editorTab === "images"
+      ? "Imagens"
+      : "Configurações";
 
   return (
-    <section className="ohona-workspace relative flex min-h-[calc(100dvh-118px)] flex-col gap-2 overflow-visible rounded-xl border border-[#263354] bg-[#0b1125] p-2 text-slate-100 shadow-xl sm:p-3">
-      <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-lg border border-[#263354] bg-[#111a34] px-3 py-2">
-        <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-blue-600 text-white"><BrainCircuit className="h-5 w-5"/></span><div className="min-w-0"><h2 className="truncate text-sm font-extrabold text-white sm:text-base">Meu Projeto de Vídeo</h2><p className="text-[10px] text-emerald-400">● {audio ? "Projeto com narração carregada" : "Pronto para começar"}</p></div></div>
-        <div className="flex items-center gap-1.5"><button type="button" onClick={()=>{setCurrent(0);renderFrame(0);}} title="Voltar ao início" className="rounded-lg border border-[#334265] p-2 text-slate-300 hover:bg-[#202d50]"><RefreshCw className="h-4 w-4"/></button><button type="button" onClick={()=>void togglePlayback()} className="hidden items-center gap-2 rounded-lg border border-[#334265] px-3 py-2 text-xs font-bold text-slate-100 hover:bg-[#202d50] sm:flex"><Play className="h-4 w-4"/> Pré-visualizar</button><button type="button" onClick={()=>void exportVideo()} disabled={!scenes.length || exporting || busy} className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-lg shadow-violet-950/30 disabled:opacity-40"><Download className="h-4 w-4"/><span className="hidden sm:inline">{exporting ? "A exportar…" : "Exportar vídeo"}</span><span className="sm:hidden">Exportar</span></button><button type="button" onClick={()=>setSettingsOpen(true)} aria-label="Abrir configurações" className="rounded-lg border border-[#334265] p-2 text-slate-200 hover:bg-[#202d50]"><SlidersHorizontal className="h-4 w-4"/></button></div>
-      </header>
-      <nav className="flex gap-1 overflow-x-auto rounded-lg border border-[#263354] bg-[#111a34] p-1" aria-label="Ferramentas do editor">{([{id:"video",label:"Vídeo",icon:Video},{id:"audio",label:"Áudio",icon:Music},{id:"captions",label:"Legendas",icon:Clipboard},{id:"kinetic",label:"Kinetic Text",icon:Sparkles},{id:"images",label:"Imagens",icon:ImageIcon},{id:"themes",label:"Temas",icon:BrainCircuit}] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" onClick={()=>{setEditorTab(item.id);if(item.id!=="video")setSettingsOpen(true);if(item.id==="images")setVisualTab("library");if(item.id==="video")setVisualTab("preview");}} className={editorTab===item.id?"flex shrink-0 items-center gap-2 rounded-md bg-violet-600 px-3 py-2 text-xs font-bold text-white":"flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-[#202d50]"}><Icon className="h-4 w-4"/>{item.label}</button>})}</nav>
-
-      {settingsOpen && <><button type="button" aria-label="Fechar configurações" onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-[80] cursor-default bg-slate-950/45 backdrop-blur-[2px]" /><div className="fixed inset-y-0 right-0 z-[81] flex w-[min(390px,94vw)] flex-col border-l border-[#344366] bg-[#111a34] text-slate-100 shadow-2xl"><div className="flex items-center justify-between border-b border-[#344366] px-4 py-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-500">Painel lateral</p><h3 className="text-sm font-extrabold">Configurações do vídeo</h3></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar painel" className="rounded-lg p-2 text-slate-300 hover:bg-[#263354]"><X className="h-4 w-4"/></button></div><div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#0d152b] p-3 studio-scroll">
-        <section className="rounded-xl border border-violet-500/30 bg-[#111a34] p-3">
-          <div className="mb-2 flex items-center justify-between gap-2"><div><h4 className="text-xs font-extrabold text-white">Estilo das imagens</h4><p className="mt-0.5 text-[10px] text-slate-400">Escolha a aparência visual antes de gerar o vídeo.</p></div><span className="rounded-full bg-violet-500/15 px-2 py-1 text-[9px] font-bold text-violet-300">9 estilos</span></div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {IMAGE_STYLES.map(style => <button key={style.id} type="button" aria-pressed={imageStyle === style.id} onClick={() => setImageStyle(style.id)} className={imageStyle === style.id ? "rounded-lg border border-violet-400 bg-violet-500/15 px-2.5 py-2 text-left ring-1 ring-violet-500/30" : "rounded-lg border border-[#344366] bg-[#0d152b] px-2.5 py-2 text-left hover:border-slate-500"}><span className="block text-[11px] font-bold text-slate-100">{style.label}{style.id === "cinematic" ? " · Padrão" : ""}</span><span className="mt-0.5 block text-[9px] leading-snug text-slate-400">{style.hint}</span></button>)}
-          </div>
-          <p className="mt-2 text-[10px] text-slate-400">Selecionado: <strong className="text-violet-300">{getImageStyle(imageStyle).label}</strong>. Aplicado a todas as cenas e às imagens geradas novamente.</p>
-        </section>
-        <div className="grid items-start gap-3">
-        <div className="space-y-4 rounded-xl border border-[#344366] bg-[#111a34] p-3 shadow-sm">
-          <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-extrabold"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"><AudioLines className="h-4 w-4" /></span> Narração e sincronização</div><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">01 · Fonte</span></div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileAudio className="h-4 w-4" /> Enviar áudio<input type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f); }} /></label>
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileArchive className="h-4 w-4" /> Enviar ZIP<input type="file" accept=".zip,application/zip" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f,"zip"); }} /></label>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block text-[11px] text-slate-500">Idioma<select value={idioma} onChange={e=>setIdioma(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900">{IDIOMAS.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
-            <div className="text-[11px] text-slate-500">
-              <span>Formato do vídeo</span>
-              <div className="mt-1 grid grid-cols-2 gap-1.5" role="group" aria-label="Formato do vídeo">
-                <button
-                  type="button"
-                  aria-pressed={videoFormat === "vertical"}
-                  onClick={() => setVideoFormat("vertical")}
-                  className={
-                    videoFormat === "vertical"
-                      ? "flex items-center justify-center gap-1.5 rounded-lg border border-violet-500 bg-violet-50 px-2 py-2 text-xs font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
-                      : "flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  }
-                >
-                  <RectangleVertical className="h-3.5 w-3.5" />
-                  <span>9:16 Vertical</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={videoFormat === "horizontal"}
-                  onClick={() => setVideoFormat("horizontal")}
-                  className={
-                    videoFormat === "horizontal"
-                      ? "flex items-center justify-center gap-1.5 rounded-lg border border-violet-500 bg-violet-50 px-2 py-2 text-xs font-bold text-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
-                      : "flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-semibold text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  }
-                >
-                  <RectangleHorizontal className="h-3.5 w-3.5" />
-                  <span>16:9 Horiz.</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          {audio && <div className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900"><b>{audio.name}</b><span className="ml-2 text-slate-500">{stamp(duration)} · {words.length} palavras</span></div>}
-          <label className="block text-[11px] text-slate-500">Orientação visual<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Ex.: cinematográfico, cores fortes, ritmo moderado…" className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900" /></label>
-          <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-violet-900/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar Ohóna vídeo</button>
+    <section className="ohona-workspace flex min-h-[calc(100dvh-118px)] flex-col gap-3 text-slate-900 dark:text-slate-100">
+      {/* Cabeçalho do estúdio Ohóna vídeo */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex min-w-0 items-center gap-3">
+          {editingTitle ? (
+            <input
+              type="text"
+              value={projectTitle}
+              onChange={(e) => setProjectTitle(e.target.value)}
+              onBlur={() => {
+                setEditingTitle(false);
+                if (!projectTitle.trim()) setProjectTitle("Meu Projeto de Vídeo");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "Escape") {
+                  setEditingTitle(false);
+                  if (!projectTitle.trim()) setProjectTitle("Meu Projeto de Vídeo");
+                }
+              }}
+              autoFocus
+              aria-label="Nome do projeto de vídeo"
+              className="w-52 rounded-lg border border-indigo-400 bg-slate-50 px-2.5 py-1 text-sm font-bold text-slate-900 outline-none dark:border-indigo-500 dark:bg-slate-800 dark:text-white sm:w-64"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingTitle(true)}
+              className="group flex min-w-0 items-center gap-2 text-left"
+              title="Renomear projeto"
+            >
+              <h2 className="truncate text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+                {projectTitle}
+              </h2>
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+            </button>
+          )}
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">
+              {audio ? `Narração carregada · ${stamp(duration)}` : "Salvo agora"}
+            </span>
+          </span>
         </div>
 
-        <aside className="space-y-3 rounded-2xl border border-slate-200/70 bg-slate-100/70 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0d1422]">
-          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#111827]">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-sm font-bold">
-                <Music className="h-4 w-4 text-violet-500" />
-                <span>Trilha sonora</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => seekTo(0)}
+            title="Voltar ao início"
+            aria-label="Voltar ao início"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => renderFrame(current)}
+            title="Atualizar pré-visualização"
+            aria-label="Atualizar pré-visualização"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void togglePlayback()}
+            disabled={!scenes.length}
+            className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 sm:inline-flex"
+          >
+            {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            <span>{playing ? "Pausar" : "Pré-visualizar"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void exportVideo()}
+            disabled={!scenes.length || exporting || busy}
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {exporting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            <span>{exporting ? "A exportar…" : "Exportar Vídeo"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((open) => !open)}
+            aria-label={settingsOpen ? "Ocultar configurações" : "Abrir configurações"}
+            aria-expanded={settingsOpen}
+            className={
+              settingsOpen
+                ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 transition dark:border-indigo-500/40 dark:bg-indigo-950/60 dark:text-indigo-300"
+                : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            }
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Barra horizontal de ferramentas (6 separadores) */}
+      <nav
+        className="flex items-center gap-2 overflow-x-auto pb-0.5 studio-scroll"
+        aria-label="Ferramentas do editor Ohóna vídeo"
+      >
+        {(
+          [
+            { id: "video", label: "Vídeo", icon: Video },
+            { id: "audio", label: "Áudio", icon: Music },
+            { id: "captions", label: "Legendas", icon: Captions },
+            { id: "kinetic", label: "Kinetic Text", icon: Type },
+            { id: "images", label: "Imagens", icon: ImageIcon },
+            { id: "themes", label: "Temas", icon: Palette },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = editorTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setEditorTab(item.id);
+                if (item.id === "images") {
+                  setVisualTab("library");
+                } else {
+                  setVisualTab("preview");
+                }
+                if (item.id !== "images") {
+                  setSettingsOpen(true);
+                }
+              }}
+              className={
+                active
+                  ? "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2 text-xs font-bold text-white shadow-sm transition"
+                  : "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800/80"
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Área principal em 2 colunas: Palco + Linha do Tempo à esquerda | Configurações à direita */}
+      <div
+        className={
+          settingsOpen
+            ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_336px] xl:grid-cols-[minmax(0,1fr)_360px]"
+            : "grid items-start gap-4 grid-cols-1"
+        }
+      >
+        {/* Coluna Esquerda: Leitor + Linha do Tempo + Biblioteca / Storyboard */}
+        <div className="min-w-0 space-y-3">
+          {visualTab === "library" && editorTab === "images" ? (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Biblioteca de imagens ({scenes.filter((s) => s.imagePrompt || s.imageStatus).length})
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Revê, dita por voz ou reimagina cada cena com o Diretor Visual.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    {imageProgress.done}/{imageProgress.total} processadas
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVisualTab("preview");
+                      setEditorTab("video");
+                    }}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    Voltar ao leitor
+                  </button>
+                </div>
               </div>
-              {hasVoiceBuffer && (
-                <label className="flex cursor-pointer items-center gap-1 text-[10px] font-medium text-slate-500">
-                  <input
-                    type="checkbox"
-                    checked={previewWithVoice}
-                    onChange={e => setPreviewWithVoice(e.target.checked)}
-                    className="rounded border-slate-300 text-violet-600"
+
+              {scenes.some((scene) => scene.imagePrompt || scene.imageStatus) ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {scenes
+                    .filter((scene) => scene.imagePrompt || scene.imageStatus)
+                    .map((scene, index) => (
+                      <article
+                        key={scene.id}
+                        className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60"
+                      >
+                        <div className={`relative ${canvasDims.aspectClass} bg-slate-900`}>
+                          {scene.imageUrl ? (
+                            <img
+                              src={scene.imageUrl}
+                              alt={`Imagem da cena ${index + 1}`}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
+                              {scene.imageStatus === "generating" ? (
+                                <Loader2 className="h-6 w-6 animate-spin" />
+                              ) : (
+                                <ImageIcon className="h-7 w-7" />
+                              )}
+                              <span>
+                                {scene.imageStatus === "error"
+                                  ? "Falha na geração"
+                                  : scene.imageStatus === "generating"
+                                  ? "A gerar imagem…"
+                                  : "Na fila"}
+                              </span>
+                            </div>
+                          )}
+                          <span
+                            className={
+                              "absolute left-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase " +
+                              (scene.imageStatus === "ready"
+                                ? "bg-emerald-600 text-white"
+                                : scene.imageStatus === "error"
+                                ? "bg-rose-600 text-white"
+                                : "bg-amber-400 text-slate-950")
+                            }
+                          >
+                            {scene.imageStatus === "ready"
+                              ? "Pronta"
+                              : scene.imageStatus === "error"
+                              ? "Erro"
+                              : scene.imageStatus === "generating"
+                              ? "Gerando"
+                              : "Na fila"}
+                          </span>
+                        </div>
+                        <div className="space-y-2 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                              Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}
+                            </p>
+                            <div className="flex gap-1">
+                              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">
+                                {scene.cameraMotion || "zoom"}
+                              </span>
+                              {scene.environmentEffect && scene.environmentEffect !== "none" && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                                  {scene.environmentEffect}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            Prompt da cena
+                            <textarea
+                              value={scene.imagePrompt || ""}
+                              onChange={(event) =>
+                                setScenes((currentList) =>
+                                  currentList.map((item) =>
+                                    item.id === scene.id
+                                      ? { ...item, imagePrompt: event.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              rows={3}
+                              placeholder="Descreva como esta cena deve ser…"
+                              className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-xs font-normal text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                          </label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => startVoiceImagePrompt(scene.id)}
+                              disabled={voicePromptSceneId !== null}
+                              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            >
+                              <Mic className="h-3.5 w-3.5" />
+                              {voicePromptSceneId === scene.id ? "A ouvir…" : "Voz"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openSceneDirector(scene)}
+                              disabled={
+                                busy ||
+                                exporting ||
+                                imageQueueBusy ||
+                                scene.imageStatus === "generating"
+                              }
+                              className="flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Diretor
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void regenerateSceneImage(scene)}
+                            disabled={
+                              imageQueueBusy ||
+                              busy ||
+                              exporting ||
+                              scene.imageStatus === "generating"
+                            }
+                            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {scene.imageStatus === "generating" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="h-3.5 w-3.5" />
+                            )}
+                            {scene.imageStatus === "generating"
+                              ? "A gerar…"
+                              : scene.imageUrl
+                              ? "Gerar novamente"
+                              : "Tentar novamente"}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
+                  <ImageIcon className="h-8 w-8 text-slate-400" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                      Ainda não há imagens geradas neste projeto
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Carregue uma narração e gere o vídeo ou recupere uma geração anterior.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void restoreSavedImages()}
+                    disabled={busy || exporting}
+                    className="rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-45 dark:border-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300"
+                  >
+                    Recuperar imagens guardadas
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Palco de pré-visualização do vídeo + barra de controlo integrada */}
+              <div
+                ref={stageContainerRef}
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
+              >
+                <div className="relative flex min-h-[260px] items-center justify-center bg-slate-950 sm:min-h-[340px]">
+                  <canvas
+                    ref={canvasRef}
+                    width={canvasDims.W}
+                    height={canvasDims.H}
+                    className={
+                      scenes.length > 0
+                        ? "mx-auto h-auto max-h-[430px] w-auto max-w-full object-contain"
+                        : "hidden"
+                    }
                   />
-                  <span>Ouvir c/ voz</span>
-                </label>
-              )}
-            </div>
 
-            <div className="flex items-center gap-2">
-              <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-2.5 py-2 text-[11px] font-semibold hover:border-violet-400 dark:border-slate-700">
-                <FileAudio className="h-3.5 w-3.5 text-violet-500" />
-                <span className="truncate">{customSoundtrack ? customSoundtrack.name : "Enviar trilha própria (MP3/WAV)"}</span>
-                <input
-                  type="file"
-                  accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm"
-                  className="hidden"
-                  onChange={e => {
-                    const f = e.target.files?.[0];
-                    e.target.value = "";
-                    void onCustomSoundtrackFile(f);
-                  }}
-                />
-              </label>
-              {customSoundtrack && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleTrackPreview(-1)}
-                    aria-label={previewTrackId === -1 ? "Parar trilha própria" : "Ouvir trilha própria"}
-                    className={
-                      previewTrackId === -1
-                        ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
-                        : "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-violet-600 hover:text-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    }
-                  >
-                    {previewTrackId === -1 ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearCustomSoundtrack}
-                    aria-label="Remover trilha própria"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 dark:border-slate-700"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
+                  {scenes.length === 0 && (
+                    <div
+                      className={`relative w-full overflow-hidden bg-gradient-to-br from-indigo-950 via-slate-900 to-amber-900 ${
+                        videoFormat === "vertical"
+                          ? "mx-auto max-w-[300px] aspect-[9/16]"
+                          : videoFormat === "square"
+                          ? "mx-auto max-w-[420px] aspect-square"
+                          : "aspect-video max-h-[430px]"
+                      }`}
+                    >
+                      <img
+                        src="https://picsum.photos/id/29/1280/720"
+                        alt="Pré-visualização cinematográfica Ohóna vídeo"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                        className="absolute inset-0 h-full w-full object-cover opacity-85"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/35 to-amber-500/20" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/30" />
 
-            <div className="flex max-h-40 flex-col gap-1 overflow-y-auto pr-1 studio-scroll">
-              {TRILHAS_CATALOG.map(track => {
-                const isSelected = selectedTrack === track.id;
-                const isPlayingPreview = previewTrackId === track.id;
-                return (
-                  <div
-                    key={track.id}
-                    onClick={() => setSelectedTrack(track.id)}
-                    className={
-                      isSelected
-                        ? "flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-violet-500 bg-violet-50/70 px-2.5 py-1.5 dark:border-violet-500 dark:bg-violet-950/40"
-                        : "flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/50 px-2.5 py-1.5 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50"
-                    }
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-[11px] font-bold">
-                          {track.id === 0 ? "0" : `#${track.id}`} {track.nome}
-                        </span>
-                        <span className="shrink-0 rounded bg-slate-200/70 px-1 py-0.5 text-[9px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {track.mood}
+                      {/* Marca Ohóna Vídeo no canto superior esquerdo */}
+                      <div
+                        className={`relative z-10 flex items-center justify-between p-4 sm:p-5 transition-opacity ${
+                          showWatermark ? "opacity-100" : "opacity-90"
+                        }`}
+                      >
+                        <div className="inline-flex items-center gap-2 rounded-xl bg-slate-950/45 px-3 py-1.5 backdrop-blur-sm">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#5B4AF4] to-[#3B82F6] text-white">
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                          </span>
+                          <span className="text-sm font-extrabold tracking-tight text-white">
+                            Ohóna Vídeo
+                          </span>
+                        </div>
+                        <span className="rounded-lg bg-slate-950/45 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-200 backdrop-blur-sm">
+                          {canvasDims.aspectLabel} · {exportQuality}
                         </span>
                       </div>
+
+                      {/* Texto de destaque + ações rápidas no palco */}
+                      <div className="relative z-10 flex h-[calc(100%-64px)] flex-col justify-center px-5 pb-8 sm:px-8">
+                        <div className="max-w-lg space-y-3">
+                          <h3 className="text-2xl font-black leading-[1.08] tracking-tight text-white drop-shadow-md sm:text-4xl">
+                            Transforme{" "}
+                            <span className="block">suas ideias em</span>
+                            <span className="block text-amber-300 underline decoration-amber-400/85 decoration-4 underline-offset-4">
+                              vídeos incríveis
+                            </span>
+                          </h3>
+                          <p className="max-w-md text-xs font-medium text-slate-200/95 sm:text-sm">
+                            {audio
+                              ? `Narração pronta (${audio.name} · ${stamp(duration)}). Gere agora as cenas no Ohóna vídeo.`
+                              : "Carregue uma narração ou pacote do Estúdio de Áudio para gerar cenas cinematográficas e tipografia cinética."}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {words.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => void createVideo()}
+                                disabled={busy || exporting}
+                                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2.5 text-xs font-extrabold text-white shadow-lg transition hover:brightness-110 disabled:opacity-45"
+                              >
+                                {busy ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Sparkles className="h-4 w-4" />
+                                )}
+                                <span>{busy ? "A gerar…" : "Gerar Ohóna vídeo"}</span>
+                              </button>
+                            ) : (
+                              <>
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-3.5 py-2 text-xs font-bold text-white shadow-md transition hover:brightness-110">
+                                  <Upload className="h-3.5 w-3.5" />
+                                  <span>Enviar áudio</span>
+                                  <input
+                                    type="file"
+                                    accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = "";
+                                      void onFile(f);
+                                    }}
+                                  />
+                                </label>
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/25 bg-slate-950/60 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-slate-900/80">
+                                  <FileArchive className="h-3.5 w-3.5" />
+                                  <span>Enviar ZIP</span>
+                                  <input
+                                    type="file"
+                                    accept=".zip,application/zip"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      e.target.value = "";
+                                      void onFile(f, "zip");
+                                    }}
+                                  />
+                                </label>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void restoreSavedImages()}
+                              disabled={busy || exporting}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-slate-950/60 px-3.5 py-2 text-xs font-semibold text-slate-100 backdrop-blur-sm transition hover:bg-slate-900/80 disabled:opacity-45"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" />
+                              <span>Recuperar imagens</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                    {track.id > 0 && (
-                      <button
-                        type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          void handleToggleTrackPreview(track.id);
-                        }}
-                        aria-label={isPlayingPreview ? `Parar prévia de ${track.nome}` : `Ouvir prévia de ${track.nome}`}
-                        className={
-                          isPlayingPreview
-                            ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
-                            : "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-violet-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        }
-                      >
-                        {isPlayingPreview ? <Square className="h-2.5 w-2.5 fill-current" /> : <Play className="h-2.5 w-2.5 fill-current" />}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {selectedTrack !== 0 && (
-              <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
-                <div className="flex items-center justify-between text-[10px] text-slate-500">
-                  <span className="flex items-center gap-1 font-semibold">
-                    <Volume2 className="h-3 w-3" /> Volume da trilha: {Math.round(soundtrackVolume * 100)}%
-                  </span>
-                  <label className="flex cursor-pointer items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={duckOnVoice}
-                      onChange={e => setDuckOnVoice(e.target.checked)}
-                      className="rounded border-slate-300 text-violet-600"
-                    />
-                    <span>Baixar na fala</span>
-                  </label>
+                  )}
                 </div>
-                <input
-                  aria-label="Volume da trilha sonora"
-                  type="range"
-                  min="0.05"
-                  max="0.85"
-                  step="0.01"
-                  value={soundtrackVolume}
-                  onChange={e => setSoundtrackVolume(Number(e.target.value))}
-                  className="w-full accent-violet-600"
-                />
+
+                {/* Barra de reprodução integrada no fundo do leitor */}
+                <div className="flex items-center gap-3 border-t border-white/10 bg-slate-950 px-3.5 py-2.5 text-white">
+                  <button
+                    type="button"
+                    onClick={() => void togglePlayback()}
+                    disabled={!scenes.length}
+                    aria-label={playing ? "Pausar pré-visualização" : "Reproduzir pré-visualização"}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition hover:bg-white/10 disabled:opacity-40"
+                  >
+                    {playing ? (
+                      <Pause className="h-4 w-4 fill-current" />
+                    ) : (
+                      <Play className="h-4 w-4 fill-current" />
+                    )}
+                  </button>
+                  <span className="shrink-0 font-mono text-xs text-slate-200 tabular-nums">
+                    {formatClock(current)} / {formatClock(duration || 9)}
+                  </span>
+                  <input
+                    aria-label="Posição do vídeo"
+                    type="range"
+                    min="0"
+                    max={Math.max(0.1, duration || 9)}
+                    step="0.05"
+                    value={clamp(current, 0, Math.max(0.1, duration || 9))}
+                    disabled={!scenes.length}
+                    onChange={(e) => seekTo(Number(e.target.value))}
+                    className="h-1.5 min-w-[80px] flex-1 cursor-pointer accent-indigo-500 disabled:cursor-default disabled:opacity-50"
+                  />
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsMuted((muted) => !muted)}
+                      aria-label={isMuted ? "Ativar som" : "Silenciar som"}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/10"
+                    >
+                      {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCaptions((visible) => !visible)}
+                      aria-label={showCaptions ? "Ocultar legendas" : "Mostrar legendas"}
+                      aria-pressed={showCaptions}
+                      className={
+                        showCaptions
+                          ? "flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600/90 text-white transition"
+                          : "flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10"
+                      }
+                    >
+                      <Captions className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleFullscreen}
+                      aria-label="Ecrã inteiro"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/10"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen((open) => !open)}
+                      aria-label="Alternar painel de configurações"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/10"
+                    >
+                      <Settings className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-violet-200 bg-white p-2.5 dark:border-violet-900 dark:bg-slate-950"><b className="text-[11px] text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-0.5 text-[10px] text-slate-500">Palavras no centro e frases de impacto.</p></div>
-            <div className="rounded-xl border border-sky-200/80 bg-white p-3 dark:border-sky-900 dark:bg-[#111827]"><b className="text-[11px] text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-0.5 text-[10px] text-slate-500">Cenas cinematográficas com legendas em baixo.</p></div>
-          </div>
-        </aside>
-      </div></div></div></>}
+              {/* Linha do tempo com 3 faixas: Imagens, Áudio, Legendas */}
+              <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Linha do tempo</span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {stamp(duration)} · {scenes.length} cenas
+                  </span>
+                </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-[#111827]"><span className="font-semibold text-slate-600 dark:text-slate-300">{audio ? audio.name : "Adicione uma narração para começar"} {audio ? `· ${stamp(duration)} · ${words.length} palavras` : ""}</span><button type="button" onClick={() => void restoreSavedImages()} disabled={busy || exporting} className="rounded-lg border border-violet-300 px-2.5 py-1.5 text-[11px] font-bold text-violet-700 disabled:opacity-40 dark:border-violet-800 dark:text-violet-300">Recuperar imagens</button></div>
+                {/* Régua temporal + agulha (playhead) */}
+                <div className="relative mb-2 flex items-center gap-2">
+                  <div className="w-20 shrink-0 sm:w-24" />
+                  <div
+                    onClick={(e) => {
+                      if (!scenes.length) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const ratio = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+                      seekTo(ratio * timelineTotal);
+                    }}
+                    className="relative flex flex-1 cursor-pointer justify-between border-b border-slate-200 pb-1.5 font-mono text-[10px] text-slate-400 tabular-nums dark:border-slate-800"
+                  >
+                    {rulerTicks.map((sec, idx) => (
+                      <span key={idx}>{sec}s</span>
+                    ))}
+                    <div
+                      className="pointer-events-none absolute -bottom-1 z-10 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-slate-900 bg-white dark:border-indigo-400 dark:bg-slate-900"
+                      style={{ left: `${playheadPct}%` }}
+                    />
+                  </div>
+                </div>
 
-      <button type="button" onClick={() => void restoreSavedImages()} disabled={busy || exporting} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-40 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950">Recuperar imagens guardadas</button>
-      {status && <p role="status" className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{status}{provider ? ` · Direção IA: ${provider}` : ""}</p>}
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
+                <div className="relative space-y-2">
+                  {/* Faixa 1: Imagens */}
+                  <div className="flex items-center gap-2">
+                    <span className="flex w-20 shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:w-24">
+                      <ImageIcon className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Imagens</span>
+                    </span>
+                    <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100/80 p-1 studio-scroll dark:border-slate-800 dark:bg-slate-950/60">
+                      {scenes.length > 0
+                        ? scenes.map((scene, index) => {
+                            const isCurrent =
+                              current >= scene.startTime && current <= scene.endTime;
+                            return (
+                              <button
+                                key={scene.id}
+                                type="button"
+                                onClick={() => seekTo(scene.startTime)}
+                                title={scene.narration}
+                                className={`relative h-10 min-w-[68px] flex-1 overflow-hidden rounded-lg border transition ${
+                                  isCurrent
+                                    ? "border-indigo-500 ring-2 ring-indigo-500/30"
+                                    : "border-slate-200 dark:border-slate-700"
+                                } bg-slate-900`}
+                              >
+                                {scene.imageUrl ? (
+                                  <img
+                                    src={scene.imageUrl}
+                                    alt={`Cena ${index + 1}`}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="flex h-full items-center justify-center px-1 text-[10px] font-bold text-slate-300">
+                                    {scene.engine === "kinetic" ? "Texto" : `Cena ${index + 1}`}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })
+                        : [1, 2, 3, 4, 5, 6, 7].map((frameIdx) => (
+                            <div
+                              key={frameIdx}
+                              className="h-10 min-w-[60px] flex-1 overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-br from-indigo-900 via-slate-800 to-amber-700 dark:border-slate-700"
+                            >
+                              <img
+                                src={`https://picsum.photos/id/29/240/135`}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                                className="h-full w-full object-cover opacity-80"
+                              />
+                            </div>
+                          ))}
+                    </div>
+                  </div>
 
-      {directorSceneId && (() => {
-        const original = scenes.find(scene => scene.id === directorSceneId);
-        if (!original) return null;
-        const sceneWords = words.filter(word => word.ini < original.endTime && word.fim > original.startTime);
-        return (
-          <div className="fixed inset-0 z-[90] overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm">
-            <section role="dialog" aria-modal="true" aria-label="Diretor de cenas interativo" className="mx-auto my-4 max-w-4xl space-y-4 rounded-2xl border border-violet-300/30 bg-white p-4 shadow-2xl dark:bg-slate-950 sm:p-6">
-              <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-widest text-violet-600">Diretor Visual interativo</p><h2 className="mt-1 text-lg font-black">Reimaginar esta cena</h2><p className="mt-1 text-xs text-slate-500">A direção automática original já foi concluída. Esta ferramenta altera apenas o intervalo selecionado.</p></div><button type="button" onClick={() => !directorBusy && setDirectorSceneId(null)} disabled={directorBusy} className="rounded-lg border p-2 disabled:opacity-40" aria-label="Fechar"><X className="h-4 w-4"/></button></div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><p className="text-xs font-bold">Cena original · {stamp(original.startTime)}–{stamp(original.endTime)}</p><p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{original.narration}</p><p className="mt-2 text-[10px] font-semibold text-violet-600">Palavras sincronizadas com o áudio</p><div className="mt-2 max-h-36 overflow-y-auto rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950"><div className="flex flex-wrap gap-1">{sceneWords.map((word,index)=><span key={index} className="rounded bg-violet-100 px-1.5 py-1 text-[10px] text-violet-800 dark:bg-violet-950 dark:text-violet-200"><span className="opacity-60">{stamp(word.ini)}</span> {word.w}</span>)}</div></div></div>
-                <div className="space-y-2 rounded-xl border p-3 dark:border-slate-800"><label className="block text-xs font-bold">Quantas imagens quer nesta cena?</label><input type="number" min="1" step="1" value={directorCount} onChange={event => resizeDirectorParts(Number(event.target.value))} className="w-full rounded-lg border bg-white p-2 text-sm dark:border-slate-700 dark:bg-slate-900"/><p className="text-[10px] text-slate-500">Quantidade dinâmica, sem limite artificial. A duração da cena será distribuída entre todas as imagens.</p><label className="block pt-2 text-xs font-bold">Comando geral ao diretor (opcional)</label><textarea rows={2} value={directorCommand} onChange={event => {setDirectorCommand(event.target.value);setDirectorPrepared(false);}} placeholder="Ex.: dividir em quatro imagens e manter a mesma personagem e continuidade visual…" className="w-full rounded-lg border bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-900"/><button type="button" onClick={startVoiceDirectorCommand} disabled={voicePromptSceneId!==null} className="flex w-full items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"><Mic className="h-3.5 w-3.5"/>{voicePromptSceneId==="director-command"?"A ouvir o comando…":"Dar comando geral por voz"}</button><p className="text-[10px] text-slate-500">O diretor preserva a narração e escolhe os movimentos de câmara e efeitos de cada imagem.</p></div>
-              </div>
-              <div className="space-y-3"><div><h3 className="text-sm font-black">Descreve cada imagem individualmente</h3><p className="text-[10px] text-slate-500">Tu defines o conteúdo visual. O diretor decide a animação cinematográfica mais adequada.</p></div>
-                <div className="grid gap-3 md:grid-cols-2">{directorParts.map((part,index)=><article key={part.id} className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="flex items-center justify-between"><h4 className="text-xs font-black">Imagem {index+1}</h4><span className="text-[10px] font-mono text-slate-500">{stamp(part.startTime)}–{stamp(part.endTime)}</span></div><div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-semibold">Início (s)<input type="number" step="0.1" value={part.startTime.toFixed(2)} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,startTime:Number(event.target.value)}:item));setDirectorPrepared(false);}} className="mt-1 w-full rounded border bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"/></label><label className="text-[10px] font-semibold">Fim (s)<input type="number" step="0.1" value={part.endTime.toFixed(2)} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,endTime:Number(event.target.value)}:item));setDirectorPrepared(false);}} className="mt-1 w-full rounded border bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"/></label></div>
-                  <textarea rows={4} value={part.description} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,description:event.target.value,imagePrompt:undefined}:item));setDirectorPrepared(false);}} placeholder="Descreve personagens, cenário, ambiente, enquadramento, expressões e detalhes visuais…" className="w-full rounded-lg border bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-900"/>
-                  <button type="button" onClick={()=>startVoiceDirectorDescription(index)} disabled={voicePromptSceneId!==null} className="flex w-full items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"><Mic className="h-3.5 w-3.5"/>{voicePromptSceneId===`director-${index}`?"A ouvir… fale agora":"Descrever esta imagem por voz"}</button>
-                  {directorPrepared && <div className="space-y-2 rounded-lg bg-violet-50 p-2 dark:bg-violet-950/30"><p className="text-[10px] font-bold text-violet-700 dark:text-violet-300">Direção cinematográfica escolhida: {part.cameraMotion} · {part.cameraDirection} · intensidade {Number(part.cameraIntensity||0).toFixed(2)}</p><p className="text-[10px] text-slate-500">Efeito: {part.environmentEffect||"none"} · {part.reason||"Escolha baseada na composição e na narração."}</p><label className="block text-[10px] font-bold">Prompt visual preparado (podes ajustar)</label><textarea rows={3} value={part.imagePrompt||""} onChange={event=>setDirectorParts(current=>current.map((item,i)=>i===index?{...item,imagePrompt:event.target.value}:item))} className="w-full rounded border bg-white p-2 text-[10px] dark:border-slate-700 dark:bg-slate-900"/></div>}
-                </article>)}</div>
-              </div>
-              <div className="flex flex-wrap justify-end gap-2 border-t pt-3 dark:border-slate-800"><button type="button" onClick={()=>void prepareDirectedScene()} disabled={directorBusy||directorParts.length===0||directorParts.some(part=>!part.description.trim())} className="rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 disabled:opacity-40 dark:text-violet-300">{directorBusy?"A preparar…":directorPrepared?"Atualizar plano do diretor":"Pedir ao diretor para preparar"}</button><button type="button" onClick={()=>void generateDirectedSceneParts()} disabled={directorBusy||!directorPrepared||directorParts.some(part=>!part.imagePrompt?.trim())} className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40">{directorBusy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>}Aprovar e gerar {directorParts.length} imagens</button></div>
-            </section>
-          </div>
-        );
-      })()}
+                  {/* Faixa 2: Áudio */}
+                  <div className="flex items-center gap-2">
+                    <span className="flex w-20 shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:w-24">
+                      <Music className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Áudio</span>
+                    </span>
+                    <div
+                      onClick={(e) => {
+                        if (!scenes.length) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const ratio = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+                        seekTo(ratio * timelineTotal);
+                      }}
+                      className="flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-[2px] overflow-hidden rounded-xl border border-sky-200 bg-sky-100/90 px-2 dark:border-sky-800/60 dark:bg-sky-950/50"
+                    >
+                      {timelineWaveform.map((height, i) => (
+                        <i
+                          key={i}
+                          className="min-w-[2px] flex-1 rounded-full bg-sky-500 dark:bg-sky-400"
+                          style={{ height: `${height}%` }}
+                        />
+                      ))}
+                    </div>
+                  </div>
 
-      {scenes.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-800" role="tablist" aria-label="Painéis visuais">
-            <button type="button" role="tab" aria-selected={visualTab === "preview"} onClick={() => setVisualTab("preview")} className={visualTab === "preview" ? "rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white" : "rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 dark:bg-slate-900 dark:text-slate-300"}>Pré-visualização do vídeo</button>
-            <button type="button" role="tab" aria-selected={visualTab === "library"} onClick={() => setVisualTab("library")} className={visualTab === "library" ? "flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white" : "flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 dark:bg-slate-900 dark:text-slate-300"}><ImageIcon className="h-4 w-4"/> Biblioteca de imagens ({scenes.filter(scene => scene.imagePrompt).length})</button>
-          </div>
-          {visualTab === "library" ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-900">
-                <div><b>Verificação dos recursos visuais</b><p className="mt-1 text-slate-500">Confirma se a API devolveu uma imagem e se o navegador conseguiu carregá-la para a composição.</p></div>
-                <span className="rounded-full bg-violet-100 px-3 py-1 font-bold text-violet-800 dark:bg-violet-950 dark:text-violet-200">{imageProgress.done}/{imageProgress.total} processadas</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {scenes.filter(scene => scene.imagePrompt || scene.imageStatus).map((scene, index) => (
-                  <article key={scene.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-                    <div className={`relative ${canvasDims.aspectClass} bg-slate-950`}>
-                      {scene.imageUrl ? <img src={scene.imageUrl} alt={"Imagem da cena " + (index + 1)} className="h-full w-full object-cover" /> : (
-                        <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
-                          {scene.imageStatus === "generating" ? <Loader2 className="h-6 w-6 animate-spin"/> : <ImageIcon className="h-7 w-7"/>}
-                          <span>{scene.imageStatus === "error" ? "Falha na geração/carregamento" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Aguardando na fila"}</span>
+                  {/* Faixa 3: Legendas */}
+                  <div className="flex items-center gap-2">
+                    <span className="flex w-20 shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:w-24">
+                      <Type className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Legendas</span>
+                    </span>
+                    <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 studio-scroll">
+                      {subtitleChunks.length > 0 ? (
+                        subtitleChunks.slice(0, 14).map((chunk, index) => (
+                          <button
+                            key={index}
+                            type="button"
+                            onClick={() => seekTo(chunk.startTime)}
+                            className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-indigo-700"
+                          >
+                            {chunk.words.map((w) => w.w).join(" ")}
+                          </button>
+                        ))
+                      ) : (
+                        <div className="inline-flex items-center rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs">
+                          Transforme suas ideias em vídeos incríveis
                         </div>
                       )}
-                      <span className={"absolute left-2 top-2 rounded-full px-2 py-1 text-[9px] font-black uppercase " + (scene.imageStatus === "ready" ? "bg-emerald-500 text-white" : scene.imageStatus === "error" ? "bg-red-600 text-white" : "bg-amber-400 text-black")}>{scene.imageStatus === "ready" ? "Imagem carregada" : scene.imageStatus === "error" ? "Erro" : scene.imageStatus === "generating" ? "Gerando" : "Na fila"}</span>
                     </div>
-                    <div className="space-y-1 p-2">
-                      <p className="text-[10px] font-bold">Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}</p>
-                      <p className="line-clamp-3 text-[10px] text-slate-500">{scene.imagePrompt || scene.visualGoal}</p>
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">{scene.cameraMotion || "zoom"}</span>
-                        {(scene.environmentEffect && scene.environmentEffect !== "none") && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{scene.environmentEffect}</span>}
+                  </div>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* Feedback de estado e erros */}
+          {status && (
+            <p
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+            >
+              {status}
+              {provider ? ` · Direção IA: ${provider}` : ""}
+            </p>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+            >
+              {error}
+            </p>
+          )}
+
+          {/* Vídeo final exportado */}
+          {videoUrl && (
+            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm dark:border-emerald-900/70 dark:bg-slate-900">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <Film className="h-4 w-4" />
+                  <span>Vídeo final pronto</span>
+                </div>
+                <a
+                  href={videoUrl}
+                  download={`ohona-video.${videoMime.includes("mp4") ? "mp4" : "webm"}`}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Descarregar vídeo final</span>
+                </a>
+              </div>
+              <video
+                controls
+                playsInline
+                src={videoUrl}
+                className="max-h-[400px] w-full rounded-xl bg-black"
+              />
+            </div>
+          )}
+
+          {/* Pacote de publicação para YouTube */}
+          {(youtubeMetadata || youtubeAssetsBusy) && (
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Tv className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Pacote de publicação para YouTube
+                  </h3>
+                </div>
+                {youtubeAssetsBusy && (
+                  <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                    A preparar…
+                  </span>
+                )}
+              </div>
+              {youtubeMetadata && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                          Título
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => void copyYoutubeText("title", youtubeMetadata.title)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
+                        >
+                          <Clipboard className="h-3 w-3" />
+                          {youtubeCopied === "title" ? "Copiado" : "Copiar"}
+                        </button>
                       </div>
-                      {scene.imageStatus === "error" && <p className="text-[10px] font-semibold text-red-500">Verifique a resposta da API ou o carregamento da imagem.</p>}
-                      <label className="mt-2 block text-[10px] font-semibold text-slate-600 dark:text-slate-300">Como quer esta imagem?
-                        <textarea
-                          value={scene.imagePrompt || ""}
-                          onChange={event => setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imagePrompt: event.target.value } : item))}
-                          rows={3}
-                          placeholder="Descreva o que pretende alterar ou como a imagem deve ser…"
-                          className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-[11px] font-normal text-slate-800 outline-none focus:border-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                        />
+                      <textarea
+                        readOnly
+                        value={youtubeMetadata.title}
+                        rows={2}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                          Tags
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyYoutubeText("tags", youtubeMetadata.tags.join(", "))
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
+                        >
+                          <Clipboard className="h-3 w-3" />
+                          {youtubeCopied === "tags" ? "Copiado" : "Copiar todas"}
+                        </button>
+                      </div>
+                      <textarea
+                        readOnly
+                        value={youtubeMetadata.tags.join(", ")}
+                        rows={3}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        Descrição
                       </label>
                       <button
                         type="button"
-                        onClick={() => startVoiceImagePrompt(scene.id)}
-                        disabled={voicePromptSceneId !== null}
-                        className="mt-1 flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
+                        onClick={() =>
+                          void copyYoutubeText("description", youtubeMetadata.description)
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400"
                       >
-                        <Mic className="h-3.5 w-3.5" />
-                        {voicePromptSceneId === scene.id ? "A ouvir… fale agora" : "Descrever por voz"}
+                        <Clipboard className="h-3 w-3" />
+                        {youtubeCopied === "description" ? "Copiado" : "Copiar"}
                       </button>
-                      <button type="button" onClick={() => openSceneDirector(scene)} disabled={busy || exporting || imageQueueBusy || scene.imageStatus === "generating"} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-2 py-2 text-[10px] font-bold text-fuchsia-700 hover:bg-fuchsia-100 disabled:opacity-50 dark:border-fuchsia-900 dark:bg-fuchsia-950/40 dark:text-fuchsia-300"><Sparkles className="h-3.5 w-3.5"/> Dividir / reimaginar com o diretor</button>
+                    </div>
+                    <textarea
+                      readOnly
+                      value={youtubeMetadata.description}
+                      rows={6}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                    />
+                  </div>
+                </div>
+              )}
+              {youtubeThumbnail && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Thumbnail 16:9
+                  </p>
+                  <img
+                    src={youtubeThumbnail}
+                    alt="Thumbnail gerada para o YouTube"
+                    className="max-h-64 w-auto rounded-xl border border-slate-200 dark:border-slate-700"
+                  />
+                  <a
+                    href={youtubeThumbnail}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                  >
+                    Abrir thumbnail
+                  </a>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => void generateYoutubeAssets()}
+                disabled={youtubeAssetsBusy || busy}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${youtubeAssetsBusy ? "animate-spin" : ""}`} />
+                <span>
+                  {youtubeAssetsBusy
+                    ? "A gerar…"
+                    : "Gerar novamente título, descrição, tags e thumbnail"}
+                </span>
+              </button>
+            </section>
+          )}
+
+          {/* Storyboard de cenas quando já há plano */}
+          {scenes.length > 0 && visualTab === "preview" && (
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Storyboard
+                  </h3>
+                  <span className="rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    {scenes.length} cenas
+                  </span>
+                  {imageProgress.total > 0 && (
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      Imagens prontas: {scenes.filter((s) => s.engine === "image" && s.imageStatus === "ready").length}/
+                      {scenes.filter((s) => s.engine === "image").length}
+                    </span>
+                  )}
+                </div>
+                {scenes.some(
+                  (s) =>
+                    s.engine === "image" &&
+                    (!s.imageUrl ||
+                      s.imageStatus === "error" ||
+                      s.imageStatus === "queued" ||
+                      s.imageStatus === "generating")
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => void continueImageGeneration()}
+                    disabled={imageQueueBusy || busy}
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${imageQueueBusy ? "animate-spin" : ""}`} />
+                    <span>
+                      {imageQueueBusy
+                        ? "A continuar geração…"
+                        : "Continuar imagens pendentes"}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {scenes.map((scene, index) => (
+                  <article
+                    key={scene.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => void regenerateSceneImage(scene)}
-                        disabled={imageQueueBusy || busy || exporting || scene.imageStatus === "generating"}
-                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-2 py-2 text-[10px] font-bold text-violet-700 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900"
-                        title={scene.imageUrl ? "Gerar uma nova versão e substituir a imagem atual" : "Tentar gerar esta imagem novamente"}
+                        onClick={() => seekTo(scene.startTime)}
+                        className="flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 tabular-nums"
                       >
-                        {scene.imageStatus === "generating" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                        {scene.imageStatus === "generating" ? "A gerar…" : scene.imageUrl ? "Gerar novamente" : "Tentar novamente"}
+                        <Clock3 className="h-3 w-3" />
+                        {stamp(scene.startTime)}–{stamp(scene.endTime)}
                       </button>
+                      <select
+                        aria-label={`Motor da cena ${index + 1}`}
+                        value={scene.engine}
+                        onChange={(e) =>
+                          updateScene(index, { engine: e.target.value as Scene["engine"] })
+                        }
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      >
+                        <option value="kinetic">Impacto tipográfico</option>
+                        <option value="image">Imagem dinâmica</option>
+                      </select>
+                    </div>
+                    <p className="mt-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {scene.narration}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {scene.visualGoal}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {scene.engine === "image"
+                          ? scene.imageStatus === "ready"
+                            ? "Imagem pronta"
+                            : scene.imageStatus === "error"
+                            ? "Falha na imagem"
+                            : scene.imageStatus === "generating"
+                            ? "A gerar imagem…"
+                            : "Na fila"
+                          : "Fundo preto + tipografia"}
+                      </span>
+                      {scene.engine === "image" && scene.imageStatus !== "ready" && (
+                        <button
+                          type="button"
+                          onClick={() => void continueImageGeneration(scene.id)}
+                          disabled={imageQueueBusy || busy}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          {scene.imageStatus === "error" ? "Tentar novamente" : "Gerar imagem"}
+                        </button>
+                      )}
                     </div>
                   </article>
                 ))}
               </div>
-              {!scenes.some(scene => scene.imagePrompt || scene.imageStatus) && <p className="rounded-xl border border-dashed p-6 text-center text-xs text-slate-500">O Diretor Visual não selecionou cenas que precisem de imagens. Este vídeo utiliza tipografia de impacto.</p>}
-            </div>
-          ) : (
-        <div className="grid items-start gap-3">
-          <div className="space-y-2">
-            <div className="overflow-hidden rounded-xl border border-[#31456e] bg-black p-1 shadow-2xl shadow-black/30">
-              <canvas ref={canvasRef} width={canvasDims.W} height={canvasDims.H} className="mx-auto h-auto max-h-[48dvh] w-auto max-w-full" />
-            </div>
-            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#263354] bg-[#111a34] p-2.5">
-              <button type="button" onClick={()=>void togglePlayback()} className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white dark:bg-white dark:text-black">{playing?<Pause className="h-4 w-4"/>:<Play className="h-4 w-4"/>}{playing?"Pausar":"Pré-visualizar"}</button>
-              <span className="font-mono text-[11px] text-slate-500">{stamp(current)} / {stamp(duration)}</span>
-              <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;if(bgmRef.current&&Number.isFinite(bgmRef.current.duration)&&bgmRef.current.duration>0)bgmRef.current.currentTime=t%bgmRef.current.duration;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
-              <button type="button" onClick={()=>void exportVideo()} disabled={exporting || busy} className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40">{exporting?<Loader2 className="h-4 w-4 animate-spin"/>:<Video className="h-4 w-4"/>}{exporting?"A exportar…":"Exportar vídeo"}</button>
-            </div>
-            {videoUrl && <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-200"><Film className="h-4 w-4"/> Vídeo final pronto</div><video controls playsInline src={videoUrl} className="max-h-[420px] w-full rounded-lg bg-black"/><a href={videoUrl} download={`ohona-video.${videoMime.includes("mp4")?"mp4":"webm"}`} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white"><Download className="h-4 w-4"/> Descarregar vídeo final</a></div>}{(youtubeMetadata || youtubeAssetsBusy) && <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/20">
-              <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black">Pacote de publicação para YouTube</h3>{youtubeAssetsBusy && <span className="text-[10px] font-bold text-violet-600">A preparar…</span>}</div>
-              {youtubeMetadata && <>
-                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Título</label><button type="button" onClick={() => void copyYoutubeText("title",youtubeMetadata.title)} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="title"?"Copiado":"Copiar"}</button></div><textarea readOnly value={youtubeMetadata.title} rows={2} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
-                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Descrição</label><button type="button" onClick={() => void copyYoutubeText("description",youtubeMetadata.description)} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="description"?"Copiado":"Copiar"}</button></div><textarea readOnly value={youtubeMetadata.description} rows={6} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
-                <div className="space-y-1"><div className="flex items-center justify-between gap-2"><label className="text-xs font-bold">Tags</label><button type="button" onClick={() => void copyYoutubeText("tags",youtubeMetadata.tags.join(", "))} className="inline-flex items-center gap-1 text-[10px] font-bold text-violet-700"><Clipboard className="h-3 w-3"/>{youtubeCopied==="tags"?"Copiado":"Copiar todas"}</button></div><textarea readOnly value={youtubeMetadata.tags.join(", ")} rows={3} className="w-full rounded-lg border bg-white p-2 text-xs dark:bg-slate-950"/></div>
-              </>}
-              {youtubeThumbnail && <div className="space-y-2"><p className="text-xs font-bold">Thumbnail 16:9</p><img src={youtubeThumbnail} alt="Thumbnail gerada para o YouTube" className="w-full rounded-lg border"/><a href={youtubeThumbnail} target="_blank" rel="noreferrer" className="inline-flex rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white">Abrir thumbnail</a></div>}
-              <button type="button" onClick={() => void generateYoutubeAssets()} disabled={youtubeAssetsBusy || busy} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${youtubeAssetsBusy?"animate-spin":""}`}/>{youtubeAssetsBusy?"A gerar…":"Gerar novamente título, descrição, tags e thumbnail"}</button>
-            </section>}
-          </div>
-          <section className="overflow-hidden rounded-xl border border-[#29395d] bg-[#101a34] p-2.5">
-            <div className="mb-2 flex items-center justify-between text-[10px] font-semibold text-slate-400"><span>Linha do tempo</span><span>{stamp(duration)} · {scenes.length} cenas</span></div>
-            <div className="mb-1 flex justify-between pl-24 pr-2 text-[9px] text-slate-500"><span>0s</span><span>{stamp(duration/3)}</span><span>{stamp(duration*2/3)}</span><span>{stamp(duration)}</span></div>
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><ImageIcon className="mr-1 inline h-3.5 w-3.5"/>Imagens</span><div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-md bg-[#0a1124] p-1">{scenes.map((scene,index)=><div key={scene.id} title={scene.narration} className="h-10 min-w-[72px] flex-1 overflow-hidden rounded border border-blue-400/40 bg-[#26395f]">{scene.imageUrl?<img src={scene.imageUrl} alt="" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center text-[9px] text-slate-400">{scene.engine==="kinetic"?"Texto":"Cena "+(index+1)}</div>}</div>)}</div></div>
-              <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><AudioLines className="mr-1 inline h-3.5 w-3.5"/>Áudio</span><div className="flex h-8 min-w-0 flex-1 items-center gap-[2px] overflow-hidden rounded-md border border-blue-400/30 bg-blue-950/60 px-2">{timelineWaveform.map((height,i)=><i key={i} className="min-w-[2px] flex-1 rounded-full bg-sky-400/80" style={{height:height+"%"}}/>)}</div></div>
-              <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><Clipboard className="mr-1 inline h-3.5 w-3.5"/>Legendas</span><div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">{words.slice(0,8).map((word,index)=><span key={index} className="shrink-0 rounded bg-violet-700/80 px-2 py-1 text-[9px] font-semibold text-white">{word.w}</span>)}</div></div>
-            </div>
-          </section>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold">Storyboard</h3><span className="rounded-full bg-violet-100 px-2.5 py-1 text-[10px] font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200">{scenes.length} cenas</span></div>
-            {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens prontas: {scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length}/{scenes.filter(s => s.engine === "image").length}</p>}
-            {scenes.some(s => s.engine === "image" && (!s.imageUrl || s.imageStatus === "error" || s.imageStatus === "queued" || s.imageStatus === "generating")) && <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${imageQueueBusy ? "animate-spin" : ""}`}/>{imageQueueBusy ? "A continuar geração…" : "Continuar todas as imagens pendentes"}</button>}
-            {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-[#111827]">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3"/>{stamp(scene.startTime)}–{stamp(scene.endTime)}</span><select aria-label={`Motor da cena ${index+1}`} value={scene.engine} onChange={e=>updateScene(index,{engine:e.target.value as Scene["engine"]})} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold dark:border-slate-700 dark:bg-slate-900"><option value="kinetic">Impacto tipográfico</option><option value="image">Imagem dinâmica</option></select></div>
-              <p className="mt-2 text-xs font-semibold">{scene.narration}</p><p className="mt-1 text-[10px] text-slate-500">{scene.visualGoal}</p><p className="mt-1 text-[10px] text-slate-400">{scene.engine === "image" ? (scene.imageStatus === "ready" ? "Imagem pronta" : scene.imageStatus === "error" ? "Falha na imagem" : scene.imageStatus === "generating" ? "A gerar imagem…" : "Na fila") : "Fundo preto + tipografia"}</p>
-              {scene.engine === "image" && scene.imageStatus !== "ready" && <button type="button" onClick={() => void continueImageGeneration(scene.id)} disabled={imageQueueBusy || busy} className="mt-2 inline-flex items-center gap-1 rounded-md border border-violet-300 px-2 py-1 text-[10px] font-bold text-violet-700 disabled:opacity-50 dark:border-violet-800 dark:text-violet-300"><RefreshCw className="h-3 w-3"/> {scene.imageStatus === "error" ? "Tentar esta imagem novamente" : "Gerar esta imagem"}</button>}
-            </article>)}
-          </div>
-        </div>
+            </section>
           )}
         </div>
-      )}
 
-      {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; bgmRef.current?.pause(); setPlaying(false); }} className="hidden"/>}
-      {activeBgmUrl && <audio ref={bgmRef} src={activeBgmUrl} loop className="hidden"/>}
-      <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white px-3 py-2.5 text-[10px] text-slate-500 dark:border-slate-800 dark:bg-[#111827]"><Film className="h-3.5 w-3.5 text-violet-500"/> Saída sincronizada no Ohóna vídeo: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
+        {/* Coluna Direita: Painel Configurações acoplado */}
+        {settingsOpen && (
+          <aside className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-2">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Settings className="h-4 w-4 text-slate-700 dark:text-slate-300" />
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {panelTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Fechar painel de configurações"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {editorTab === "video" && (
+              <div className="space-y-4">
+                {/* Fonte de narração compacta */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                      Narração (Áudio / ZIP)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void restoreSavedImages()}
+                      disabled={busy || exporting}
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 disabled:opacity-45 dark:text-indigo-400"
+                    >
+                      Recuperar imagens
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                      <FileAudio className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Enviar áudio</span>
+                      <input
+                        type="file"
+                        accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          void onFile(f);
+                        }}
+                      />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50/40 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                      <FileArchive className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Enviar ZIP</span>
+                      <input
+                        type="file"
+                        accept=".zip,application/zip"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          void onFile(f, "zip");
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {audio && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] dark:bg-slate-800/70">
+                      <span className="truncate font-bold text-slate-800 dark:text-slate-100">
+                        {audio.name}
+                      </span>
+                      <span className="shrink-0 font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                        {stamp(duration)} · {words.length}p
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Qualidade de Exportação */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Qualidade de Exportação
+                  </span>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Qualidade de Exportação">
+                    {(
+                      [
+                        { id: "1080p", title: "1080p", sub: "(Full HD)" },
+                        { id: "720p", title: "720p", sub: "HD" },
+                        { id: "480p", title: "480p", sub: "SD" },
+                      ] as const
+                    ).map((q) => {
+                      const active = exportQuality === q.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setExportQuality(q.id)}
+                          className={
+                            active
+                              ? "flex flex-col items-center justify-center rounded-xl bg-gradient-to-br from-[#5B4AF4] to-[#3B82F6] px-2 py-2.5 text-white shadow-sm"
+                              : "flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2 py-2.5 text-slate-700 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200"
+                          }
+                        >
+                          <span className="text-xs font-extrabold">{q.title}</span>
+                          <span
+                            className={`text-[10px] font-medium ${
+                              active ? "text-indigo-100" : "text-slate-500 dark:text-slate-400"
+                            }`}
+                          >
+                            {q.sub}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Formato & Idioma */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block space-y-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    <span>Formato</span>
+                    <select
+                      value={exportContainer}
+                      onChange={(e) => setExportContainer(e.target.value as ExportContainer)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="mp4">MP4 (.mp4)</option>
+                      <option value="webm">WebM (.webm)</option>
+                      <option value="auto">Automático</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1 text-xs font-bold text-slate-800 dark:text-slate-200">
+                    <span>Idioma</span>
+                    <select
+                      value={idioma}
+                      onChange={(e) => setIdioma(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      {IDIOMAS.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Proporção: 16:9 YouTube | 9:16 Shorts | 1:1 Redes */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Proporção
+                  </span>
+                  <div className="grid grid-cols-3 gap-2" role="group" aria-label="Proporção do vídeo">
+                    {(
+                      [
+                        { id: "horizontal", title: "16:9", sub: "YouTube", icon: Monitor },
+                        { id: "vertical", title: "9:16", sub: "Shorts", icon: Smartphone },
+                        { id: "square", title: "1:1", sub: "Redes", icon: Square },
+                      ] as const
+                    ).map((ratio) => {
+                      const Icon = ratio.icon;
+                      const active = videoFormat === ratio.id;
+                      return (
+                        <button
+                          key={ratio.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setVideoFormat(ratio.id)}
+                          className={
+                            active
+                              ? "flex flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-indigo-500 bg-indigo-50/80 px-2 py-2.5 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-200"
+                              : "flex flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2.5 text-slate-700 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300"
+                          }
+                        >
+                          <Icon className="h-4 w-4" />
+                          <span className="text-xs font-extrabold">{ratio.title}</span>
+                          <span className="text-[10px] font-medium opacity-80">{ratio.sub}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Switches */}
+                <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Adicionar Marca d&apos;Água
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showWatermark}
+                      aria-label="Adicionar Marca d'Água"
+                      onClick={() => setShowWatermark((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        showWatermark
+                          ? "bg-indigo-600"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          showWatermark ? "translate-x-5" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Publicar no YouTube
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={autoYoutubePack}
+                      aria-label="Publicar no YouTube"
+                      onClick={() => setAutoYoutubePack((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                        autoYoutubePack
+                          ? "bg-indigo-600"
+                          : "bg-slate-200 dark:bg-slate-700"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                          autoYoutubePack ? "translate-x-5" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Botão principal de geração / aplicação */}
+                <div className="space-y-2 pt-1">
+                  {scenes.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          renderFrame(current);
+                          setStatus(
+                            `Configurações aplicadas: ${canvasDims.aspectLabel} · ${exportQuality} · ${exportContainer.toUpperCase()}.`
+                          );
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110"
+                      >
+                        <Check className="h-4 w-4" />
+                        <span>Aplicar Configurações</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void createVideo()}
+                        disabled={!words.length || busy || exporting}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      >
+                        {busy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-3.5 w-3.5" />
+                        )}
+                        <span>{busy ? "A gerar…" : "Gerar Ohóna vídeo novamente"}</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void createVideo()}
+                      disabled={!words.length || busy || exporting}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-3 text-xs font-extrabold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-4 w-4" />
+                      )}
+                      <span>{busy ? "A gerar…" : "Gerar Ohóna vídeo"}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {editorTab === "audio" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Catálogo de trilhas
+                  </span>
+                  {hasVoiceBuffer && (
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={previewWithVoice}
+                        onChange={(e) => setPreviewWithVoice(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>Ouvir c/ voz</span>
+                    </label>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">
+                    <FileAudio className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <span className="truncate">
+                      {customSoundtrack ? customSoundtrack.name : "Enviar trilha própria"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = "";
+                        void onCustomSoundtrackFile(f);
+                      }}
+                    />
+                  </label>
+                  {customSoundtrack && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleTrackPreview(-1)}
+                        aria-label={
+                          previewTrackId === -1 ? "Parar trilha própria" : "Ouvir trilha própria"
+                        }
+                        className={
+                          previewTrackId === -1
+                            ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
+                            : "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        }
+                      >
+                        {previewTrackId === -1 ? (
+                          <Square className="h-3 w-3 fill-current" />
+                        ) : (
+                          <Play className="h-3 w-3 fill-current" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearCustomSoundtrack}
+                        aria-label="Remover trilha própria"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-rose-600 dark:border-slate-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pr-1 studio-scroll">
+                  {TRILHAS_CATALOG.map((track) => {
+                    const isSelected = selectedTrack === track.id;
+                    const isPlayingPreview = previewTrackId === track.id;
+                    return (
+                      <div
+                        key={track.id}
+                        onClick={() => setSelectedTrack(track.id)}
+                        className={
+                          isSelected
+                            ? "flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-indigo-500 bg-indigo-50/70 px-3 py-2 dark:border-indigo-500 dark:bg-indigo-950/40"
+                            : "flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/50"
+                        }
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {track.id === 0 ? "0" : `#${track.id}`} {track.nome}
+                            </span>
+                            <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                              {track.mood}
+                            </span>
+                          </div>
+                        </div>
+                        {track.id > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleTrackPreview(track.id);
+                            }}
+                            aria-label={
+                              isPlayingPreview
+                                ? `Parar prévia de ${track.nome}`
+                                : `Ouvir prévia de ${track.nome}`
+                            }
+                            className={
+                              isPlayingPreview
+                                ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-700 dark:bg-rose-900/50 dark:text-rose-200"
+                                : "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-indigo-600 hover:text-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                            }
+                          >
+                            {isPlayingPreview ? (
+                              <Square className="h-2.5 w-2.5 fill-current" />
+                            ) : (
+                              <Play className="h-2.5 w-2.5 fill-current" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {selectedTrack !== 0 && (
+                  <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                    <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                      <span className="flex items-center gap-1 font-semibold tabular-nums">
+                        <Volume2 className="h-3.5 w-3.5" />
+                        Volume: {Math.round(soundtrackVolume * 100)}%
+                      </span>
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium">
+                        <input
+                          type="checkbox"
+                          checked={duckOnVoice}
+                          onChange={(e) => setDuckOnVoice(e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600"
+                        />
+                        <span>Baixar na fala</span>
+                      </label>
+                    </div>
+                    <input
+                      aria-label="Volume da trilha sonora"
+                      type="range"
+                      min="0.05"
+                      max="0.85"
+                      step="0.01"
+                      value={soundtrackVolume}
+                      onChange={(e) => setSoundtrackVolume(Number(e.target.value))}
+                      className="w-full accent-indigo-600"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {editorTab === "captions" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60">
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Legendas nas imagens
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Exibe legendas dinâmicas na base das cenas visuais.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showCaptions}
+                    aria-label="Legendas nas cenas de imagem"
+                    onClick={() => setShowCaptions((v) => !v)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                      showCaptions ? "bg-indigo-600" : "bg-slate-200 dark:bg-slate-700"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        showCaptions ? "translate-x-5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Blocos sincronizados ({subtitleChunks.length})
+                  </span>
+                  {subtitleChunks.length > 0 ? (
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1 studio-scroll">
+                      {subtitleChunks.map((chunk, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => seekTo(chunk.startTime)}
+                          className="flex w-full items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-800/50"
+                        >
+                          <span className="font-semibold text-slate-800 dark:text-slate-100">
+                            {chunk.words.map((w) => w.w).join(" ")}
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
+                            {stamp(chunk.startTime)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                      Carregue uma narração para ver e navegar pelas legendas sincronizadas.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {editorTab === "kinetic" && (
+              <div className="space-y-3">
+                <label className="block space-y-1.5 text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <span>Orientação visual da direção</span>
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                    placeholder="Ex.: abertura forte, ritmo dinâmico, cores contrastantes…"
+                    className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-normal text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </label>
+
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Cenas Kinetic Typography
+                  </span>
+                  {scenes.some((s) => s.engine === "kinetic") ? (
+                    <div className="max-h-64 space-y-2 overflow-y-auto pr-1 studio-scroll">
+                      {scenes.map((scene, index) =>
+                        scene.engine === "kinetic" ? (
+                          <div
+                            key={scene.id}
+                            className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/50"
+                          >
+                            <div className="flex items-center justify-between text-[11px]">
+                              <button
+                                type="button"
+                                onClick={() => seekTo(scene.startTime)}
+                                className="font-mono font-bold text-indigo-600 dark:text-indigo-400 tabular-nums"
+                              >
+                                {stamp(scene.startTime)}–{stamp(scene.endTime)}
+                              </button>
+                              <span className="text-slate-500 dark:text-slate-400">
+                                Cena {index + 1}
+                              </span>
+                            </div>
+                            <input
+                              type="text"
+                              value={scene.kineticText}
+                              onChange={(e) =>
+                                updateScene(index, { kineticText: e.target.value })
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                            />
+                          </div>
+                        ) : null
+                      )}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                      O Ohóna vídeo aplica Kinetic Typography automaticamente na abertura e nas citações diretas.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {editorTab === "themes" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Escolha o estilo visual das imagens antes ou depois de gerar.
+                  </p>
+                  <span className="shrink-0 rounded-lg bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    9 estilos
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {IMAGE_STYLES.map((style) => {
+                    const active = imageStyle === style.id;
+                    return (
+                      <button
+                        key={style.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setImageStyle(style.id)}
+                        className={
+                          active
+                            ? "rounded-xl border-2 border-indigo-500 bg-indigo-50/70 px-2.5 py-2 text-left dark:border-indigo-500 dark:bg-indigo-950/50"
+                            : "rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-left transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/60"
+                        }
+                      >
+                        <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                          {style.label}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                          {style.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Selecionado:{" "}
+                  <strong className="text-indigo-600 dark:text-indigo-400">
+                    {getImageStyle(imageStyle).label}
+                  </strong>
+                </p>
+              </div>
+            )}
+
+            {editorTab === "images" && (
+              <div className="space-y-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Gere cenas cinematográficas consistentes com o estilo{" "}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {getImageStyle(imageStyle).label}
+                  </strong>
+                  .
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void createVideo()}
+                  disabled={!words.length || busy || exporting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#5B4AF4] to-[#3B82F6] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm disabled:opacity-45"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  <span>{busy ? "A gerar…" : "Gerar Ohóna vídeo"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void continueImageGeneration()}
+                  disabled={!scenes.length || imageQueueBusy || busy}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-45 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${imageQueueBusy ? "animate-spin" : ""}`} />
+                  <span>Continuar imagens pendentes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void restoreSavedImages()}
+                  disabled={busy || exporting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-45 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                >
+                  <span>Recuperar imagens guardadas</span>
+                </button>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {/* Modal do Diretor de Cenas Interativo */}
+      {directorSceneId &&
+        (() => {
+          const original = scenes.find((scene) => scene.id === directorSceneId);
+          if (!original) return null;
+          const sceneWords = words.filter(
+            (word) => word.ini < original.endTime && word.fim > original.startTime
+          );
+          return (
+            <div className="fixed inset-0 z-[90] overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm">
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-label="Diretor de cenas interativo"
+                className="mx-auto my-4 max-w-4xl space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
+                      Diretor Visual interativo
+                    </p>
+                    <h2 className="mt-1 text-lg font-black text-slate-900 dark:text-white">
+                      Reimaginar esta cena
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      A direção automática original já foi concluída. Esta ferramenta altera apenas o intervalo selecionado.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => !directorBusy && setDirectorSceneId(null)}
+                    disabled={directorBusy}
+                    className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+                    aria-label="Fechar"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/70">
+                    <p className="text-xs font-bold">
+                      Cena original · {stamp(original.startTime)}–{stamp(original.endTime)}
+                    </p>
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                      {original.narration}
+                    </p>
+                    <p className="mt-2 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                      Palavras sincronizadas com o áudio
+                    </p>
+                    <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="flex flex-wrap gap-1">
+                        {sceneWords.map((word, index) => (
+                          <span
+                            key={index}
+                            className="rounded bg-indigo-100 px-1.5 py-1 text-[10px] text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200"
+                          >
+                            <span className="opacity-60">{stamp(word.ini)}</span> {word.w}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <label className="block text-xs font-bold">Quantas imagens quer nesta cena?</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={directorCount}
+                      onChange={(event) => resizeDirectorParts(Number(event.target.value))}
+                      className="w-full rounded-lg border border-slate-200 bg-white p-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <p className="text-[10px] text-slate-500">
+                      Quantidade dinâmica, sem limite artificial. A duração da cena será distribuída entre todas as imagens.
+                    </p>
+                    <label className="block pt-2 text-xs font-bold">
+                      Comando geral ao diretor (opcional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={directorCommand}
+                      onChange={(event) => {
+                        setDirectorCommand(event.target.value);
+                        setDirectorPrepared(false);
+                      }}
+                      placeholder="Ex.: dividir em quatro imagens e manter a mesma personagem e continuidade visual…"
+                      className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <button
+                      type="button"
+                      onClick={startVoiceDirectorCommand}
+                      disabled={voicePromptSceneId !== null}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                      {voicePromptSceneId === "director-command"
+                        ? "A ouvir o comando…"
+                        : "Dar comando geral por voz"}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="text-sm font-black">Descreve cada imagem individualmente</h3>
+                    <p className="text-[10px] text-slate-500">
+                      Tu defines o conteúdo visual. O diretor decide a animação cinematográfica mais adequada.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {directorParts.map((part, index) => (
+                      <article
+                        key={part.id}
+                        className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-black">Imagem {index + 1}</h4>
+                          <span className="font-mono text-[10px] text-slate-500 tabular-nums">
+                            {stamp(part.startTime)}–{stamp(part.endTime)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-[10px] font-semibold">
+                            Início (s)
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={part.startTime.toFixed(2)}
+                              onChange={(event) => {
+                                setDirectorParts((currentList) =>
+                                  currentList.map((item, i) =>
+                                    i === index
+                                      ? { ...item, startTime: Number(event.target.value) }
+                                      : item
+                                  )
+                                );
+                                setDirectorPrepared(false);
+                              }}
+                              className="mt-1 w-full rounded border border-slate-200 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                            />
+                          </label>
+                          <label className="text-[10px] font-semibold">
+                            Fim (s)
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={part.endTime.toFixed(2)}
+                              onChange={(event) => {
+                                setDirectorParts((currentList) =>
+                                  currentList.map((item, i) =>
+                                    i === index
+                                      ? { ...item, endTime: Number(event.target.value) }
+                                      : item
+                                  )
+                                );
+                                setDirectorPrepared(false);
+                              }}
+                              className="mt-1 w-full rounded border border-slate-200 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+                            />
+                          </label>
+                        </div>
+                        <textarea
+                          rows={4}
+                          value={part.description}
+                          onChange={(event) => {
+                            setDirectorParts((currentList) =>
+                              currentList.map((item, i) =>
+                                i === index
+                                  ? {
+                                      ...item,
+                                      description: event.target.value,
+                                      imagePrompt: undefined,
+                                    }
+                                  : item
+                              )
+                            );
+                            setDirectorPrepared(false);
+                          }}
+                          placeholder="Descreve personagens, cenário, ambiente, enquadramento, expressões e detalhes visuais…"
+                          className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-950"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => startVoiceDirectorDescription(index)}
+                          disabled={voicePromptSceneId !== null}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          {voicePromptSceneId === `director-${index}`
+                            ? "A ouvir… fale agora"
+                            : "Descrever esta imagem por voz"}
+                        </button>
+                        {directorPrepared && (
+                          <div className="space-y-2 rounded-lg bg-indigo-50 p-2 dark:bg-indigo-950/30">
+                            <p className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                              Direção: {part.cameraMotion} · {part.cameraDirection} · intensidade{" "}
+                              {Number(part.cameraIntensity || 0).toFixed(2)}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              Efeito: {part.environmentEffect || "none"} ·{" "}
+                              {part.reason || "Escolha baseada na composição e na narração."}
+                            </p>
+                            <label className="block text-[10px] font-bold">
+                              Prompt visual preparado (podes ajustar)
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={part.imagePrompt || ""}
+                              onChange={(event) =>
+                                setDirectorParts((currentList) =>
+                                  currentList.map((item, i) =>
+                                    i === index
+                                      ? { ...item, imagePrompt: event.target.value }
+                                      : item
+                                  )
+                                )
+                              }
+                              className="w-full rounded border border-slate-200 bg-white p-2 text-[10px] dark:border-slate-700 dark:bg-slate-950"
+                            />
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => void prepareDirectedScene()}
+                    disabled={
+                      directorBusy ||
+                      directorParts.length === 0 ||
+                      directorParts.some((part) => !part.description.trim())
+                    }
+                    className="rounded-xl border border-indigo-300 px-3 py-2 text-xs font-bold text-indigo-700 disabled:opacity-40 dark:border-indigo-700 dark:text-indigo-300"
+                  >
+                    {directorBusy
+                      ? "A preparar…"
+                      : directorPrepared
+                      ? "Atualizar plano do diretor"
+                      : "Pedir ao diretor para preparar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void generateDirectedSceneParts()}
+                    disabled={
+                      directorBusy ||
+                      !directorPrepared ||
+                      directorParts.some((part) => !part.imagePrompt?.trim())
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-black text-white disabled:opacity-40"
+                  >
+                    {directorBusy ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                    Aprovar e gerar {directorParts.length} imagens
+                  </button>
+                </div>
+              </section>
+            </div>
+          );
+        })()}
+
+      {audioUrl && (
+        <audio
+          ref={audioRef}
+          src={audioUrl}
+          onTimeUpdate={(e) => {
+            if (!playingRef.current) setCurrent(e.currentTarget.currentTime);
+          }}
+          onEnded={() => {
+            playingRef.current = false;
+            bgmRef.current?.pause();
+            setPlaying(false);
+          }}
+          className="hidden"
+        />
+      )}
+      {activeBgmUrl && <audio ref={bgmRef} src={activeBgmUrl} loop className="hidden" />}
     </section>
   );
 }

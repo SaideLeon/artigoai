@@ -19,10 +19,17 @@ function extractJson(raw: string): unknown {
 export async function POST(req: Request) {
   try {
     const body = await req.json() as { words?: unknown; durationSeconds?: unknown; idioma?: unknown; styleNotes?: unknown; format?: unknown };
-    const format = body.format === "horizontal" ? "horizontal" : "vertical";
+    const format =
+      body.format === "horizontal"
+        ? "horizontal"
+        : body.format === "square"
+        ? "square"
+        : "vertical";
     const formatDesc =
       format === "horizontal"
         ? "horizontal widescreen 16:9 (1920x1080)"
+        : format === "square"
+        ? "quadrado 1:1 (1080x1080)"
         : "vertical 9:16 (1080x1920)";
     const duration = Number(body.durationSeconds);
     if (!Number.isFinite(duration) || duration < 2 || duration > 1800) {
@@ -77,7 +84,7 @@ CRITÉRIOS DE DIREÇÃO:
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : "9:16"}","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"fog","environmentIntensity":0.2,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : format === "square" ? "1:1" : "9:16"}","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"fog","environmentIntensity":0.2,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC necessárias. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição. Não agrupe várias mudanças visuais numa única imagem.`;
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });

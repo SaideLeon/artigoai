@@ -381,7 +381,11 @@ export default function ArticleStudioApp() {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(window.location.search).get("tab");
-    if (requestedTab === "hybrid") setActiveTab("hybrid");
+    if (requestedTab !== "hybrid") return;
+    const frameId = window.requestAnimationFrame(() => {
+      setActiveTab("hybrid");
+    });
+    return () => window.cancelAnimationFrame(frameId);
   }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modalTipo, setModalTipo] = useState<
