@@ -25,8 +25,8 @@ export async function POST(req: Request) {
         ? "horizontal widescreen 16:9 (1920x1080)"
         : "vertical 9:16 (1080x1920)";
     const duration = Number(body.durationSeconds);
-    if (!Number.isFinite(duration) || duration < 2 || duration > 600) {
-      return NextResponse.json({ erro: "A duração deve estar entre 2 segundos e 10 minutos." }, { status: 400 });
+    if (!Number.isFinite(duration) || duration < 2 || duration > 1800) {
+      return NextResponse.json({ erro: "A duração deve estar entre 2 segundos e 30 minutos." }, { status: 400 });
     }
     const words = clampWordsToDuration(
       (Array.isArray(body.words) ? body.words : [])
@@ -34,8 +34,8 @@ export async function POST(req: Request) {
         .map(w => ({ w: typeof w.w === "string" ? w.w : "", ini: Number(w.ini ?? 0), fim: Number(w.fim ?? 0) })),
       duration,
     );
-    if (!words.length || words.length > 2500) {
-      return NextResponse.json({ erro: "É necessário enviar entre 1 e 2.500 palavras com timestamps." }, { status: 400 });
+    if (!words.length || words.length > 8000) {
+      return NextResponse.json({ erro: "É necessário enviar entre 1 e 8.000 palavras com timestamps." }, { status: 400 });
     }
 
     const runtime = await resolveUserRuntimeKeysForRequest();
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     const narration = words.map(w => `${w.w}[${w.ini.toFixed(2)}-${w.fim.toFixed(2)}]`).join(" ");
     const idioma = typeof body.idioma === "string" ? body.idioma.slice(0, 60) : "Português";
     const notes = typeof body.styleNotes === "string" ? body.styleNotes.slice(0, 500) : "";
-    // Referência visual: pelo menos 4 imagens por minuto (20 imagens em 5 minutos).
+    // Referência visual: pelo menos 4 imagens por minuto (120 imagens em 30 minutos).
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
 
     const prompt = `Você é o diretor visual de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image".
