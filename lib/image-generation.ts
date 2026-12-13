@@ -1379,52 +1379,19 @@ export async function generateImageWithProvider(
     };
   }
 
-  // Provedor principal da plataforma: Pollinations (NVIDIA atua apenas como fallback/callback)
-  try {
-    const out = await generatePollinationsImageDetailed(prompt, {
-      width: options?.width,
-      height: options?.height,
-    });
-    return {
-      url: out.url,
-      provedor: "pollinations",
-      modelo: out.modelo,
-      width: out.width,
-      height: out.height,
-      usedOwnKey: false,
-    };
-  } catch (pollinationsErr) {
-    const pollinationsMsg =
-      pollinationsErr instanceof Error
-        ? pollinationsErr.message
-        : String(pollinationsErr ?? "Falha na Pollinations.");
-
-    if (!process.env.NVIDIA_API_KEY?.trim()) {
-      throw pollinationsErr instanceof Error
-        ? pollinationsErr
-        : new Error(pollinationsMsg);
-    }
-
-    console.warn(
-      `[Image] Pollinations falhou (${pollinationsMsg}); acionando callback NVIDIA...`
-    );
-
-    try {
-      const nvOut = await generateNvidiaImageDetailed(prompt);
-      return {
-        url: nvOut.url,
-        provedor: "nvidia",
-        modelo: nvOut.modelo,
-        width: nvOut.width,
-        height: nvOut.height,
-        usedOwnKey: false,
-      };
-    } catch (nvidiaErr) {
-      const nvMsg =
-        nvidiaErr instanceof Error
-          ? nvidiaErr.message
-          : String(nvidiaErr ?? "Falha no callback NVIDIA.");
-      throw new Error(`${pollinationsMsg} (Callback NVIDIA: ${nvMsg})`);
-    }
+  // Provedor principal da plataforma: NVIDIA FLUX.3 Image Klein.
+  // A chave é lida de NVIDIA_API_KEY no ambiente da Vercel; nunca é enviada ao browser.
+  const nvidiaKey = process.env.NVIDIA_API_KEY?.trim();
+  if (!nvidiaKey) {
+    throw new Error("NVIDIA_API_KEY não está configurada nas variáveis de ambiente da Vercel.");
   }
+  const nvOut = await generateNvidiaImageDetailed(prompt, { apiKey: nvidiaKey });
+  return {
+    url: nvOut.url,
+    provedor: "nvidia",
+    modelo: nvOut.modelo,
+    width: nvOut.width,
+    height: nvOut.height,
+    usedOwnKey: false,
+  };
 }
