@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       words?: Array<{ w?: unknown; ini?: unknown; fim?: unknown }>;
       format?: unknown;
       style?: unknown;
+      command?: unknown;
     };
     const scene = body.scene || {};
     const start = Number(scene.startTime);
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
       .filter(word => word.end > start && word.start < end).slice(0, 8000);
     const format = body.format === "vertical" ? "vertical 9:16" : "horizontal 16:9";
     const style = typeof body.style === "string" ? body.style.slice(0, 500) : "fotografia cinematográfica realista";
+    const command = typeof body.command === "string" ? body.command.slice(0, 1500) : "";
     const narration = typeof scene.narration === "string" ? scene.narration.slice(0, 5000) : "";
     const timedWords = words.map(word => word.word + " [" + word.start.toFixed(2) + "-" + word.end.toFixed(2) + "s]").join(" ");
     const prompt = [
@@ -60,6 +62,7 @@ export async function POST(req: Request) {
       "NARRAÇÃO ORIGINAL: " + narration,
       "PALAVRAS COM TIMESTAMPS: " + (timedWords || "Não disponível"),
       "FORMATO: " + format + ". ESTILO VISUAL GLOBAL: " + style + ".",
+      "COMANDO ADICIONAL DO UTILIZADOR: " + (command || "Nenhum comando adicional."),
       "O utilizador decidiu a quantidade de imagens e escreveu uma descrição individual para CADA uma. Respeita rigorosamente essas descrições: não substituas a ideia criativa, não acrescentes personagens ou acontecimentos contraditórios. Podes enriquecer a descrição para produzir um prompt visual completo, claro e coerente com a narração.",
       "Devolve exatamente " + parts.length + " elementos, na mesma ordem, um por cada entrada abaixo. Não juntes, não elimines e não acrescentes imagens.",
       "Para cada elemento mantém exatamente startTime e endTime recebidos; cria imagePrompt completo, baseado prioritariamente na descrição do utilizador e no contexto da narração, com sujeito, cenário, composição e luz, sem texto, letras, legendas ou logótipos.",
