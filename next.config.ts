@@ -22,6 +22,14 @@ function buildContentSecurityPolicy(): string {
     ...(isDev ? ["'unsafe-eval'"] : []),
   ].join(" ");
 
+  const mediaSrc = [
+    "'self'",
+    "data:",
+    "blob:",
+    "https://*.supabase.co",
+    ...(supabaseOrigin ? [supabaseOrigin] : []),
+  ].join(" ");
+
   const connectSrc = [
     "'self'",
     "https://*.supabase.co",
@@ -40,7 +48,7 @@ function buildContentSecurityPolicy(): string {
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
-    "media-src 'self' data: blob:",
+    `media-src ${mediaSrc}`,
     "worker-src 'self' blob:",
     `connect-src ${connectSrc}`,
     "form-action 'self' https://pay.cakto.com.br https://assinatura.cakto.com.br",
