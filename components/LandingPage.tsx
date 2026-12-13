@@ -150,8 +150,8 @@ const TESTIMONIALS = [
 
 const NAV_LINKS = [
   { href: "#inicio", label: "Início" },
-  { href: "#recursos", label: "Recursos" },
-  { href: "#como-funciona", label: "Como funciona" },
+  { href: "#recursos", label: "Recursos de vídeo" },
+  { href: "#como-funciona", label: "Como criar" },
   { href: "#planos", label: "Planos" },
   { href: "#faq", label: "FAQ" },
   { href: "#contato", label: "Contato" },
@@ -242,7 +242,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#F4F6FB] text-[#1E2448] dark:bg-[#0B0E1F] dark:text-slate-100 font-[family-name:var(--font-jakarta,'Plus_Jakarta_Sans')]">
       {/* ANNOUNCEMENT */}
       <div className="bg-[#1E2448] text-white text-center text-xs sm:text-sm py-2 px-4">
-        🎙️ Novo: explique a sua pauta <b className="text-[#b9b0ff]">falando no microfone</b> e publique direto no Google Blogger — comece grátis, sem cartão.
+        🎬 Ohóna Vídeo: transforme narrações e ideias em vídeos para YouTube e redes sociais.
       </div>
 
       {/* NAV */}
@@ -320,154 +320,113 @@ export default function LandingPage() {
         )}
       </header>
 
-      {/* HERO */}
-      <section id="inicio" className="pt-16 pb-10">
-        <div className="max-w-6xl maximize-container mx-auto px-5 grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
+      {/* HERO — VIDEO FIRST */}
+      <section id="inicio" className="pt-14 pb-16 sm:pt-20">
+        <div className="max-w-6xl maximize-container mx-auto px-5 grid lg:grid-cols-[1.02fr_0.98fr] gap-12 items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">
-              ● Estúdio de IA para blogs
+              <Sparkles className="size-3.5" /> Ohóna Vídeo · criação audiovisual com IA
             </span>
-            <h1 className="mt-5 text-4xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.1]">
-              Da ideia ao artigo <span className="text-[#5B4AF4]">publicado</span> em poucos minutos
+            <h1 className="mt-5 text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-tight leading-[1.08]">
+              A tua próxima ideia merece ser um <span className="text-[#5B4AF4]">vídeo.</span>
             </h1>
             <p className="mt-5 text-lg text-slate-600 dark:text-slate-300 max-w-xl">
-              Comece por um título, cole até 5 links como fonte primária, descubra pautas pelo link do seu blog ou explique falando no microfone. O estúdio pesquisa, ilustra em 6 estilos e publica direto no Google Blogger.
+              Transforma uma narração ou um texto num vídeo com cenas visuais geradas por IA, legendas sincronizadas e destaques em Kinetic Typography. Prepara conteúdos para YouTube e redes sociais sem precisares de montar cada cena manualmente.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link
-                href="/studio"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
-              >
-                Criar meu primeiro artigo <ArrowRight className="size-4" />
+              <Link href="/studio" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+                Criar o meu vídeo <ArrowRight className="size-4" />
               </Link>
-              <a
-                href="#como-funciona"
-                className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition"
-              >
+              <a href="#como-funciona" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
                 Ver como funciona
               </a>
             </div>
-            <div className="mt-7 flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400">
-              <div className="flex -space-x-2">
-                {["AP", "CM", "MS"].map((i) => (
-                  <span
-                    key={i}
-                    className="size-8 rounded-full bg-gradient-to-br from-[#5B4AF4] to-[#8d7bff] text-white text-xs font-bold flex items-center justify-center ring-2 ring-[#F4F6FB] dark:ring-[#0B0E1F]"
-                  >
-                    {i}
-                  </span>
-                ))}
-              </div>
-              <div>
-                <span className="text-amber-500 tracking-wider">★★★★★</span>
-                <div className="text-xs">2 artigos grátis/mês · sem cartão de crédito</div>
-              </div>
+            <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Cenas visuais com IA</span>
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Legendas sincronizadas</span>
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Preparação para YouTube</span>
             </div>
           </div>
 
-          {/* Preview card */}
-          <div className="rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 shadow-[0_12px_40px_rgba(30,36,72,0.08)] overflow-hidden">
-            <div className="flex items-center gap-1.5 px-4 py-3 border-b border-slate-200 dark:border-white/10">
-              <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-              <span className="size-2.5 rounded-full bg-[#febc2e]" />
-              <span className="size-2.5 rounded-full bg-[#28c840]" />
-              <span className="ml-2 text-xs text-slate-500">Mulebi Studio</span>
-            </div>
-            <div className="p-5">
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                {(Object.keys(PREVIEW_PRESETS) as PreviewPresetId[]).map((id) => (
-                  <button
-                    key={id}
-                    onClick={() => setPresetId(id)}
-                    className={`text-xs font-semibold px-3 py-1.5 rounded-full transition ${
-                      id === presetId
-                        ? "bg-[#5B4AF4] text-white"
-                        : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200"
-                    }`}
-                  >
-                    {PREVIEW_PRESETS[id].label}
-                  </button>
-                ))}
+          <div className="relative">
+            <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-[#5B4AF4]/20 via-violet-400/10 to-transparent blur-2xl" />
+            <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-[#11152d] shadow-[0_24px_80px_rgba(30,36,72,0.22)] text-white">
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                <div className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-rose-400" /><span className="size-2.5 rounded-full bg-amber-300" /><span className="size-2.5 rounded-full bg-emerald-400" /><span className="ml-2 text-xs text-slate-300">Ohóna Vídeo · prévia ilustrativa</span></div>
+                <span className="text-[10px] uppercase tracking-widest text-violet-200">AI Video Engine</span>
               </div>
-
-              <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] px-3.5 py-3 text-sm mb-2.5 flex items-center gap-2.5">
-                <Sparkles className="size-4 text-[#5B4AF4] shrink-0" />
-                <span className="text-slate-700 dark:text-slate-200">{preset.tema}</span>
+              <div className="p-4 sm:p-6">
+                <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-indigo-950 via-[#30256d] to-slate-900 flex items-center justify-center">
+                  <div className="absolute inset-0 opacity-40" style={{backgroundImage:"radial-gradient(circle at 25% 25%, #a78bfa 0, transparent 28%), radial-gradient(circle at 75% 70%, #60a5fa 0, transparent 30%)"}} />
+                  <div className="relative text-center px-5">
+                    <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border border-white/20 bg-white/10 backdrop-blur"><Mic className="size-7 text-violet-200" /></div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-violet-200">Da narração à imagem</p>
+                    <p className="mt-2 text-xl sm:text-2xl font-extrabold">Uma história.<br/>Muitas cenas.</p>
+                    <p className="mt-2 text-xs text-slate-300">Imagens, ritmo, legendas e destaques visuais.</p>
+                  </div>
+                  <span className="absolute bottom-3 right-3 rounded-md bg-black/60 px-2 py-1 text-[10px] font-semibold">16:9 · vídeo horizontal</span>
+                </div>
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><ImageIcon className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Cenas com IA</p><p className="mt-1 text-[10px] text-slate-400">Direção visual</p></div>
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><FileText className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Legendas</p><p className="mt-1 text-[10px] text-slate-400">Sincronizadas</p></div>
+                  <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3"><Sparkles className="size-4 text-violet-300"/><p className="mt-2 text-[11px] font-bold">Kinetic</p><p className="mt-1 text-[10px] text-slate-400">Destaques</p></div>
+                </div>
+                <div className="mt-4 flex items-center justify-between text-xs text-slate-300"><span>Do áudio ao vídeo final</span><span className="font-bold text-violet-200">Ohóna Vídeo</span></div>
               </div>
-              <div className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] px-3.5 py-3 text-xs text-slate-500 flex items-center gap-2.5 mb-3.5">
-                <FileText className="size-4 text-[#5B4AF4] shrink-0" />
-                {preset.tom} · {preset.meta}
-              </div>
-
-              <div className="rounded-lg bg-[#1E2448] text-slate-200 text-xs p-4 leading-relaxed">
-                {preset.secao}
-              </div>
-
-              <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
-                <span>Gerando secção 5 de 7…</span>
-                <span className="text-[#5B4AF4] font-bold">72%</span>
-              </div>
-              <div className="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden mt-1.5">
-                <div className="h-full w-[72%] bg-gradient-to-r from-[#5B4AF4] to-[#8d7bff] rounded-full" />
-              </div>
-
-              <Link
-                href="/studio"
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold py-3 transition"
-              >
-                Abrir no Estúdio <ArrowRight className="size-4" />
-              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* TRUST STRIP */}
+      {/* VIDEO VALUE STRIP */}
       <div className="border-y border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5 py-5 flex flex-wrap items-center justify-around gap-5 text-sm font-bold">
-          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> 4 formas de começar</div>
-          <div className="flex items-center gap-2"><Globe className="size-5 text-[#5B4AF4]" /> 5 idiomas · 6 tons</div>
-          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Até 7 imagens 1K por artigo</div>
-          <div className="flex items-center gap-2"><Check className="size-5 text-[#5B4AF4]" /> Publicação automática no Blogger</div>
+          <div className="flex items-center gap-2"><Mic className="size-5 text-[#5B4AF4]" /> Áudio ou texto como ponto de partida</div>
+          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Cenas visuais geradas por IA</div>
+          <div className="flex items-center gap-2"><FileText className="size-5 text-[#5B4AF4]" /> Legendas sincronizadas</div>
+          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> Destaques em Kinetic Typography</div>
         </div>
       </div>
 
-      {/* 4 WAYS */}
+      {/* VIDEO FEATURES */}
+
       <section id="recursos" className="py-20">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">4 formas de começar</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Quatro jeitos de começar. Um estúdio até a publicação.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Produza artigos de 800 a 3.200 palavras em 6 tons editoriais, com controlo de fontes, linkagem interna, imagens e SEO.</p>
+            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que podes criar</span>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Mais do que juntar imagens: construir uma narrativa visual.</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">O Ohóna Vídeo organiza a narração em cenas e combina recursos visuais para que o vídeo acompanhe a mensagem, em vez de apresentar apenas uma sequência genérica de imagens.</p>
           </div>
-
-          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {ENTRY_MODES.map(({ num, icon: Icon, titulo, desc }) => (
-              <div
-                key={num}
-                className="group rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-6 transition hover:-translate-y-1.5 hover:shadow-[0_12px_40px_rgba(30,36,72,0.08)] hover:border-transparent"
-              >
-                <div className="text-xs font-bold text-[#5B4AF4] mb-3.5">Entrada {num}</div>
-                <div className="size-11 rounded-xl bg-[#5B4AF4]/10 text-[#5B4AF4] flex items-center justify-center mb-4">
-                  <Icon className="size-5" />
-                </div>
-                <h3 className="text-base font-bold mb-2">{titulo}</h3>
+          <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[
+              {icon: Mic,title:"Parte da tua narração",desc:"Usa o áudio preparado no Estúdio de Áudio ou fornece um áudio e respetivas legendas para iniciar o projeto."},
+              {icon: ImageIcon,title:"Cenas cinematográficas",desc:"O motor visual planeia cenas e gera imagens para acompanhar mudanças de assunto, contexto e emoção."},
+              {icon: FileText,title:"Legendas alinhadas",desc:"A transcrição e os timestamps ajudam a manter as palavras sincronizadas com a linha temporal do vídeo."},
+              {icon: Sparkles,title:"Kinetic Typography",desc:"Dá destaque visual a ideias-chave, frases de impacto e citações literais, sem transformar o vídeo inteiro em slides de texto."},
+              {icon: Palette,title:"Ritmo e identidade visual",desc:"Combina imagens, tipografia e trilha sonora para criar uma experiência audiovisual coerente."},
+              {icon: Globe,title:"Preparado para publicar",desc:"Organiza o resultado e os elementos de apoio para facilitar a publicação no YouTube e a adaptação a redes sociais."},
+            ].map(({icon:Icon,title,desc})=>(
+              <article key={title} className="rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-6 transition hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(30,36,72,0.08)]">
+                <div className="size-11 rounded-xl bg-[#5B4AF4]/10 text-[#5B4AF4] flex items-center justify-center mb-4"><Icon className="size-5"/></div>
+                <h3 className="text-base font-bold mb-2">{title}</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400">{desc}</p>
-              </div>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      {/* STYLES BAND */}
+      {/* VISUAL STYLES BAND */}
+
+      {/* VISUAL EXAMPLES — existing image style gallery */}
       <section id="estilos" className="py-20 bg-[#1E2448] text-white">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-white/10 text-white text-xs font-bold px-3 py-1.5">
               <Palette className="size-3.5 mr-1.5" /> 6 estilos visuais
             </span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolha a identidade visual das imagens</h2>
-            <p className="mt-3 text-slate-300">Todos os 6 estilos estão disponíveis desde o plano Grátis e geram imagens 16:9 (1344×768 px), sem texto nem marca d&apos;água.</p>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Explore os estilos visuais disponíveis</h2>
+            <p className="mt-3 text-slate-300">Veja exemplos de estilos de imagem disponíveis no ecossistema de criação.</p>
           </div>
 
           <div className="mt-11 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -565,17 +524,18 @@ export default function LandingPage() {
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Da ideia ao post em 3 passos</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Leve sua ideia — por texto, links, áudio ou endereço do blog — até o artigo pronto para publicar.</p>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Da narração ao vídeo em três etapas.</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">Um fluxo pensado para reduzir o trabalho manual de planear cenas, sincronizar elementos e preparar o conteúdo final.</p>
           </div>
-
           <div className="mt-12 grid md:grid-cols-3 gap-6">
-            {WORKFLOW_STEPS.map((step) => (
-              <div key={step.num} className="relative">
-                <div className="size-11 rounded-full bg-[#5B4AF4] text-white font-extrabold text-lg flex items-center justify-center shadow-[0_8px_20px_rgba(91,74,244,0.35)] mb-4">
-                  {step.num}
-                </div>
-                <h3 className="text-lg font-bold mb-2">{step.titulo}</h3>
+            {[
+              {num:"01",title:"Fornece o áudio ou prepara a narração",desc:"Cria a narração no Estúdio de Áudio e envia-a diretamente para o Ohóna Vídeo, ou começa com um áudio e uma transcrição compatível."},
+              {num:"02",title:"Planeia as cenas e constrói o vídeo",desc:"A IA organiza a narrativa visual, prepara imagens e distribui legendas e destaques ao longo da duração real do áudio."},
+              {num:"03",title:"Revê e prepara a publicação",desc:"Confere o resultado, ajusta o que for necessário e utiliza os elementos de apoio para publicar o vídeo na plataforma escolhida."},
+            ].map((step)=>(
+              <div key={step.num} className="relative rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] p-7">
+                <div className="size-11 rounded-full bg-[#5B4AF4] text-white font-extrabold text-lg flex items-center justify-center shadow-[0_8px_20px_rgba(91,74,244,0.35)] mb-4">{step.num}</div>
+                <h3 className="text-lg font-bold mb-2">{step.title}</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400">{step.desc}</p>
               </div>
             ))}
@@ -583,41 +543,28 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* TESTIMONIALS */}
-      <section className="py-20 bg-white dark:bg-white/[0.02]">
-        <div className="max-w-6xl maximize-container mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que dizem os usuários</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Velocidade com fontes verificáveis e voz própria</h2>
-          </div>
+      {/* ARTICLE STUDIO SECONDARY */}
 
-          <div className="mt-12 grid md:grid-cols-3 gap-6">
-            {TESTIMONIALS.map((t) => (
-              <div key={t.nome} className="rounded-2xl bg-[#F4F6FB] dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-7">
-                <div className="text-amber-500 tracking-wider mb-3">★★★★★</div>
-                <p className="text-[15px] mb-5">&ldquo;{t.citacao}&rdquo;</p>
-                <div className="flex items-center gap-3">
-                  <div className="size-11 rounded-full bg-gradient-to-br from-[#5B4AF4] to-[#8d7bff] text-white font-bold text-sm flex items-center justify-center">
-                    {t.iniciais}
-                  </div>
-                  <div>
-                    <div className="font-bold text-sm">{t.nome}</div>
-                    <div className="text-xs text-slate-500">{t.cargo}</div>
-                  </div>
-                </div>
-              </div>
-            ))}
+      <section className="py-16 bg-white dark:bg-white/[0.02]">
+        <div className="max-w-6xl maximize-container mx-auto px-5 grid md:grid-cols-[1fr_auto] gap-8 items-center">
+          <div>
+            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Também disponível na plataforma</span>
+            <h2 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight">O estúdio de artigos continua disponível.</h2>
+            <p className="mt-3 max-w-2xl text-slate-600 dark:text-slate-300">Além da criação de vídeos, podes continuar a produzir artigos com IA, pesquisar fontes, preparar imagens e publicar no Blogger. Esta função permanece no produto, mas o foco desta página é a criação audiovisual com o Ohóna Vídeo.</p>
           </div>
+          <Link href="/studio" className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#5B4AF4]/30 text-[#5B4AF4] hover:bg-[#5B4AF4]/10 font-bold px-6 py-3.5 transition">Explorar o estúdio <ArrowRight className="size-4"/></Link>
         </div>
       </section>
+
+      {/* PRICING — ARTICLE STUDIO */}
 
       {/* PRICING */}
       <section id="planos" className="py-20">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Planos em Real</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Planos e preços transparentes</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Comece grátis sem cartão ou escolha o volume ideal. Todos incluem os 6 estilos de imagem e a narração por voz.</p>
+            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Planos do estúdio de artigos</span>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Planos disponíveis para criação de artigos</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">Consulta os limites e valores do estúdio de artigos. Para conhecer as condições de utilização do Ohóna Vídeo, verifica os detalhes apresentados dentro da plataforma.</p>
 
             <div className="mt-6 inline-flex items-center rounded-full border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] p-1">
               <button
@@ -727,15 +674,15 @@ export default function LandingPage() {
       <section className="py-16">
         <div className="max-w-5xl maximize-container mx-auto px-5">
           <div className="rounded-3xl bg-gradient-to-br from-[#5B4AF4] to-[#7a68ff] text-white text-center p-12 shadow-[0_24px_60px_rgba(91,74,244,0.3)]">
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Pronto para publicar seu próximo artigo em minutos?</h2>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">A tua próxima ideia pode ser o teu próximo vídeo.</h2>
             <p className="mt-4 text-[#e7e4ff] max-w-xl mx-auto">
-              Teste gratuitamente com 2 artigos e 14 imagens por mês — por título, links primários, link do blog ou voz. Sem cartão de crédito.
+              Entra no estúdio, prepara a tua narração e começa a construir um vídeo com cenas visuais, legendas e destaques. Consulta os limites disponíveis na plataforma.
             </p>
             <Link
               href="/studio"
               className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition"
             >
-              Começar agora grátis <ArrowRight className="size-4" />
+              Abrir o Ohóna Vídeo <ArrowRight className="size-4" />
             </Link>
           </div>
         </div>
@@ -751,12 +698,12 @@ export default function LandingPage() {
                 Mulebi
               </Link>
               <p className="mt-3.5 text-sm max-w-xs">
-                Estúdio de produtividade com IA para levar uma pauta de blog do começo à publicação no Google Blogger.
+                Criação audiovisual com IA para transformar narrações e ideias em vídeos. O estúdio de artigos continua disponível como ferramenta complementar.
               </p>
             </div>
             <FooterCol title="Produto" links={[
-              { href: "#recursos", label: "Como começar" },
-              { href: "#como-funciona", label: "Como funciona" },
+              { href: "#recursos", label: "Recursos de vídeo" },
+              { href: "#como-funciona", label: "Como criar vídeos" },
               { href: "#planos", label: "Planos" },
               { href: "#faq", label: "FAQ" },
             ]} />
