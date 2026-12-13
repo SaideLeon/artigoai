@@ -291,12 +291,18 @@ const stamp = (value: number) => {
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
 function cameraZoom(progress: number, maxScale: number): number {
-  // Curva simétrica 0 → 1 → 0, com derivada zero no início, no pico e no fim.
-  // Evita a mudança brusca de velocidade que pode parecer um pequeno salto.
+  // Mantém a aproximação com a curva já aprovada e prolonga ligeiramente
+  // o afastamento para que a saída não pareça acelerada.
   const p = clamp(progress, 0, 1);
-  const triangle = p <= 0.5 ? p * 2 : (1 - p) * 2;
-  const eased = triangle * triangle * (3 - 2 * triangle);
-  return 1 + (maxScale - 1) * eased;
+  const zoomInEnd = 0.48;
+  if (p <= zoomInEnd) {
+    const t = p / zoomInEnd;
+    const easedIn = t * t * (3 - 2 * t);
+    return 1 + (maxScale - 1) * easedIn;
+  }
+  const t = (p - zoomInEnd) / (1 - zoomInEnd);
+  const easedOut = t * t * (3 - 2 * t);
+  return maxScale - (maxScale - 1) * easedOut;
 }
 
 type ImageSubtitleChunk = {
@@ -874,8 +880,10 @@ export default function HybridVideoWorkspace({
         const pulse = Math.sin(progress * Math.PI);
         let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.12;
         let offsetX = 0, offsetY = 0, rotation = 0;
-        const travelX = W * intensity * 0.12;
-        const travelY = H * intensity * 0.10;
+        // Amplitude reforçada: os movimentos devem ser claramente visíveis,
+        // mas continuam limitados para evitar cortar o sujeito da composição.
+        const travelX = W * intensity * 0.28;
+        const travelY = H * intensity * 0.24;
         if (motion === "pan" || motion === "tracking" || motion === "parallax") {
           offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
         }
@@ -884,8 +892,8 @@ export default function HybridVideoWorkspace({
           offsetX = (eased - 0.5) * travelX;
           offsetY = (eased - 0.5) * travelY;
         }
-        if (motion === "parallax") offsetY += pulse * travelY * 0.2;
-        if (motion === "tilt") rotation = pulse * intensity * 0.012;
+        if (motion === "parallax") offsetY += pulse * travelY * 0.72;
+        if (motion === "tilt") rotation = pulse * intensity * 0.035;
         if (motion === "tracking") zoom += pulse * intensity * 0.08;
         if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * intensity * 4) + "px)";
         ctx.save();
