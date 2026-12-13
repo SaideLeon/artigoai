@@ -62,6 +62,19 @@ type HybridVideoWorkspaceProps = {
 };
 
 type VideoFormat = "vertical" | "horizontal";
+type ImageStyleId = "cinematic" | "photorealistic" | "illustration" | "digital-art" | "watercolor" | "oil-painting" | "3d-render" | "anime" | "documentary";
+const IMAGE_STYLES: Array<{ id: ImageStyleId; label: string; description: string; hint: string }> = [
+{ id: "cinematic", label: "Cinematográfico", description: "fotografia cinematográfica realista, iluminação dramática natural, profundidade de campo, composição de filme e cores sofisticadas", hint: "Realista, dramático e envolvente" },
+{ id: "photorealistic", label: "Fotorrealista", description: "fotorrealismo de alta definição, aparência de fotografia profissional, detalhes naturais, texturas autênticas e luz fisicamente plausível", hint: "Aparência de fotografia real" },
+{ id: "illustration", label: "Ilustração editorial", description: "ilustração editorial digital refinada, formas expressivas, composição narrativa clara, acabamento artístico e paleta harmoniosa", hint: "Visual explicativo e editorial" },
+{ id: "digital-art", label: "Arte digital", description: "arte digital conceptual detalhada, atmosfera visual expressiva, iluminação artística, cores ricas e acabamento contemporâneo", hint: "Criativo e conceptual" },
+{ id: "watercolor", label: "Aquarela", description: "pintura em aquarela tradicional, pigmentos translúcidos, textura de papel, bordas suaves e pinceladas orgânicas", hint: "Suave, artesanal e poético" },
+{ id: "oil-painting", label: "Pintura a óleo", description: "pintura clássica a óleo sobre tela, pinceladas visíveis, textura de tinta, luz pictórica e composição de belas-artes", hint: "Clássico e artístico" },
+{ id: "3d-render", label: "3D realista", description: "renderização 3D de qualidade cinematográfica, materiais fisicamente realistas, iluminação global, volume e profundidade detalhados", hint: "Profundidade e acabamento 3D" },
+{ id: "anime", label: "Anime", description: "ilustração anime japonesa de alta qualidade, personagens expressivos, cenários detalhados, line art limpo e cores bem trabalhadas", hint: "Animação japonesa" },
+{ id: "documentary", label: "Documental", description: "fotografia documental espontânea, realismo observacional, luz ambiente, enquadramentos naturais e sensação de reportagem autêntica", hint: "Natural, jornalístico e sóbrio" },
+];
+function getImageStyle(id: ImageStyleId) { return IMAGE_STYLES.find(style => style.id === id) ?? IMAGE_STYLES[0]; }
 
 function getVideoDimensions(format: VideoFormat) {
   return format === "horizontal"
@@ -500,6 +513,7 @@ export default function HybridVideoWorkspace({
 
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
+  const [imageStyle, setImageStyle] = useState<ImageStyleId>("cinematic");
   const videoFormatRef = useRef<VideoFormat>("horizontal");
   const canvasDims = getVideoDimensions(videoFormat);
   const [audio, setAudio] = useState<File | null>(null);
@@ -1369,7 +1383,7 @@ export default function HybridVideoWorkspace({
       const planResponse = await fetch("/api/hybrid/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ words, durationSeconds: duration, idioma, styleNotes: notes, format: videoFormat }),
+        body: JSON.stringify({ words, durationSeconds: duration, idioma, styleNotes: [notes, "ESTILO VISUAL OBRIGATÓRIO: " + getImageStyle(imageStyle).description + ". Mantenha este estilo consistente em todas as imagens do vídeo."].filter(Boolean).join("\n"), format: videoFormat }),
         signal: AbortSignal.timeout(45_000),
       });
       const planParsed = await parseApiJsonResponse<PlanResponse>(planResponse);
@@ -1399,7 +1413,7 @@ export default function HybridVideoWorkspace({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+                  prompt: `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
                   plano: planoGeracao,
                   videoId: videoIdRef.current,
                   sceneId: scene.id,
@@ -1460,7 +1474,7 @@ export default function HybridVideoWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+          prompt: `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
           plano: planoGeracao,
           videoId: videoIdRef.current,
           sceneId: scene.id,
@@ -1859,7 +1873,15 @@ export default function HybridVideoWorkspace({
       </header>
       <nav className="flex gap-1 overflow-x-auto rounded-lg border border-[#263354] bg-[#111a34] p-1" aria-label="Ferramentas do editor">{([{id:"video",label:"Vídeo",icon:Video},{id:"audio",label:"Áudio",icon:Music},{id:"captions",label:"Legendas",icon:Clipboard},{id:"kinetic",label:"Kinetic Text",icon:Sparkles},{id:"images",label:"Imagens",icon:ImageIcon},{id:"themes",label:"Temas",icon:BrainCircuit}] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" onClick={()=>{setEditorTab(item.id);if(item.id!=="video")setSettingsOpen(true);if(item.id==="images")setVisualTab("library");if(item.id==="video")setVisualTab("preview");}} className={editorTab===item.id?"flex shrink-0 items-center gap-2 rounded-md bg-violet-600 px-3 py-2 text-xs font-bold text-white":"flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-[#202d50]"}><Icon className="h-4 w-4"/>{item.label}</button>})}</nav>
 
-      {settingsOpen && <><button type="button" aria-label="Fechar configurações" onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-[80] cursor-default bg-slate-950/45 backdrop-blur-[2px]" /><div className="fixed inset-y-0 right-0 z-[81] flex w-[min(390px,94vw)] flex-col border-l border-[#344366] bg-[#111a34] text-slate-100 shadow-2xl"><div className="flex items-center justify-between border-b border-[#344366] px-4 py-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-500">Painel lateral</p><h3 className="text-sm font-extrabold">Configurações do vídeo</h3></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar painel" className="rounded-lg p-2 text-slate-300 hover:bg-[#263354]"><X className="h-4 w-4"/></button></div><div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#0d152b] p-3 studio-scroll"><div className="grid items-start gap-3">
+      {settingsOpen && <><button type="button" aria-label="Fechar configurações" onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-[80] cursor-default bg-slate-950/45 backdrop-blur-[2px]" /><div className="fixed inset-y-0 right-0 z-[81] flex w-[min(390px,94vw)] flex-col border-l border-[#344366] bg-[#111a34] text-slate-100 shadow-2xl"><div className="flex items-center justify-between border-b border-[#344366] px-4 py-3"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-500">Painel lateral</p><h3 className="text-sm font-extrabold">Configurações do vídeo</h3></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar painel" className="rounded-lg p-2 text-slate-300 hover:bg-[#263354]"><X className="h-4 w-4"/></button></div><div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#0d152b] p-3 studio-scroll">
+        <section className="rounded-xl border border-violet-500/30 bg-[#111a34] p-3">
+          <div className="mb-2 flex items-center justify-between gap-2"><div><h4 className="text-xs font-extrabold text-white">Estilo das imagens</h4><p className="mt-0.5 text-[10px] text-slate-400">Escolha a aparência visual antes de gerar o vídeo.</p></div><span className="rounded-full bg-violet-500/15 px-2 py-1 text-[9px] font-bold text-violet-300">9 estilos</span></div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {IMAGE_STYLES.map(style => <button key={style.id} type="button" aria-pressed={imageStyle === style.id} onClick={() => setImageStyle(style.id)} className={imageStyle === style.id ? "rounded-lg border border-violet-400 bg-violet-500/15 px-2.5 py-2 text-left ring-1 ring-violet-500/30" : "rounded-lg border border-[#344366] bg-[#0d152b] px-2.5 py-2 text-left hover:border-slate-500"}><span className="block text-[11px] font-bold text-slate-100">{style.label}{style.id === "cinematic" ? " · Padrão" : ""}</span><span className="mt-0.5 block text-[9px] leading-snug text-slate-400">{style.hint}</span></button>)}
+          </div>
+          <p className="mt-2 text-[10px] text-slate-400">Selecionado: <strong className="text-violet-300">{getImageStyle(imageStyle).label}</strong>. Aplicado a todas as cenas e às imagens geradas novamente.</p>
+        </section>
+        <div className="grid items-start gap-3">
         <div className="space-y-4 rounded-xl border border-[#344366] bg-[#111a34] p-3 shadow-sm">
           <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-extrabold"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"><AudioLines className="h-4 w-4" /></span> Narração e sincronização</div><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">01 · Fonte</span></div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
