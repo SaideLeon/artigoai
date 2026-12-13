@@ -546,6 +546,7 @@ export default function HybridVideoWorkspace({
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
   const [directorSceneId, setDirectorSceneId] = useState<string | null>(null);
   const [directorCount, setDirectorCount] = useState(2);
+  const [directorCommand, setDirectorCommand] = useState("");
   const [directorParts, setDirectorParts] = useState<DirectedScenePart[]>([]);
   const [directorBusy, setDirectorBusy] = useState(false);
   const [directorPrepared, setDirectorPrepared] = useState(false);
@@ -1852,9 +1853,13 @@ export default function HybridVideoWorkspace({
   function openSceneDirector(scene: Scene) {
     setDirectorSceneId(scene.id);
     setDirectorCount(2);
+    setDirectorCommand("");
     setDirectorPrepared(false);
     setDirectorParts(Array.from({ length: 2 }, (_, index) => ({
-      id: `part-${index + 1}`, startTime: scene.startTime, endTime: scene.endTime, description: "",
+      id: `part-${index + 1}`,
+      startTime: scene.startTime + (scene.endTime - scene.startTime) * index / 2,
+      endTime: index === 1 ? scene.endTime : scene.startTime + (scene.endTime - scene.startTime) / 2,
+      description: "",
     })));
     setError("");
     setStatus("Descreve individualmente as imagens que pretendes criar para esta cena.");
@@ -1864,9 +1869,13 @@ export default function HybridVideoWorkspace({
     const count = Math.max(1, Math.floor(nextCount || 1));
     setDirectorCount(count);
     setDirectorPrepared(false);
+    const original = scenesRef.current.find(item => item.id === directorSceneId);
+    const span = original ? original.endTime - original.startTime : 0;
     setDirectorParts(current => Array.from({ length: count }, (_, index) => ({
       id: current[index]?.id || `part-${index + 1}-${Date.now()}`,
-      startTime: 0, endTime: 0, description: current[index]?.description || "",
+      startTime: original ? original.startTime + span * index / count : 0,
+      endTime: original ? (index === count - 1 ? original.endTime : original.startTime + span * (index + 1) / count) : 0,
+      description: current[index]?.description || "",
     })));
   }
 
@@ -1878,12 +1887,15 @@ export default function HybridVideoWorkspace({
       return;
     }
     const count = directorParts.length;
-    const span = original.endTime - original.startTime;
-    const parts = directorParts.map((part, index) => ({
-      ...part,
-      startTime: original.startTime + span * index / count,
-      endTime: index === count - 1 ? original.endTime : original.startTime + span * (index + 1) / count,
-    }));
+    const parts = directorParts.map(part => ({ ...part }));
+    const ordered = [...parts].sort((a, b) => a.startTime - b.startTime);
+    const coversScene = Math.abs(ordered[0].startTime - original.startTime) < 0.02 &&
+      Math.abs(ordered[ordered.length - 1].endTime - original.endTime) < 0.02 &&
+      ordered.every((part, index) => part.endTime > part.startTime && (index === 0 || Math.abs(ordered[index - 1].endTime - part.startTime) < 0.02));
+    if (!coversScene) {
+      setError("Ajusta os intervalos para cobrir toda a cena, em sequência, sem lacunas nem sobreposições.");
+      return;
+    }
     setDirectorBusy(true); setError("");
     setStatus("O Diretor Visual está a analisar as descrições, a narração e os tempos para escolher a direção cinematográfica…");
     try {
@@ -1891,7 +1903,7 @@ export default function HybridVideoWorkspace({
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           scene: { id: original.id, startTime: original.startTime, endTime: original.endTime, narration: original.narration, visualGoal: original.visualGoal },
-          parts, words: wordsRef.current.filter(word => word.ini < original.endTime && word.fim > original.startTime),
+          parts, command: directorCommand, words: wordsRef.current.filter(word => word.ini < original.endTime && word.fim > original.startTime),
           format: videoFormatRef.current, style: getImageStyle(imageStyle).description,
         }),
         signal: AbortSignal.timeout(55000),
@@ -1905,6 +1917,40 @@ export default function HybridVideoWorkspace({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao preparar a direção da cena.");
     } finally { setDirectorBusy(false); }
+  }
+
+  function startVoiceDirectorCommand() {
+    const SpeechRecognitionCtor = (window as Window & { SpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void;
+    }; webkitSpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void;
+    } }).SpeechRecognition || (window as Window & { webkitSpeechRecognition?: new () => {
+      lang: string; interimResults: boolean; continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null; onend: (() => void) | null; start: () => void;
+    } }).webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) { setError("O reconhecimento de voz não é suportado neste navegador."); return; }
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = "pt-PT"; recognition.interimResults = false; recognition.continuous = false;
+    setVoicePromptSceneId("director-command");
+    recognition.onresult = event => {
+      const spoken = Array.from(event.results).map(result => result[0]?.transcript || "").join(" ").trim();
+      if (!spoken) return;
+      setDirectorCommand(spoken);
+      const wordNumbers: Record<string, number> = { uma: 1, um: 1, duas: 2, dois: 2, tres: 3, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+      const numeric = spoken.match(/\b(\d+)\s*(?:imagens?|cenas?|partes?)\b/i);
+      const written = spoken.match(/\b(uma|um|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\s+(?:imagens?|cenas?|partes?)\b/i);
+      const requested = numeric ? Number(numeric[1]) : written ? wordNumbers[written[1].toLocaleLowerCase("pt-PT")] : null;
+      if (requested && requested > 0) resizeDirectorParts(requested);
+      setStatus(requested ? "Comando de voz recebido. A quantidade de imagens foi atualizada; revê as descrições individuais." : "Comando de voz recebido. O diretor usará esta orientação ao preparar a cena.");
+    };
+    recognition.onerror = () => setError("Não foi possível reconhecer o comando de voz. Verifica a permissão do microfone.");
+    recognition.onend = () => setVoicePromptSceneId(null);
+    try { recognition.start(); } catch { setVoicePromptSceneId(null); setError("Não foi possível iniciar o microfone."); }
   }
 
   function startVoiceDirectorDescription(index: number) {
@@ -1950,11 +1996,12 @@ export default function HybridVideoWorkspace({
     videoIdRef.current = savedVideoId; setDirectorBusy(true); setError("");
     setStatus(`A gerar ${directorParts.length} imagens para substituir apenas a cena selecionada…`);
     const activeDims = getVideoDimensions(videoFormatRef.current);
-    const span = original.endTime - original.startTime;
-    const parts = directorParts.map((part, index) => ({
-      ...part, startTime: original.startTime + span * index / directorParts.length,
-      endTime: index === directorParts.length - 1 ? original.endTime : original.startTime + span * (index + 1) / directorParts.length,
-    }));
+    const parts = directorParts.map(part => ({ ...part }));
+    const orderedParts = [...parts].sort((a, b) => a.startTime - b.startTime);
+    if (Math.abs(orderedParts[0].startTime - original.startTime) >= 0.02 || Math.abs(orderedParts[orderedParts.length - 1].endTime - original.endTime) >= 0.02 || orderedParts.some((part, index) => part.endTime <= part.startTime || (index > 0 && Math.abs(orderedParts[index - 1].endTime - part.startTime) >= 0.02))) {
+      setError("Os intervalos das imagens precisam cobrir a cena inteira, sem lacunas ou sobreposições.");
+      return;
+    }
     const generated: Array<{ scene: Scene; img: HTMLImageElement; prepared: PreparedSceneImage }> = [];
     try {
       for (let index = 0; index < parts.length; index++) {
@@ -2367,11 +2414,11 @@ export default function HybridVideoWorkspace({
               <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-widest text-violet-600">Diretor Visual interativo</p><h2 className="mt-1 text-lg font-black">Reimaginar esta cena</h2><p className="mt-1 text-xs text-slate-500">A direção automática original já foi concluída. Esta ferramenta altera apenas o intervalo selecionado.</p></div><button type="button" onClick={() => !directorBusy && setDirectorSceneId(null)} disabled={directorBusy} className="rounded-lg border p-2 disabled:opacity-40" aria-label="Fechar"><X className="h-4 w-4"/></button></div>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><p className="text-xs font-bold">Cena original · {stamp(original.startTime)}–{stamp(original.endTime)}</p><p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{original.narration}</p><p className="mt-2 text-[10px] font-semibold text-violet-600">Palavras sincronizadas com o áudio</p><div className="mt-2 max-h-36 overflow-y-auto rounded-lg border bg-white p-2 dark:border-slate-700 dark:bg-slate-950"><div className="flex flex-wrap gap-1">{sceneWords.map((word,index)=><span key={index} className="rounded bg-violet-100 px-1.5 py-1 text-[10px] text-violet-800 dark:bg-violet-950 dark:text-violet-200"><span className="opacity-60">{stamp(word.ini)}</span> {word.w}</span>)}</div></div></div>
-                <div className="space-y-2 rounded-xl border p-3 dark:border-slate-800"><label className="block text-xs font-bold">Quantas imagens quer nesta cena?</label><input type="number" min="1" step="1" value={directorCount} onChange={event => resizeDirectorParts(Number(event.target.value))} className="w-full rounded-lg border bg-white p-2 text-sm dark:border-slate-700 dark:bg-slate-900"/><p className="text-[10px] text-slate-500">Quantidade dinâmica, sem limite artificial. A duração da cena será distribuída entre todas as imagens.</p><p className="text-[10px] text-slate-500">O diretor preserva a narração e escolhe os movimentos de câmara e efeitos de cada imagem.</p></div>
+                <div className="space-y-2 rounded-xl border p-3 dark:border-slate-800"><label className="block text-xs font-bold">Quantas imagens quer nesta cena?</label><input type="number" min="1" step="1" value={directorCount} onChange={event => resizeDirectorParts(Number(event.target.value))} className="w-full rounded-lg border bg-white p-2 text-sm dark:border-slate-700 dark:bg-slate-900"/><p className="text-[10px] text-slate-500">Quantidade dinâmica, sem limite artificial. A duração da cena será distribuída entre todas as imagens.</p><label className="block pt-2 text-xs font-bold">Comando geral ao diretor (opcional)</label><textarea rows={2} value={directorCommand} onChange={event => {setDirectorCommand(event.target.value);setDirectorPrepared(false);}} placeholder="Ex.: dividir em quatro imagens e manter a mesma personagem e continuidade visual…" className="w-full rounded-lg border bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-900"/><button type="button" onClick={startVoiceDirectorCommand} disabled={voicePromptSceneId!==null} className="flex w-full items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"><Mic className="h-3.5 w-3.5"/>{voicePromptSceneId==="director-command"?"A ouvir o comando…":"Dar comando geral por voz"}</button><p className="text-[10px] text-slate-500">O diretor preserva a narração e escolhe os movimentos de câmara e efeitos de cada imagem.</p></div>
               </div>
               <div className="space-y-3"><div><h3 className="text-sm font-black">Descreve cada imagem individualmente</h3><p className="text-[10px] text-slate-500">Tu defines o conteúdo visual. O diretor decide a animação cinematográfica mais adequada.</p></div>
                 <div className="grid gap-3 md:grid-cols-2">{directorParts.map((part,index)=><article key={part.id} className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <div className="flex items-center justify-between"><h4 className="text-xs font-black">Imagem {index+1}</h4><span className="text-[10px] font-mono text-slate-500">{stamp(original.startTime+(original.endTime-original.startTime)*index/directorParts.length)}–{stamp(index===directorParts.length-1?original.endTime:original.startTime+(original.endTime-original.startTime)*(index+1)/directorParts.length)}</span></div>
+                  <div className="flex items-center justify-between"><h4 className="text-xs font-black">Imagem {index+1}</h4><span className="text-[10px] font-mono text-slate-500">{stamp(part.startTime)}–{stamp(part.endTime)}</span></div><div className="grid grid-cols-2 gap-2"><label className="text-[10px] font-semibold">Início (s)<input type="number" step="0.1" value={part.startTime.toFixed(2)} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,startTime:Number(event.target.value)}:item));setDirectorPrepared(false);}} className="mt-1 w-full rounded border bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"/></label><label className="text-[10px] font-semibold">Fim (s)<input type="number" step="0.1" value={part.endTime.toFixed(2)} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,endTime:Number(event.target.value)}:item));setDirectorPrepared(false);}} className="mt-1 w-full rounded border bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"/></label></div>
                   <textarea rows={4} value={part.description} onChange={event=>{setDirectorParts(current=>current.map((item,i)=>i===index?{...item,description:event.target.value,imagePrompt:undefined}:item));setDirectorPrepared(false);}} placeholder="Descreve personagens, cenário, ambiente, enquadramento, expressões e detalhes visuais…" className="w-full rounded-lg border bg-white p-2 text-xs dark:border-slate-700 dark:bg-slate-900"/>
                   <button type="button" onClick={()=>startVoiceDirectorDescription(index)} disabled={voicePromptSceneId!==null} className="flex w-full items-center justify-center gap-2 rounded-lg border px-2 py-2 text-[10px] font-bold disabled:opacity-50 dark:border-slate-700"><Mic className="h-3.5 w-3.5"/>{voicePromptSceneId===`director-${index}`?"A ouvir… fale agora":"Descrever esta imagem por voz"}</button>
                   {directorPrepared && <div className="space-y-2 rounded-lg bg-violet-50 p-2 dark:bg-violet-950/30"><p className="text-[10px] font-bold text-violet-700 dark:text-violet-300">Direção cinematográfica escolhida: {part.cameraMotion} · {part.cameraDirection} · intensidade {Number(part.cameraIntensity||0).toFixed(2)}</p><p className="text-[10px] text-slate-500">Efeito: {part.environmentEffect||"none"} · {part.reason||"Escolha baseada na composição e na narração."}</p><label className="block text-[10px] font-bold">Prompt visual preparado (podes ajustar)</label><textarea rows={3} value={part.imagePrompt||""} onChange={event=>setDirectorParts(current=>current.map((item,i)=>i===index?{...item,imagePrompt:event.target.value}:item))} className="w-full rounded border bg-white p-2 text-[10px] dark:border-slate-700 dark:bg-slate-900"/></div>}
