@@ -275,7 +275,7 @@ export default function LandingPage() {
                   preload="metadata"
                   aria-label="Demonstração de um vídeo criado com o Ohóna Vídeo"
                 >
-                  <source src="/videos/ohona-demonstracao-60s.mp4" type="video/mp4" />
+                  <source src="https://sbgclkuakmddsspyarir.supabase.co/storage/v1/object/public/video/ohona-demonstracao-60s.mp4" type="video/mp4" />
                   O teu navegador não suporta a reprodução de vídeo.
                 </video>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-300">
