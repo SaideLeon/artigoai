@@ -265,7 +265,7 @@ export default function LandingPage() {
               Transforma uma narração ou um texto num vídeo com cenas visuais geradas por IA, legendas sincronizadas e destaques em Kinetic Typography. Prepara conteúdos para YouTube e redes sociais sem precisares de montar cada cena manualmente.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/studio" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+              <Link href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
                 Criar o meu vídeo <ArrowRight className="size-4" />
               </Link>
               <a href="#como-funciona" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
@@ -611,6 +611,7 @@ export default function LandingPage() {
             </p>
             <Link
               href="/studio"
+              href="/studio?tab=hybrid"
               className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition"
             >
               Abrir o Ohóna Vídeo <ArrowRight className="size-4" />
