@@ -586,7 +586,6 @@ export default function LandingPage() {
               Entra no estúdio, prepara a tua narração e começa a construir um vídeo com cenas visuais, legendas e destaques. Consulta os limites disponíveis na plataforma.
             </p>
             <Link
-              href="/studio"
               href="/studio?tab=hybrid"
               className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition"
             >
