@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
 import {
+  createGeminiBetaClientWithKey,
+  formatGeminiError,
+  getGeminiBetaClient,
+} from "@/lib/ai-providers";
+import {
   pickUserAudioProvider,
   resolveUserRuntimeKeysForRequest,
 } from "@/lib/user-api-keys";
@@ -8,6 +13,7 @@ import {
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 24 * 1024 * 1024; // 24 MB (Groq Whisper limit is 25 MB)
+const MAX_GEMINI_INLINE_BYTES = 14 * 1024 * 1024;
 
 const ALLOWED_EXTENSIONS = new Set([
   "flac",
@@ -63,10 +69,63 @@ function resolveAudioFilename(originalName: string, mimeType: string): {
   return { filename: "narration.webm", mime: "audio/webm" };
 }
 
+async function transcribeWithGemini(params: {
+  buffer: ArrayBuffer;
+  mimeType: string;
+  languageCode?: string;
+  userGeminiKey?: string;
+  modelOverride?: string;
+}): Promise<string> {
+  if (params.buffer.byteLength > MAX_GEMINI_INLINE_BYTES) {
+    throw new Error(
+      "O áudio excede o limite de 14 MB suportado para transcrição direta via Gemini."
+    );
+  }
+
+  const usingUserKey = Boolean(params.userGeminiKey?.trim());
+  const ai = usingUserKey
+    ? createGeminiBetaClientWithKey(params.userGeminiKey!)
+    : getGeminiBetaClient();
+  const modelName = params.modelOverride?.trim() || "gemini-3.5-transcribe";
+
+  try {
+    const response = await ai.models.generateContent({
+      model: modelName,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              inlineData: {
+                mimeType: params.mimeType,
+                data: Buffer.from(params.buffer).toString("base64"),
+              },
+            },
+            {
+              text: "Transcreva exatamente o áudio falado, mantendo pontuação natural. Responda apenas com a transcrição limpa.",
+            },
+          ],
+        },
+      ],
+      config: {
+        abortSignal: AbortSignal.timeout(35_000),
+      },
+    });
+    return (response.text ?? "").trim();
+  } catch (err) {
+    throw formatGeminiError(err, usingUserKey);
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const audioPref = userRuntime?.preferences.preferredAudioProvider ?? "auto";
+    const forceSystemAudio = audioPref === "system";
     const userAudioProvider = pickUserAudioProvider(userRuntime);
+    const userGemini = forceSystemAudio
+      ? undefined
+      : userRuntime?.activeProviders.gemini;
 
     const groqKey =
       userAudioProvider?.provider === "groq"
@@ -76,11 +135,14 @@ export async function POST(req: Request) {
       userAudioProvider?.provider === "openai"
         ? userAudioProvider.apiKey.trim()
         : "";
+    const hasGeminiKey = Boolean(
+      userGemini?.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim()
+    );
 
-    if (!openAiKey && !groqKey) {
+    if (!openAiKey && !groqKey && !hasGeminiKey) {
       return NextResponse.json(
         {
-          erro: "GROQ_API_KEY não configurada no servidor para transcrever o áudio com Whisper.",
+          erro: "Nenhuma chave de transcrição configurada (GROQ_API_KEY, GEMINI_API_KEY ou chave Gemini/OpenAI/Groq nas Definições).",
         },
         { status: 500 }
       );
@@ -137,6 +199,30 @@ export async function POST(req: Request) {
     const normalizedFile = new File([buffer], filename, { type: mime });
     const languageCode = mapLanguageCode(idioma);
 
+    if (userAudioProvider?.provider === "gemini") {
+      const text = await transcribeWithGemini({
+        buffer,
+        mimeType: mime,
+        languageCode,
+        userGeminiKey: userAudioProvider.apiKey,
+        modelOverride: userAudioProvider.transcribeModel,
+      });
+      if (!text) {
+        return NextResponse.json(
+          {
+            erro: "Não foi possível detectar fala clara no áudio. Tente aproximar-se do microfone.",
+          },
+          { status: 422 }
+        );
+      }
+      return NextResponse.json({
+        text,
+        duration: null,
+        language: languageCode ?? null,
+        usedOwnKey: true,
+      });
+    }
+
     if (openAiKey) {
       const openAiForm = new FormData();
       openAiForm.append("file", normalizedFile);
@@ -187,38 +273,75 @@ export async function POST(req: Request) {
       });
     }
 
-    const groq = new Groq({ apiKey: groqKey });
+    let groqError: unknown = null;
+    if (groqKey) {
+      try {
+        const groq = new Groq({ apiKey: groqKey });
+        const transcription = await groq.audio.transcriptions.create({
+          file: normalizedFile,
+          model: "whisper-large-v3-turbo",
+          temperature: 0,
+          response_format: "verbose_json",
+          ...(languageCode ? { language: languageCode } : {}),
+        });
 
-    const transcription = await groq.audio.transcriptions.create({
-      file: normalizedFile,
-      model: "whisper-large-v3-turbo",
-      temperature: 0,
-      response_format: "verbose_json",
-      ...(languageCode ? { language: languageCode } : {}),
-    });
+        const text = (transcription.text ?? "").trim();
+        if (!text) {
+          return NextResponse.json(
+            {
+              erro: "Não foi possível detectar fala clara no áudio. Tente aproximar-se do microfone.",
+            },
+            { status: 422 }
+          );
+        }
 
-    const text = (transcription.text ?? "").trim();
-    if (!text) {
-      return NextResponse.json(
-        {
-          erro: "Não foi possível detectar fala clara no áudio. Tente aproximar-se do microfone.",
-        },
-        { status: 422 }
-      );
+        const verboseResult = transcription as unknown as {
+          text: string;
+          duration?: number;
+          language?: string;
+        };
+
+        return NextResponse.json({
+          text,
+          duration: verboseResult.duration ?? null,
+          language: verboseResult.language ?? languageCode ?? null,
+          usedOwnKey: userAudioProvider?.provider === "groq",
+        });
+      } catch (err) {
+        groqError = err;
+        if (userAudioProvider?.provider === "groq" || !hasGeminiKey) {
+          throw err;
+        }
+      }
     }
 
-    const verboseResult = transcription as unknown as {
-      text: string;
-      duration?: number;
-      language?: string;
-    };
+    if (hasGeminiKey) {
+      const text = await transcribeWithGemini({
+        buffer,
+        mimeType: mime,
+        languageCode,
+        userGeminiKey: userGemini?.apiKey,
+        modelOverride: userGemini?.transcribeModel,
+      });
+      if (!text) {
+        return NextResponse.json(
+          {
+            erro: "Não foi possível detectar fala clara no áudio. Tente aproximar-se do microfone.",
+          },
+          { status: 422 }
+        );
+      }
+      return NextResponse.json({
+        text,
+        duration: null,
+        language: languageCode ?? null,
+        usedOwnKey: Boolean(userGemini?.apiKey?.trim()),
+      });
+    }
 
-    return NextResponse.json({
-      text,
-      duration: verboseResult.duration ?? null,
-      language: verboseResult.language ?? languageCode ?? null,
-      usedOwnKey: userAudioProvider?.provider === "groq",
-    });
+    throw groqError instanceof Error
+      ? groqError
+      : new Error("Erro ao transcrever narração.");
   } catch (e) {
     return NextResponse.json(
       {

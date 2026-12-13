@@ -3,23 +3,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  AudioLines,
   Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   FlaskConical,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
+  Mic,
+  Radio,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import {
+  GEMINI_MODEL_CATALOG,
   USER_API_PROVIDER_CATALOG,
+  type GeminiCatalogModel,
+  type GeminiModelCategory,
   type MaskedUserApiKeyDto,
+  type PreferredAudioProvider,
   type PreferredImageProvider,
   type PreferredTextProvider,
   type ProviderCapability,
@@ -31,6 +42,9 @@ import {
 type ProviderDraft = {
   apiKey: string;
   modelOverride: string;
+  imageModelOverride: string;
+  audioModelOverride: string;
+  transcribeModelOverride: string;
   baseUrl: string;
   isActive: boolean;
   showKey: boolean;
@@ -41,18 +55,49 @@ type ProviderFeedback = {
   text: string;
 };
 
+type DiscoveredGeminiModelItem = {
+  id: string;
+  name: string;
+  family: "Gemini 4" | "Gemini 3" | "Gemini 2.5" | "Nano Banana" | "Outros";
+  category: GeminiModelCategory;
+  description: string;
+  tier?: "free" | "paid" | "preview" | "legacy";
+  recommended?: boolean;
+  source: "live" | "catalog";
+};
+
 const CAPABILITY_LABELS: Record<ProviderCapability, string> = {
-  text: "Texto & SEO",
+  text: "Texto & Vídeo",
   search: "Pesquisa web",
   image: "Imagens",
   audio: "Áudio / Voz",
 };
 
+const GEMINI_CATEGORY_FILTERS: Array<{
+  id: "all" | GeminiModelCategory;
+  label: string;
+}> = [
+  { id: "all", label: "Todos" },
+  { id: "text", label: "Texto & Vídeo" },
+  { id: "image", label: "Imagens (Nano Banana)" },
+  { id: "tts", label: "Voz / TTS" },
+  { id: "transcribe", label: "Transcrição" },
+  { id: "live", label: "Live API" },
+];
+
 const DEFAULT_PREFS: UserApiKeyPreferencesDto = {
   useCustomKeys: true,
   preferredTextProvider: "auto",
   preferredImageProvider: "auto",
+  preferredAudioProvider: "auto",
 };
+
+function mapInitialCatalog(): DiscoveredGeminiModelItem[] {
+  return GEMINI_MODEL_CATALOG.map((m: GeminiCatalogModel) => ({
+    ...m,
+    source: "catalog",
+  }));
+}
 
 function buildInitialDrafts(
   keys: MaskedUserApiKeyDto[]
@@ -65,7 +110,15 @@ function buildInitialDrafts(
     result[entry.id] = {
       apiKey: "",
       modelOverride: saved?.modelOverride || entry.defaultModel,
-      baseUrl: saved?.baseUrl || (entry.supportsCustomBaseUrl ? entry.defaultBaseUrl : ""),
+      imageModelOverride:
+        saved?.imageModelOverride || entry.defaultImageModel || "",
+      audioModelOverride:
+        saved?.audioModelOverride || entry.defaultAudioModel || "",
+      transcribeModelOverride:
+        saved?.transcribeModelOverride || entry.defaultTranscribeModel || "",
+      baseUrl:
+        saved?.baseUrl ||
+        (entry.supportsCustomBaseUrl ? entry.defaultBaseUrl : ""),
       isActive: saved?.hasKey ? saved.isActive : true,
       showKey: false,
     };
@@ -103,10 +156,30 @@ export default function UserApiKeysSettingsPanel({
     Partial<Record<UserApiProviderId, ProviderFeedback>>
   >({});
 
+  // Explorador de modelos Gemini
+  const [geminiModels, setGeminiModels] = useState<DiscoveredGeminiModelItem[]>(
+    () => mapInitialCatalog()
+  );
+  const [geminiModelsSource, setGeminiModelsSource] = useState<
+    "live" | "catalog"
+  >("catalog");
+  const [loadingGeminiModels, setLoadingGeminiModels] = useState(false);
+  const [geminiModelsError, setGeminiModelsError] = useState<string | null>(
+    null
+  );
+  const [geminiSearch, setGeminiSearch] = useState("");
+  const [geminiCategoryFilter, setGeminiCategoryFilter] = useState<
+    "all" | GeminiModelCategory
+  >("all");
+  const [showGeminiExplorer, setShowGeminiExplorer] = useState(true);
+
   const applyServerState = useCallback((state: UserApiKeysStateResponse) => {
     setMigrationPending(Boolean(state.migrationPending));
     setEncryptionConfigured(state.encryptionConfigured !== false);
-    setPreferences(state.preferences ?? DEFAULT_PREFS);
+    setPreferences({
+      ...DEFAULT_PREFS,
+      ...(state.preferences ?? {}),
+    });
     const list = Array.isArray(state.keys) ? state.keys : [];
     setSavedKeys(list);
     setDrafts((prev) => {
@@ -178,6 +251,31 @@ export default function UserApiKeysSettingsPanel({
     [savedKeys]
   );
 
+  const isGeminiOnlyMode =
+    preferences.useCustomKeys &&
+    preferences.preferredTextProvider === "gemini" &&
+    preferences.preferredImageProvider === "gemini" &&
+    (preferences.preferredAudioProvider ?? "auto") === "gemini";
+
+  const filteredGeminiModels = useMemo(() => {
+    const q = geminiSearch.trim().toLowerCase();
+    return geminiModels.filter((m) => {
+      if (
+        geminiCategoryFilter !== "all" &&
+        m.category !== geminiCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        m.id.toLowerCase().includes(q) ||
+        m.name.toLowerCase().includes(q) ||
+        m.family.toLowerCase().includes(q) ||
+        m.description.toLowerCase().includes(q)
+      );
+    });
+  }, [geminiCategoryFilter, geminiModels, geminiSearch]);
+
   async function savePreferences(nextPrefs: UserApiKeyPreferencesDto) {
     const previous = preferences;
     setPreferences(nextPrefs);
@@ -238,6 +336,9 @@ export default function UserApiKeysSettingsPanel({
           provider,
           ...(draft.apiKey.trim() ? { apiKey: draft.apiKey.trim() } : {}),
           modelOverride: draft.modelOverride.trim(),
+          imageModelOverride: draft.imageModelOverride.trim(),
+          audioModelOverride: draft.audioModelOverride.trim(),
+          transcribeModelOverride: draft.transcribeModelOverride.trim(),
           baseUrl: draft.baseUrl.trim(),
           isActive: draft.isActive,
         }),
@@ -284,7 +385,10 @@ export default function UserApiKeysSettingsPanel({
     }
   }
 
-  async function handleTestProvider(provider: UserApiProviderId) {
+  async function handleTestProvider(
+    provider: UserApiProviderId,
+    explicitModel?: string
+  ) {
     const draft = drafts[provider];
     const saved = savedByProvider.get(provider);
 
@@ -303,13 +407,14 @@ export default function UserApiKeysSettingsPanel({
     setFeedbackByProvider((prev) => ({ ...prev, [provider]: undefined }));
 
     try {
+      const modelToTest = explicitModel?.trim() || draft.modelOverride.trim();
       const res = await fetch("/api/user-api-keys/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider,
           ...(draft.apiKey.trim() ? { apiKey: draft.apiKey.trim() } : {}),
-          modelOverride: draft.modelOverride.trim(),
+          modelOverride: modelToTest,
           baseUrl: draft.baseUrl.trim(),
         }),
       });
@@ -433,6 +538,91 @@ export default function UserApiKeysSettingsPanel({
     }
   }
 
+  async function handleDiscoverGeminiModels() {
+    setLoadingGeminiModels(true);
+    setGeminiModelsError(null);
+    try {
+      const draftKey = drafts.gemini.apiKey.trim();
+      const res = await fetch("/api/user-api-keys/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "gemini",
+          ...(draftKey ? { apiKey: draftKey } : {}),
+        }),
+      });
+      const parsed = await parseApiJsonResponse<{
+        ok?: boolean;
+        source?: "live" | "catalog";
+        models?: DiscoveredGeminiModelItem[];
+        erro?: string;
+      }>(res);
+      if (!parsed.ok || !parsed.data?.ok || !Array.isArray(parsed.data.models)) {
+        setGeminiModelsError(
+          parsed.errorMessage ||
+            parsed.data?.erro ||
+            "Não foi possível consultar os modelos na API Gemini."
+        );
+        return;
+      }
+      setGeminiModels(parsed.data.models);
+      setGeminiModelsSource(parsed.data.source === "live" ? "live" : "catalog");
+      setShowGeminiExplorer(true);
+    } catch {
+      setGeminiModelsError("Falha de rede ao consultar modelos Gemini.");
+    } finally {
+      setLoadingGeminiModels(false);
+    }
+  }
+
+  function applyGeminiModelToSlot(model: DiscoveredGeminiModelItem) {
+    setDrafts((prev) => {
+      const current = prev.gemini;
+      if (model.category === "image") {
+        return {
+          ...prev,
+          gemini: { ...current, imageModelOverride: model.id },
+        };
+      }
+      if (model.category === "tts") {
+        return {
+          ...prev,
+          gemini: { ...current, audioModelOverride: model.id },
+        };
+      }
+      if (model.category === "transcribe") {
+        return {
+          ...prev,
+          gemini: { ...current, transcribeModelOverride: model.id },
+        };
+      }
+      return {
+        ...prev,
+        gemini: { ...current, modelOverride: model.id },
+      };
+    });
+  }
+
+  function isGeminiModelSelectedInDraft(model: DiscoveredGeminiModelItem): boolean {
+    const g = drafts.gemini;
+    if (model.category === "image") return g.imageModelOverride.trim() === model.id;
+    if (model.category === "tts") return g.audioModelOverride.trim() === model.id;
+    if (model.category === "transcribe") {
+      return g.transcribeModelOverride.trim() === model.id;
+    }
+    return g.modelOverride.trim() === model.id;
+  }
+
+  function getApplySlotLabel(category: GeminiModelCategory): string {
+    if (category === "image") return "Definir p/ Imagens";
+    if (category === "tts") return "Definir p/ Voz";
+    if (category === "transcribe") return "Definir p/ Transcrição";
+    if (category === "live") return "Usar em Texto/Live";
+    return "Definir p/ Texto";
+  }
+
+  const geminiSaved = savedByProvider.get("gemini");
+
   return (
     <div className="space-y-4 rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -443,21 +633,22 @@ export default function UserApiKeysSettingsPanel({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                Chaves de API Próprias (Opcional · BYOK)
+                Chaves de API Próprias e Modelos (Opcional · BYOK)
               </p>
               <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200 dark:bg-slate-900 dark:text-indigo-300 dark:ring-indigo-800/70">
                 {authenticated
-                  ? totalConfiguredCount > 0
+                  ? totalConfiguredCount > 0 && preferences.useCustomKeys
                     ? `${activeConfiguredCount} ativa(s) de ${totalConfiguredCount}`
-                    : "A usar chaves da plataforma"
+                    : "A usar chaves padrão do sistema"
                   : "Opcional"}
               </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-              Configure opcionalmente suas chaves do Gemini, Claude, OpenAI,
-              NVIDIA NIM, OpenRouter, Groq ou outro endpoint compatível. Sem
-              chaves próprias, o sistema continua a funcionar normalmente com a
-              infraestrutura padrão.
+              Escolha qualquer modelo Gemini (incluindo Gemini 4, Gemini 3, Nano
+              Banana e TTS/Transcrição) ou outro provedor para{" "}
+              <strong>Artigos, Áudio &amp; Legendas e Ohóna Vídeo</strong>. Sem
+              chaves configuradas, a plataforma usa automaticamente as chaves
+              padrão do sistema.
             </p>
           </div>
         </div>
@@ -511,16 +702,16 @@ export default function UserApiKeysSettingsPanel({
             </div>
           )}
 
-          {/* Switch principal + escolha de provedores preferidos */}
-          <div className="space-y-3 rounded-xl border border-indigo-200/70 bg-white/85 p-3.5 dark:border-indigo-900/40 dark:bg-slate-900/75">
+          {/* Switch principal + escolha de provedores e escopo por função */}
+          <div className="space-y-3 rounded-xl border border-indigo-200/70 bg-white/90 p-3.5 dark:border-indigo-900/40 dark:bg-slate-900/80">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <span className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
                   Usar minhas chaves próprias ao gerar
                 </span>
                 <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                  Quando ativado e com chaves guardadas, usa os seus provedores
-                  sem consumir a cota gratuita da plataforma.
+                  Ativado: usa os provedores configurados por si. Desativado:
+                  usa exclusivamente as chaves padrão do sistema.
                 </span>
               </div>
               <button
@@ -548,13 +739,73 @@ export default function UserApiKeysSettingsPanel({
               </button>
             </div>
 
-            <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 dark:border-slate-800">
+            {/* Atalho rápido: Gemini apenas para tudo vs chaves padrão */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2.5 dark:border-indigo-900/50 dark:bg-indigo-950/35">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                  Modo Unificado Google Gemini
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  Usa a sua chave Gemini para{" "}
+                  <strong>Texto, Imagens (Nano Banana) e Áudio/Transcrição</strong>{" "}
+                  em Artigos, Estúdio de Áudio e Ohóna Vídeo.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={savingPrefs || loading}
+                  onClick={() => {
+                    if (!geminiSaved?.hasKey) {
+                      setExpandedProvider("gemini");
+                    }
+                    void savePreferences({
+                      useCustomKeys: true,
+                      preferredTextProvider: "gemini",
+                      preferredImageProvider: "gemini",
+                      preferredAudioProvider: "gemini",
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    isGeminiOnlyMode
+                      ? "bg-indigo-600 text-white"
+                      : "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>
+                    {isGeminiOnlyMode
+                      ? "Gemini ativo p/ tudo"
+                      : "Usar só Gemini (Tudo)"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingPrefs || loading}
+                  onClick={() =>
+                    void savePreferences({
+                      useCustomKeys: false,
+                      preferredTextProvider: "auto",
+                      preferredImageProvider: "system",
+                      preferredAudioProvider: "system",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <span>Usar padrão do sistema</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3 dark:border-slate-800">
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                  Provedor preferido para Texto
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <FileText className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Texto, Pesquisa e Roteiro</span>
                 </label>
                 <select
-                  disabled={savingPrefs || loading}
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
                   value={preferences.preferredTextProvider}
                   onChange={(e) =>
                     void savePreferences({
@@ -563,24 +814,27 @@ export default function UserApiKeysSettingsPanel({
                         .value as PreferredTextProvider,
                     })
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="auto">Automático (prioridade inteligente)</option>
                   {USER_API_PROVIDER_CATALOG.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.label}
-                      {savedByProvider.get(entry.id)?.hasKey ? " (Configurada)" : ""}
+                      {savedByProvider.get(entry.id)?.hasKey
+                        ? " (Configurada)"
+                        : ""}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                  Provedor preferido para Imagens
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Imagens (Artigos &amp; Ohóna)</span>
                 </label>
                 <select
-                  disabled={savingPrefs || loading}
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
                   value={preferences.preferredImageProvider}
                   onChange={(e) =>
                     void savePreferences({
@@ -589,16 +843,71 @@ export default function UserApiKeysSettingsPanel({
                         .value as PreferredImageProvider,
                     })
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
-                  <option value="auto">Automático (Pollinations → NVIDIA → OpenAI)</option>
+                  <option value="system">
+                    Chaves padrão do sistema (minha chave só p/ texto)
+                  </option>
+                  <option value="gemini">
+                    Google Gemini (Nano Banana)
+                    {geminiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                  <option value="auto">
+                    Automático (NVIDIA → OpenAI → Sistema)
+                  </option>
                   <option value="nvidia">
                     NVIDIA NIM (FLUX.3 Klein)
-                    {savedByProvider.get("nvidia")?.hasKey ? " (Configurada)" : ""}
+                    {savedByProvider.get("nvidia")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
                   </option>
                   <option value="openai">
                     OpenAI (DALL·E 3 / GPT Image)
-                    {savedByProvider.get("openai")?.hasKey ? " (Configurada)" : ""}
+                    {savedByProvider.get("openai")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <AudioLines className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Áudio, Voz &amp; Transcrição</span>
+                </label>
+                <select
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
+                  value={preferences.preferredAudioProvider ?? "auto"}
+                  onChange={(e) =>
+                    void savePreferences({
+                      ...preferences,
+                      preferredAudioProvider: e.target
+                        .value as PreferredAudioProvider,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="auto">
+                    Automático (Groq → OpenAI → Gemini → Sistema)
+                  </option>
+                  <option value="system">
+                    Chaves padrão do sistema (não consumir minha chave)
+                  </option>
+                  <option value="gemini">
+                    Google Gemini (TTS &amp; Transcrição)
+                    {geminiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                  <option value="groq">
+                    Groq (Whisper)
+                    {savedByProvider.get("groq")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
+                  </option>
+                  <option value="openai">
+                    OpenAI (Whisper)
+                    {savedByProvider.get("openai")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
                   </option>
                 </select>
               </div>
@@ -621,6 +930,11 @@ export default function UserApiKeysSettingsPanel({
                   savingProvider === entry.id ||
                   testingProvider === entry.id ||
                   deletingProvider === entry.id;
+                const isGemini = entry.id === "gemini";
+                const supportsCustomImageModel =
+                  entry.id === "gemini" ||
+                  entry.id === "nvidia" ||
+                  entry.id === "openai";
 
                 return (
                   <div
@@ -831,57 +1145,422 @@ export default function UserApiKeysSettingsPanel({
                           </div>
                         )}
 
-                        <div>
-                          <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                            Modelo preferido (opcional)
-                          </label>
-                          <input
-                            type="text"
-                            autoComplete="off"
-                            value={draft.modelOverride}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [entry.id]: {
-                                  ...prev[entry.id],
-                                  modelOverride: e.target.value,
-                                },
-                              }))
-                            }
-                            placeholder={entry.defaultModel}
-                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                          {entry.suggestedModels.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {entry.suggestedModels.map((modelId) => {
-                                const selected =
-                                  draft.modelOverride.trim() === modelId;
-                                return (
-                                  <button
-                                    key={modelId}
-                                    type="button"
-                                    onClick={() =>
-                                      setDrafts((prev) => ({
-                                        ...prev,
-                                        [entry.id]: {
-                                          ...prev[entry.id],
-                                          modelOverride: modelId,
-                                        },
-                                      }))
-                                    }
-                                    className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
-                                      selected
-                                        ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-300"
-                                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                                    }`}
-                                  >
-                                    {modelId}
-                                  </button>
-                                );
-                              })}
+                        {isGemini ? (
+                          <div className="space-y-3">
+                            {/* Escopo específico da chave Gemini para Imagens vs Só Texto */}
+                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/45 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                              <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                                Escopo da sua chave Gemini para Imagens
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                                Escolha se a sua chave Gemini gera{" "}
+                                <strong>apenas texto/pesquisa</strong> (deixando
+                                imagens nas chaves padrão do sistema) ou{" "}
+                                <strong>texto e imagens (Nano Banana)</strong>.
+                              </p>
+                              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "system",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "system" ||
+                                    preferences.preferredImageProvider === "auto"
+                                      ? "border-indigo-500 bg-white text-indigo-700 dark:border-indigo-400 dark:bg-slate-900 dark:text-indigo-300"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Só texto com minha chave (imagens do sistema)
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "gemini",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "gemini"
+                                      ? "border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Texto + Imagens com minha chave Gemini
+                                  </span>
+                                </button>
+                              </div>
                             </div>
-                          )}
-                        </div>
+
+                            {/* Campos de modelo por capacidade */}
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <FileText className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Texto, SEO &amp; Roteiro</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.modelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        modelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <ImageIcon className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Imagens (Nano Banana)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.imageModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        imageModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultImageModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <AudioLines className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Narração / Voz (TTS)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.audioModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        audioModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultAudioModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <Mic className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Transcrição / Legendas</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.transcribeModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        transcribeModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultTranscribeModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Explorador & Pesquisa de qualquer modelo Gemini */}
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-700 dark:bg-slate-800/50">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShowGeminiExplorer((prev) => !prev)
+                                  }
+                                  className="flex items-center gap-1.5 text-left text-[11px] font-bold text-slate-800 dark:text-slate-100"
+                                >
+                                  <Search className="h-3.5 w-3.5 text-indigo-500" />
+                                  <span>
+                                    Explorador de Modelos Gemini (
+                                    {geminiModels.length})
+                                  </span>
+                                  <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
+                                    {geminiModelsSource === "live"
+                                      ? "Live da sua chave"
+                                      : "Catálogo completo"}
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={loadingGeminiModels}
+                                  onClick={() => void handleDiscoverGeminiModels()}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300 dark:hover:bg-indigo-950/60"
+                                >
+                                  {loadingGeminiModels ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="h-3 w-3" />
+                                  )}
+                                  <span>Carregar modelos da minha chave</span>
+                                </button>
+                              </div>
+
+                              {geminiModelsError && (
+                                <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                                  {geminiModelsError}
+                                </p>
+                              )}
+
+                              {showGeminiExplorer && (
+                                <div className="mt-2.5 space-y-2.5">
+                                  <div className="relative flex items-center">
+                                    <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+                                    <input
+                                      type="text"
+                                      value={geminiSearch}
+                                      onChange={(e) =>
+                                        setGeminiSearch(e.target.value)
+                                      }
+                                      placeholder="Pesquisar qualquer modelo Gemini (ex: gemini-4, nano-banana, 3.8, tts, transcribe)…"
+                                      className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    />
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {GEMINI_CATEGORY_FILTERS.map((cat) => (
+                                      <button
+                                        key={cat.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setGeminiCategoryFilter(cat.id)
+                                        }
+                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                                          geminiCategoryFilter === cat.id
+                                            ? "border-indigo-500 bg-indigo-600 text-white"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {cat.label}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                                    {filteredGeminiModels.length === 0 ? (
+                                      <p className="py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                                        Nenhum modelo corresponde à pesquisa. Pode
+                                        introduzir manualmente o ID exato nos
+                                        campos acima.
+                                      </p>
+                                    ) : (
+                                      filteredGeminiModels.map((model) => {
+                                        const selected =
+                                          isGeminiModelSelectedInDraft(model);
+                                        return (
+                                          <div
+                                            key={model.id}
+                                            className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                                              selected
+                                                ? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40"
+                                                : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900/90"
+                                            }`}
+                                          >
+                                            <div className="min-w-0 flex-1">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
+                                                  {model.name}
+                                                </span>
+                                                <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                                  {model.id}
+                                                </code>
+                                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                                                  {model.family}
+                                                </span>
+                                                {model.source === "live" && (
+                                                  <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                                    <Radio className="h-2.5 w-2.5" />
+                                                    <span>Disponível</span>
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                                {model.description}
+                                              </p>
+                                            </div>
+
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                applyGeminiModelToSlot(model)
+                                              }
+                                              className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold transition-colors ${
+                                                selected
+                                                  ? "bg-indigo-600 text-white"
+                                                  : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                              }`}
+                                            >
+                                              {selected
+                                                ? "Selecionado"
+                                                : getApplySlotLabel(
+                                                    model.category
+                                                  )}
+                                            </button>
+                                          </div>
+                                        );
+                                      })
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div>
+                              <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                Modelo preferido de Texto (opcional)
+                              </label>
+                              <input
+                                type="text"
+                                autoComplete="off"
+                                value={draft.modelOverride}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [entry.id]: {
+                                      ...prev[entry.id],
+                                      modelOverride: e.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder={entry.defaultModel}
+                                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                              {entry.suggestedModels.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {entry.suggestedModels.map((modelId) => {
+                                    const selected =
+                                      draft.modelOverride.trim() === modelId;
+                                    return (
+                                      <button
+                                        key={modelId}
+                                        type="button"
+                                        onClick={() =>
+                                          setDrafts((prev) => ({
+                                            ...prev,
+                                            [entry.id]: {
+                                              ...prev[entry.id],
+                                              modelOverride: modelId,
+                                            },
+                                          }))
+                                        }
+                                        className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                                          selected
+                                            ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-300"
+                                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {modelId}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+
+                            {supportsCustomImageModel && (
+                              <div>
+                                <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  Modelo preferido de Imagens (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.imageModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [entry.id]: {
+                                        ...prev[entry.id],
+                                        imageModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultImageModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                                {entry.suggestedImageModels &&
+                                  entry.suggestedImageModels.length > 0 && (
+                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                      {entry.suggestedImageModels.map(
+                                        (imgModelId) => {
+                                          const selected =
+                                            draft.imageModelOverride.trim() ===
+                                            imgModelId;
+                                          return (
+                                            <button
+                                              key={imgModelId}
+                                              type="button"
+                                              onClick={() =>
+                                                setDrafts((prev) => ({
+                                                  ...prev,
+                                                  [entry.id]: {
+                                                    ...prev[entry.id],
+                                                    imageModelOverride:
+                                                      imgModelId,
+                                                  },
+                                                }))
+                                              }
+                                              className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                                                selected
+                                                  ? "border-indigo-500 bg-indigo-50 font-semibold text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-300"
+                                                  : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                              }`}
+                                            >
+                                              {imgModelId}
+                                            </button>
+                                          );
+                                        }
+                                      )}
+                                    </div>
+                                  )}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                           <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
@@ -953,7 +1632,7 @@ export default function UserApiKeysSettingsPanel({
                               ) : (
                                 <Check className="h-3.5 w-3.5" />
                               )}
-                              <span>Guardar chave</span>
+                              <span>Guardar configuração</span>
                             </button>
                           </div>
 

@@ -5,7 +5,10 @@ import {
 } from "@/lib/admin-scripts";
 import { normalizePlano } from "@/lib/ai-providers";
 import { enforceGenerationQuota } from "@/lib/usage-enforcement";
-import { resolveUserRuntimeKeysForRequest } from "@/lib/user-api-keys";
+import {
+  pickUserGeminiTtsCredential,
+  resolveUserRuntimeKeysForRequest,
+} from "@/lib/user-api-keys";
 import {
   estimateWordTimestampsFromText,
   getWavDurationSeconds,
@@ -41,10 +44,10 @@ export async function POST(req: Request) {
     }
 
     const userRuntime = await resolveUserRuntimeKeysForRequest();
-    const userGeminiKey = userRuntime?.activeProviders.gemini?.apiKey?.trim();
+    const userGeminiTts = pickUserGeminiTtsCredential(userRuntime);
     const requestedPlano = normalizePlano(body.plano);
 
-    if (!userGeminiKey) {
+    if (!userGeminiTts) {
       const quotaDecision = await enforceGenerationQuota({
         req,
         requestedPlano,
@@ -71,12 +74,12 @@ export async function POST(req: Request) {
         typeof body.voiceName === "string"
           ? (body.voiceName as GeminiTtsVoiceName)
           : "Kore",
-      model: "gemini-3.8-flash-lite-tts",
+      model: userGeminiTts?.model || "gemini-3.8-flash-lite-tts",
       styleInstruction:
         typeof body.styleInstruction === "string"
           ? body.styleInstruction
           : "Locução clara, natural e envolvente para vídeo curto educativo.",
-      apiKeyOverride: userGeminiKey || undefined,
+      apiKeyOverride: userGeminiTts?.apiKey || undefined,
     });
 
     const wavBytes = new Uint8Array(Buffer.from(result.audioBase64, "base64"));
@@ -91,7 +94,7 @@ export async function POST(req: Request) {
       words,
       srtText: wordsToSrt(words),
       voiceName: result.voiceName,
-      usedOwnKey: Boolean(userGeminiKey),
+      usedOwnKey: Boolean(userGeminiTts),
     });
   } catch (e) {
     return NextResponse.json(

@@ -21,6 +21,9 @@ create table if not exists public.user_api_keys (
   api_key_enc text not null,
   key_hint text not null,
   model_override text,
+  image_model_override text,
+  audio_model_override text,
+  transcribe_model_override text,
   base_url text,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -49,7 +52,10 @@ create table if not exists public.user_api_key_preferences (
     )
   ),
   preferred_image_provider text not null default 'auto' check (
-    preferred_image_provider in ('auto', 'nvidia', 'openai')
+    preferred_image_provider in ('auto', 'system', 'gemini', 'nvidia', 'openai')
+  ),
+  preferred_audio_provider text not null default 'auto' check (
+    preferred_audio_provider in ('auto', 'system', 'gemini', 'groq', 'openai')
   ),
   updated_at timestamptz not null default now()
 );

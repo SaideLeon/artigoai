@@ -6,14 +6,17 @@ import { decrypt, encrypt } from "@/lib/crypto";
 import {
   assertSafeProviderBaseUrl,
   pickUserAudioProvider,
+  pickUserGeminiTtsCredential,
   pickUserImageProvider,
   pickUserResearchProvider,
   pickUserTextProvider,
   type UserRuntimeApiKeys,
 } from "@/lib/user-api-keys";
 import {
+  GEMINI_MODEL_CATALOG,
   USER_API_PROVIDER_CATALOG,
   USER_API_PROVIDER_IDS,
+  isValidPreferredAudioProvider,
   isValidPreferredImageProvider,
   isValidPreferredTextProvider,
   isValidUserApiProviderId,
@@ -22,7 +25,7 @@ import {
 } from "@/lib/user-api-keys-catalog";
 
 describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
-  test("catálogo inclui Gemini, Claude, OpenAI, NVIDIA, OpenRouter, Groq e Custom", () => {
+  test("catálogo inclui Gemini (com modelos 4/3/Nano Banana/TTS/Transcribe), Claude, OpenAI, NVIDIA, OpenRouter, Groq e Custom", () => {
     assert.deepEqual([...USER_API_PROVIDER_IDS], [
       "gemini",
       "anthropic",
@@ -45,12 +48,31 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
 
     assert.equal(isValidPreferredTextProvider("auto"), true);
     assert.equal(isValidPreferredTextProvider("anthropic"), true);
+    assert.equal(isValidPreferredTextProvider("gemini"), true);
     assert.equal(isValidPreferredTextProvider("unknown"), false);
 
     assert.equal(isValidPreferredImageProvider("auto"), true);
+    assert.equal(isValidPreferredImageProvider("system"), true);
+    assert.equal(isValidPreferredImageProvider("gemini"), true);
     assert.equal(isValidPreferredImageProvider("nvidia"), true);
     assert.equal(isValidPreferredImageProvider("openai"), true);
-    assert.equal(isValidPreferredImageProvider("gemini"), false);
+    assert.equal(isValidPreferredImageProvider("groq"), false);
+
+    assert.equal(isValidPreferredAudioProvider("auto"), true);
+    assert.equal(isValidPreferredAudioProvider("system"), true);
+    assert.equal(isValidPreferredAudioProvider("gemini"), true);
+    assert.equal(isValidPreferredAudioProvider("groq"), true);
+    assert.equal(isValidPreferredAudioProvider("openai"), true);
+    assert.equal(isValidPreferredAudioProvider("nvidia"), false);
+
+    const catalogIds = new Set(GEMINI_MODEL_CATALOG.map((m) => m.id));
+    assert.ok(catalogIds.has("gemini-4-hydrogen"));
+    assert.ok(catalogIds.has("gemini-4-carbon"));
+    assert.ok(catalogIds.has("gemini-3.5-flash-lite"));
+    assert.ok(catalogIds.has("gemini-3.1-flash-lite-image"));
+    assert.ok(catalogIds.has("gemini-nano-banana-3"));
+    assert.ok(catalogIds.has("gemini-3.8-flash-lite-tts"));
+    assert.ok(catalogIds.has("gemini-3.5-transcribe"));
   });
 
   test("maskApiKey e sanitizeModelOverride ocultam segredos e sanitizam modelos", () => {
@@ -65,6 +87,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(
       sanitizeModelOverride("openai/gpt-4o-mini"),
       "openai/gpt-4o-mini"
+    );
+    assert.equal(
+      sanitizeModelOverride("gemini-nano-banana-3"),
+      "gemini-nano-banana-3"
     );
     assert.equal(sanitizeModelOverride("invalid model with spaces"), null);
     assert.equal(sanitizeModelOverride(""), null);
@@ -117,7 +143,7 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     }
   });
 
-  test("pickUser* respeitam preferências e fallback automático entre provedores", () => {
+  test("pickUser* respeitam preferências, modo Gemini unificado e escopo de chaves do sistema", () => {
     const runtime: UserRuntimeApiKeys = {
       userId: "user-test-1",
       preferences: {
@@ -126,7 +152,15 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
         preferredImageProvider: "openai",
       },
       activeProviders: {
-        gemini: { provider: "gemini", apiKey: "gem-key", model: "gemini-2.5-flash", baseUrl: "" },
+        gemini: {
+          provider: "gemini",
+          apiKey: "gem-key",
+          model: "gemini-4-hydrogen",
+          imageModel: "gemini-nano-banana-3",
+          audioModel: "gemini-3.8-flash-tts",
+          transcribeModel: "gemini-3.5-transcribe",
+          baseUrl: "",
+        },
         anthropic: { provider: "anthropic", apiKey: "ant-key", model: "claude-sonnet-4-5", baseUrl: "" },
         openai: { provider: "openai", apiKey: "oa-key", model: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1" },
         nvidia: { provider: "nvidia", apiKey: "nv-key", model: "meta/llama-3.3-70b-instruct", baseUrl: "https://integrate.api.nvidia.com/v1" },
@@ -137,6 +171,55 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(pickUserImageProvider(runtime)?.provider, "openai");
     assert.equal(pickUserResearchProvider(runtime)?.provider, "anthropic");
     assert.equal(pickUserAudioProvider(runtime)?.provider, "openai");
+
+    const geminiOnlyRuntime: UserRuntimeApiKeys = {
+      userId: "user-gemini-only",
+      preferences: {
+        useCustomKeys: true,
+        preferredTextProvider: "gemini",
+        preferredImageProvider: "gemini",
+        preferredAudioProvider: "gemini",
+      },
+      activeProviders: {
+        gemini: {
+          provider: "gemini",
+          apiKey: "gem-key",
+          model: "gemini-4-carbon",
+          imageModel: "gemini-nano-banana-3",
+          audioModel: "gemini-3.8-flash-tts",
+          transcribeModel: "gemini-3.5-transcribe",
+          baseUrl: "",
+        },
+      },
+    };
+
+    assert.equal(pickUserTextProvider(geminiOnlyRuntime)?.model, "gemini-4-carbon");
+    const gemImg = pickUserImageProvider(geminiOnlyRuntime);
+    assert.equal(gemImg?.provider, "gemini");
+    assert.equal(gemImg?.model, "gemini-nano-banana-3");
+    const gemAud = pickUserAudioProvider(geminiOnlyRuntime);
+    assert.equal(gemAud?.provider, "gemini");
+    assert.equal(gemAud?.transcribeModel, "gemini-3.5-transcribe");
+    assert.deepEqual(pickUserGeminiTtsCredential(geminiOnlyRuntime), {
+      apiKey: "gem-key",
+      model: "gemini-3.8-flash-tts",
+    });
+
+    const systemScopedImagesRuntime: UserRuntimeApiKeys = {
+      userId: "user-text-only-key",
+      preferences: {
+        useCustomKeys: true,
+        preferredTextProvider: "gemini",
+        preferredImageProvider: "system",
+        preferredAudioProvider: "system",
+      },
+      activeProviders: geminiOnlyRuntime.activeProviders,
+    };
+
+    assert.equal(pickUserTextProvider(systemScopedImagesRuntime)?.provider, "gemini");
+    assert.equal(pickUserImageProvider(systemScopedImagesRuntime), null);
+    assert.equal(pickUserAudioProvider(systemScopedImagesRuntime), null);
+    assert.equal(pickUserGeminiTtsCredential(systemScopedImagesRuntime), null);
 
     const autoRuntime: UserRuntimeApiKeys = {
       userId: "user-test-2",
@@ -164,6 +247,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
       path.join(process.cwd(), "supabase", "23_user_api_keys.sql"),
       "utf8"
     );
+    const sqlV2 = readFileSync(
+      path.join(process.cwd(), "supabase", "25_user_api_keys_gemini_models.sql"),
+      "utf8"
+    );
     const schemaIdx = readFileSync(
       path.join(process.cwd(), "supabase", "schema.sql"),
       "utf8"
@@ -184,7 +271,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
       )
     );
     assert.equal(/create policy/i.test(sql), false);
+    assert.ok(sqlV2.includes("image_model_override"));
+    assert.ok(sqlV2.includes("preferred_audio_provider"));
     assert.ok(schemaIdx.includes("23_user_api_keys.sql"));
+    assert.ok(schemaIdx.includes("25_user_api_keys_gemini_models.sql"));
   });
 
   test("rotas API e UI de definições garantem autenticação, CSRF, mascaramento e integração nos geradores", () => {
@@ -194,6 +284,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     );
     const testRouteSrc = readFileSync(
       path.join(process.cwd(), "app", "api", "user-api-keys", "test", "route.ts"),
+      "utf8"
+    );
+    const modelsRouteSrc = readFileSync(
+      path.join(process.cwd(), "app", "api", "user-api-keys", "models", "route.ts"),
       "utf8"
     );
     const panelSrc = readFileSync(
@@ -218,8 +312,14 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.ok(testRouteSrc.includes("isSameOriginRequest"));
     assert.ok(testRouteSrc.includes("testProviderApiKeyConnection"));
 
+    assert.ok(modelsRouteSrc.includes("getAuthenticatedServerUser"));
+    assert.ok(modelsRouteSrc.includes("isSameOriginRequest"));
+    assert.ok(modelsRouteSrc.includes('"Cache-Control": "no-store"'));
+    assert.ok(modelsRouteSrc.includes("discoverGeminiModelsForKey"));
+
     assert.ok(panelSrc.includes("/api/user-api-keys"));
     assert.ok(panelSrc.includes("/api/user-api-keys/test"));
+    assert.ok(panelSrc.includes("/api/user-api-keys/models"));
     assert.ok(panelSrc.includes("USER_API_PROVIDER_CATALOG"));
 
     assert.ok(librarySrc.includes("UserApiKeysSettingsPanel"));
@@ -234,6 +334,12 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
       "app/api/research/route.ts",
       "app/api/transcribe/route.ts",
       "app/api/sitemap-topics/route.ts",
+      "app/api/audio-studio/generate-audio/route.ts",
+      "app/api/whiteboard/tts/route.ts",
+      "app/api/whiteboard/transcribe/route.ts",
+      "app/api/hybrid/plan/route.ts",
+      "app/api/hybrid/scene-director/route.ts",
+      "app/api/hybrid/youtube-metadata/route.ts",
     ];
     for (const relPath of generationRoutes) {
       const src = readFileSync(path.join(process.cwd(), relPath), "utf8");
@@ -242,5 +348,11 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
         `${relPath} deve resolver chaves opcionais do utilizador`
       );
     }
+
+    const hybridImagesSrc = readFileSync(
+      path.join(process.cwd(), "app", "api", "hybrid", "images", "route.ts"),
+      "utf8"
+    );
+    assert.ok(hybridImagesSrc.includes('"/api/image"'));
   });
 });

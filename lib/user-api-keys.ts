@@ -6,6 +6,11 @@ import { decrypt, encrypt } from "@/lib/crypto";
 import { getSupabaseAdminClient } from "@/lib/cakto-fulfillment";
 import { getAuthenticatedServerUser } from "@/lib/partners-server";
 import {
+  GEMINI_MODEL_CATALOG,
+  isGeminiImageModelId,
+  isGeminiTranscribeModelId,
+  isGeminiTtsModelId,
+  isValidPreferredAudioProvider,
   isValidPreferredImageProvider,
   isValidPreferredTextProvider,
   isValidUserApiProviderId,
@@ -13,7 +18,9 @@ import {
   sanitizeModelOverride,
   USER_API_PROVIDER_CATALOG,
   USER_API_PROVIDER_MAP,
+  type GeminiModelCategory,
   type MaskedUserApiKeyDto,
+  type PreferredAudioProvider,
   type PreferredImageProvider,
   type PreferredTextProvider,
   type UserApiKeyPreferencesDto,
@@ -23,6 +30,7 @@ import {
 
 const USER_KEYS_TABLE = "user_api_keys";
 const USER_KEY_PREFS_TABLE = "user_api_key_preferences";
+const LEGACY_META_PREFIX = "__byok_meta__:";
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -154,11 +162,62 @@ export function isUserApiKeysMissingTableError(
   return (
     code === "42P01" ||
     code === "PGRST205" ||
-    msg.includes("user_api_keys") && msg.includes("does not exist") ||
-    msg.includes("user_api_key_preferences") && msg.includes("does not exist") ||
+    (msg.includes("user_api_keys") && msg.includes("does not exist")) ||
+    (msg.includes("user_api_key_preferences") && msg.includes("does not exist")) ||
     msg.includes("could not find the table") ||
     msg.includes("schema cache")
   );
+}
+
+function isUserApiKeysLegacySchemaError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").toUpperCase();
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    code === "42703" ||
+    code === "23514" ||
+    code === "PGRST204" ||
+    msg.includes("image_model_override") ||
+    msg.includes("audio_model_override") ||
+    msg.includes("transcribe_model_override") ||
+    msg.includes("preferred_audio_provider") ||
+    msg.includes("preferred_image_provider_check")
+  );
+}
+
+type LegacyProviderMeta = {
+  im?: string;
+  am?: string;
+  tm?: string;
+  pi?: PreferredImageProvider;
+  pa?: PreferredAudioProvider;
+};
+
+function parseLegacyMeta(rawBaseUrl: string | null | undefined): LegacyProviderMeta {
+  if (typeof rawBaseUrl !== "string" || !rawBaseUrl.startsWith(LEGACY_META_PREFIX)) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(rawBaseUrl.slice(LEGACY_META_PREFIX.length));
+    return parsed && typeof parsed === "object"
+      ? (parsed as LegacyProviderMeta)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function serializeLegacyMeta(meta: LegacyProviderMeta): string | null {
+  const clean: LegacyProviderMeta = {};
+  if (meta.im) clean.im = meta.im;
+  if (meta.am) clean.am = meta.am;
+  if (meta.tm) clean.tm = meta.tm;
+  if (meta.pi) clean.pi = meta.pi;
+  if (meta.pa) clean.pa = meta.pa;
+  if (Object.keys(clean).length === 0) return null;
+  return `${LEGACY_META_PREFIX}${JSON.stringify(clean)}`;
 }
 
 export function isTokenEncryptionConfigured(): boolean {
@@ -174,6 +233,7 @@ export const DEFAULT_USER_API_KEY_PREFERENCES: UserApiKeyPreferencesDto = {
   useCustomKeys: true,
   preferredTextProvider: "auto",
   preferredImageProvider: "auto",
+  preferredAudioProvider: "auto",
 };
 
 type DbApiKeyRow = {
@@ -181,6 +241,9 @@ type DbApiKeyRow = {
   api_key_enc: string;
   key_hint: string;
   model_override: string | null;
+  image_model_override?: string | null;
+  audio_model_override?: string | null;
+  transcribe_model_override?: string | null;
   base_url: string | null;
   is_active: boolean;
   updated_at: string | null;
@@ -190,7 +253,74 @@ type DbApiKeyPrefsRow = {
   use_custom_keys: boolean;
   preferred_text_provider: string;
   preferred_image_provider: string;
+  preferred_audio_provider?: string | null;
 };
+
+async function selectUserKeysAndPrefs<TKeys, TPrefs>(
+  admin: SupabaseClient,
+  userId: string,
+  includeEncrypted: boolean
+): Promise<{
+  keysData: TKeys[] | null;
+  keysError: { code?: string; message?: string } | null;
+  prefsData: TPrefs | null;
+  prefsError: { code?: string; message?: string } | null;
+}> {
+  const keyColsExtended = includeEncrypted
+    ? "provider, api_key_enc, key_hint, model_override, image_model_override, audio_model_override, transcribe_model_override, base_url, is_active, updated_at"
+    : "provider, key_hint, model_override, image_model_override, audio_model_override, transcribe_model_override, base_url, is_active, updated_at";
+  const keyColsLegacy = includeEncrypted
+    ? "provider, api_key_enc, key_hint, model_override, base_url, is_active, updated_at"
+    : "provider, key_hint, model_override, base_url, is_active, updated_at";
+
+  let keysQuery = admin.from(USER_KEYS_TABLE).select(keyColsExtended).eq("user_id", userId);
+  if (includeEncrypted) {
+    keysQuery = keysQuery.eq("is_active", true);
+  }
+  const prefsQuery = admin
+    .from(USER_KEY_PREFS_TABLE)
+    .select(
+      "use_custom_keys, preferred_text_provider, preferred_image_provider, preferred_audio_provider"
+    )
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const [keysRes, prefsRes] = await Promise.all([keysQuery, prefsQuery]);
+
+  let finalKeysData = (keysRes.data as TKeys[] | null) ?? null;
+  let finalKeysErr = keysRes.error;
+  if (isUserApiKeysLegacySchemaError(keysRes.error)) {
+    let fallbackKeysQuery = admin
+      .from(USER_KEYS_TABLE)
+      .select(keyColsLegacy)
+      .eq("user_id", userId);
+    if (includeEncrypted) {
+      fallbackKeysQuery = fallbackKeysQuery.eq("is_active", true);
+    }
+    const fallbackKeys = await fallbackKeysQuery;
+    finalKeysData = (fallbackKeys.data as TKeys[] | null) ?? null;
+    finalKeysErr = fallbackKeys.error;
+  }
+
+  let finalPrefsData = (prefsRes.data as TPrefs | null) ?? null;
+  let finalPrefsErr = prefsRes.error;
+  if (isUserApiKeysLegacySchemaError(prefsRes.error)) {
+    const fallbackPrefs = await admin
+      .from(USER_KEY_PREFS_TABLE)
+      .select("use_custom_keys, preferred_text_provider, preferred_image_provider")
+      .eq("user_id", userId)
+      .maybeSingle();
+    finalPrefsData = (fallbackPrefs.data as TPrefs | null) ?? null;
+    finalPrefsErr = fallbackPrefs.error;
+  }
+
+  return {
+    keysData: finalKeysData,
+    keysError: finalKeysErr,
+    prefsData: finalPrefsData,
+    prefsError: finalPrefsErr,
+  };
+}
 
 export async function loadUserApiKeysSummary(
   admin: SupabaseClient,
@@ -198,21 +328,16 @@ export async function loadUserApiKeysSummary(
 ): Promise<UserApiKeysStateResponse> {
   const encryptionConfigured = isTokenEncryptionConfigured();
 
-  const [keysRes, prefsRes] = await Promise.all([
-    admin
-      .from(USER_KEYS_TABLE)
-      .select("provider, key_hint, model_override, base_url, is_active, updated_at")
-      .eq("user_id", userId),
-    admin
-      .from(USER_KEY_PREFS_TABLE)
-      .select("use_custom_keys, preferred_text_provider, preferred_image_provider")
-      .eq("user_id", userId)
-      .maybeSingle(),
-  ]);
+  const { keysData, keysError, prefsData, prefsError } =
+    await selectUserKeysAndPrefs<Partial<DbApiKeyRow>, Partial<DbApiKeyPrefsRow>>(
+      admin,
+      userId,
+      false
+    );
 
   if (
-    isUserApiKeysMissingTableError(keysRes.error) ||
-    isUserApiKeysMissingTableError(prefsRes.error)
+    isUserApiKeysMissingTableError(keysError) ||
+    isUserApiKeysMissingTableError(prefsError)
   ) {
     return {
       authenticated: true,
@@ -224,6 +349,9 @@ export async function loadUserApiKeysSummary(
         hasKey: false,
         keyHint: "",
         modelOverride: entry.defaultModel,
+        imageModelOverride: entry.defaultImageModel ?? "",
+        audioModelOverride: entry.defaultAudioModel ?? "",
+        transcribeModelOverride: entry.defaultTranscribeModel ?? "",
         baseUrl: entry.supportsCustomBaseUrl ? entry.defaultBaseUrl : "",
         isActive: false,
         updatedAt: null,
@@ -231,40 +359,65 @@ export async function loadUserApiKeysSummary(
     };
   }
 
-  if (keysRes.error) {
-    throw new Error(keysRes.error.message);
+  if (keysError) {
+    throw new Error(keysError.message);
   }
-  if (prefsRes.error) {
-    throw new Error(prefsRes.error.message);
+  if (prefsError) {
+    throw new Error(prefsError.message);
   }
 
   const rowsByProvider = new Map<UserApiProviderId, Partial<DbApiKeyRow>>();
-  for (const raw of (keysRes.data as Array<Partial<DbApiKeyRow>> | null) ?? []) {
+  let legacyPrefsMeta: LegacyProviderMeta = {};
+  for (const raw of keysData ?? []) {
     if (isValidUserApiProviderId(raw.provider)) {
       rowsByProvider.set(raw.provider, raw);
+      const parsedMeta = parseLegacyMeta(raw.base_url);
+      if (parsedMeta.pi || parsedMeta.pa) {
+        legacyPrefsMeta = { ...legacyPrefsMeta, ...parsedMeta };
+      }
     }
   }
 
-  const prefsRow = prefsRes.data as Partial<DbApiKeyPrefsRow> | null;
+  const rawImgPref = prefsData?.preferred_image_provider;
+  const resolvedImgPref: PreferredImageProvider =
+    isValidPreferredImageProvider(rawImgPref) && rawImgPref !== "auto"
+      ? rawImgPref
+      : isValidPreferredImageProvider(legacyPrefsMeta.pi)
+      ? legacyPrefsMeta.pi
+      : isValidPreferredImageProvider(rawImgPref)
+      ? rawImgPref
+      : "auto";
+
+  const rawAudPref = prefsData?.preferred_audio_provider;
+  const resolvedAudPref: PreferredAudioProvider =
+    isValidPreferredAudioProvider(rawAudPref) && rawAudPref !== "auto"
+      ? rawAudPref
+      : isValidPreferredAudioProvider(legacyPrefsMeta.pa)
+      ? legacyPrefsMeta.pa
+      : isValidPreferredAudioProvider(rawAudPref)
+      ? rawAudPref
+      : "auto";
+
   const preferences: UserApiKeyPreferencesDto = {
     useCustomKeys:
-      typeof prefsRow?.use_custom_keys === "boolean"
-        ? prefsRow.use_custom_keys
+      typeof prefsData?.use_custom_keys === "boolean"
+        ? prefsData.use_custom_keys
         : true,
     preferredTextProvider: isValidPreferredTextProvider(
-      prefsRow?.preferred_text_provider
+      prefsData?.preferred_text_provider
     )
-      ? prefsRow.preferred_text_provider
+      ? prefsData.preferred_text_provider
       : "auto",
-    preferredImageProvider: isValidPreferredImageProvider(
-      prefsRow?.preferred_image_provider
-    )
-      ? prefsRow.preferred_image_provider
-      : "auto",
+    preferredImageProvider: resolvedImgPref,
+    preferredAudioProvider: resolvedAudPref,
   };
 
   const keys: MaskedUserApiKeyDto[] = USER_API_PROVIDER_CATALOG.map((entry) => {
     const saved = rowsByProvider.get(entry.id);
+    const legacyMeta = entry.supportsCustomBaseUrl
+      ? {}
+      : parseLegacyMeta(saved?.base_url);
+
     return {
       provider: entry.id,
       hasKey: Boolean(saved?.key_hint),
@@ -273,10 +426,26 @@ export async function loadUserApiKeysSummary(
         typeof saved?.model_override === "string" && saved.model_override.trim()
           ? saved.model_override.trim()
           : entry.defaultModel,
+      imageModelOverride:
+        typeof saved?.image_model_override === "string" &&
+        saved.image_model_override.trim()
+          ? saved.image_model_override.trim()
+          : legacyMeta.im || entry.defaultImageModel || "",
+      audioModelOverride:
+        typeof saved?.audio_model_override === "string" &&
+        saved.audio_model_override.trim()
+          ? saved.audio_model_override.trim()
+          : legacyMeta.am || entry.defaultAudioModel || "",
+      transcribeModelOverride:
+        typeof saved?.transcribe_model_override === "string" &&
+        saved.transcribe_model_override.trim()
+          ? saved.transcribe_model_override.trim()
+          : legacyMeta.tm || entry.defaultTranscribeModel || "",
       baseUrl:
         entry.supportsCustomBaseUrl &&
         typeof saved?.base_url === "string" &&
-        saved.base_url.trim()
+        saved.base_url.trim() &&
+        !saved.base_url.startsWith(LEGACY_META_PREFIX)
           ? saved.base_url.trim()
           : entry.supportsCustomBaseUrl
           ? entry.defaultBaseUrl
@@ -302,26 +471,50 @@ export async function saveUserApiKeyEntry(params: {
   provider: UserApiProviderId;
   apiKey?: string;
   modelOverride?: string;
+  imageModelOverride?: string;
+  audioModelOverride?: string;
+  transcribeModelOverride?: string;
   baseUrl?: string;
   isActive?: boolean;
 }): Promise<void> {
   const { admin, userId, provider } = params;
   const catalogEntry = USER_API_PROVIDER_MAP[provider];
 
-  const { data: existing, error: lookupErr } = await admin
+  let existing: Partial<DbApiKeyRow> | null = null;
+  const extendedLookup = await admin
     .from(USER_KEYS_TABLE)
-    .select("api_key_enc, key_hint, base_url, model_override, is_active")
+    .select(
+      "api_key_enc, key_hint, base_url, model_override, image_model_override, audio_model_override, transcribe_model_override, is_active"
+    )
     .eq("user_id", userId)
     .eq("provider", provider)
     .maybeSingle();
 
-  if (lookupErr) {
-    if (isUserApiKeysMissingTableError(lookupErr)) {
+  if (extendedLookup.error && isUserApiKeysLegacySchemaError(extendedLookup.error)) {
+    const legacyLookup = await admin
+      .from(USER_KEYS_TABLE)
+      .select("api_key_enc, key_hint, base_url, model_override, is_active")
+      .eq("user_id", userId)
+      .eq("provider", provider)
+      .maybeSingle();
+    if (legacyLookup.error) {
+      if (isUserApiKeysMissingTableError(legacyLookup.error)) {
+        throw new Error(
+          "Tabela public.user_api_keys não encontrada no Supabase. Execute a migração supabase/23_user_api_keys.sql no SQL Editor."
+        );
+      }
+      throw new Error(legacyLookup.error.message);
+    }
+    existing = (legacyLookup.data as Partial<DbApiKeyRow> | null) ?? null;
+  } else if (extendedLookup.error) {
+    if (isUserApiKeysMissingTableError(extendedLookup.error)) {
       throw new Error(
         "Tabela public.user_api_keys não encontrada no Supabase. Execute a migração supabase/23_user_api_keys.sql no SQL Editor."
       );
     }
-    throw new Error(lookupErr.message);
+    throw new Error(extendedLookup.error.message);
+  } else {
+    existing = (extendedLookup.data as Partial<DbApiKeyRow> | null) ?? null;
   }
 
   const rawKey = typeof params.apiKey === "string" ? params.apiKey.trim() : "";
@@ -352,13 +545,21 @@ export async function saveUserApiKeyEntry(params: {
     keyHint = maskApiKey(rawKey);
   }
 
+  const existingMeta = catalogEntry.supportsCustomBaseUrl
+    ? {}
+    : parseLegacyMeta(existing?.base_url);
+
   let resolvedBaseUrl: string | null = null;
   if (catalogEntry.supportsCustomBaseUrl) {
     const candidateBase =
       typeof params.baseUrl === "string" && params.baseUrl.trim()
         ? params.baseUrl.trim()
-        : existing?.base_url || catalogEntry.defaultBaseUrl;
+        : existing?.base_url && !existing.base_url.startsWith(LEGACY_META_PREFIX)
+        ? existing.base_url
+        : catalogEntry.defaultBaseUrl;
     resolvedBaseUrl = await assertSafeProviderBaseUrl(candidateBase);
+  } else if (existing?.base_url?.startsWith(LEGACY_META_PREFIX)) {
+    resolvedBaseUrl = existing.base_url;
   }
 
   const sanitizedModel = sanitizeModelOverride(params.modelOverride);
@@ -368,6 +569,32 @@ export async function saveUserApiKeyEntry(params: {
       ? existing.model_override.trim()
       : catalogEntry.defaultModel);
 
+  const sanitizedImageModel = sanitizeModelOverride(params.imageModelOverride);
+  const resolvedImageModel =
+    sanitizedImageModel ??
+    (typeof existing?.image_model_override === "string" &&
+    existing.image_model_override.trim()
+      ? existing.image_model_override.trim()
+      : existingMeta.im || catalogEntry.defaultImageModel || null);
+
+  const sanitizedAudioModel = sanitizeModelOverride(params.audioModelOverride);
+  const resolvedAudioModel =
+    sanitizedAudioModel ??
+    (typeof existing?.audio_model_override === "string" &&
+    existing.audio_model_override.trim()
+      ? existing.audio_model_override.trim()
+      : existingMeta.am || catalogEntry.defaultAudioModel || null);
+
+  const sanitizedTranscribeModel = sanitizeModelOverride(
+    params.transcribeModelOverride
+  );
+  const resolvedTranscribeModel =
+    sanitizedTranscribeModel ??
+    (typeof existing?.transcribe_model_override === "string" &&
+    existing.transcribe_model_override.trim()
+      ? existing.transcribe_model_override.trim()
+      : existingMeta.tm || catalogEntry.defaultTranscribeModel || null);
+
   const resolvedActive =
     typeof params.isActive === "boolean"
       ? params.isActive
@@ -375,6 +602,7 @@ export async function saveUserApiKeyEntry(params: {
       ? true
       : Boolean(existing?.is_active ?? true);
 
+  const nowIso = new Date().toISOString();
   const { error: upsertErr } = await admin.from(USER_KEYS_TABLE).upsert(
     {
       user_id: userId,
@@ -382,12 +610,44 @@ export async function saveUserApiKeyEntry(params: {
       api_key_enc: encryptedKey,
       key_hint: keyHint,
       model_override: resolvedModel,
+      image_model_override: resolvedImageModel,
+      audio_model_override: resolvedAudioModel,
+      transcribe_model_override: resolvedTranscribeModel,
       base_url: resolvedBaseUrl,
       is_active: resolvedActive,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     },
     { onConflict: "user_id,provider" }
   );
+
+  if (upsertErr && isUserApiKeysLegacySchemaError(upsertErr)) {
+    const legacyBaseUrl = catalogEntry.supportsCustomBaseUrl
+      ? resolvedBaseUrl
+      : serializeLegacyMeta({
+          ...existingMeta,
+          im: resolvedImageModel || undefined,
+          am: resolvedAudioModel || undefined,
+          tm: resolvedTranscribeModel || undefined,
+        });
+
+    const { error: legacyUpsertErr } = await admin.from(USER_KEYS_TABLE).upsert(
+      {
+        user_id: userId,
+        provider,
+        api_key_enc: encryptedKey,
+        key_hint: keyHint,
+        model_override: resolvedModel,
+        base_url: legacyBaseUrl,
+        is_active: resolvedActive,
+        updated_at: nowIso,
+      },
+      { onConflict: "user_id,provider" }
+    );
+    if (legacyUpsertErr) {
+      throw new Error(legacyUpsertErr.message);
+    }
+    return;
+  }
 
   if (upsertErr) {
     if (isUserApiKeysMissingTableError(upsertErr)) {
@@ -405,13 +665,29 @@ export async function saveUserApiKeyPreferences(params: {
   useCustomKeys?: boolean;
   preferredTextProvider?: PreferredTextProvider;
   preferredImageProvider?: PreferredImageProvider;
+  preferredAudioProvider?: PreferredAudioProvider;
 }): Promise<void> {
   const { admin, userId } = params;
-  const { data: current } = await admin
-    .from(USER_KEY_PREFS_TABLE)
-    .select("use_custom_keys, preferred_text_provider, preferred_image_provider")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const { prefsData: current, keysData } = await selectUserKeysAndPrefs<
+    Partial<DbApiKeyRow>,
+    Partial<DbApiKeyPrefsRow>
+  >(admin, userId, false);
+
+  let legacyMeta: LegacyProviderMeta = {};
+  let legacyCarrierRow: Partial<DbApiKeyRow> | null = null;
+  for (const row of keysData ?? []) {
+    if (!isValidUserApiProviderId(row.provider)) continue;
+    if (row.provider === "gemini" || (!legacyCarrierRow && row.provider !== "custom")) {
+      legacyCarrierRow = row;
+    }
+    const parsed = parseLegacyMeta(row.base_url);
+    if (parsed.pi || parsed.pa) {
+      legacyMeta = { ...legacyMeta, ...parsed };
+      if (row.provider !== "custom") {
+        legacyCarrierRow = row;
+      }
+    }
+  }
 
   const nextUseCustomKeys =
     typeof params.useCustomKeys === "boolean"
@@ -428,24 +704,101 @@ export async function saveUserApiKeyPreferences(params: {
     ? current.preferred_text_provider
     : "auto";
 
+  const currentImgPref = isValidPreferredImageProvider(
+    current?.preferred_image_provider
+  )
+    ? current.preferred_image_provider === "auto" && legacyMeta.pi
+      ? legacyMeta.pi
+      : current.preferred_image_provider
+    : legacyMeta.pi ?? "auto";
+
   const nextImageProvider = isValidPreferredImageProvider(
     params.preferredImageProvider
   )
     ? params.preferredImageProvider
-    : isValidPreferredImageProvider(current?.preferred_image_provider)
-    ? current.preferred_image_provider
-    : "auto";
+    : currentImgPref;
 
+  const currentAudPref = isValidPreferredAudioProvider(
+    current?.preferred_audio_provider
+  )
+    ? current.preferred_audio_provider === "auto" && legacyMeta.pa
+      ? legacyMeta.pa
+      : current.preferred_audio_provider
+    : legacyMeta.pa ?? "auto";
+
+  const nextAudioProvider = isValidPreferredAudioProvider(
+    params.preferredAudioProvider
+  )
+    ? params.preferredAudioProvider
+    : currentAudPref;
+
+  const nowIso = new Date().toISOString();
   const { error } = await admin.from(USER_KEY_PREFS_TABLE).upsert(
     {
       user_id: userId,
       use_custom_keys: nextUseCustomKeys,
       preferred_text_provider: nextTextProvider,
       preferred_image_provider: nextImageProvider,
-      updated_at: new Date().toISOString(),
+      preferred_audio_provider: nextAudioProvider,
+      updated_at: nowIso,
     },
     { onConflict: "user_id" }
   );
+
+  if (error && isUserApiKeysLegacySchemaError(error)) {
+    const dbSafeImgPref: "auto" | "nvidia" | "openai" =
+      nextImageProvider === "nvidia" || nextImageProvider === "openai"
+        ? nextImageProvider
+        : "auto";
+
+    const { error: legacyErr } = await admin.from(USER_KEY_PREFS_TABLE).upsert(
+      {
+        user_id: userId,
+        use_custom_keys: nextUseCustomKeys,
+        preferred_text_provider: nextTextProvider,
+        preferred_image_provider: dbSafeImgPref,
+        updated_at: nowIso,
+      },
+      { onConflict: "user_id" }
+    );
+    if (legacyErr) {
+      throw new Error(legacyErr.message);
+    }
+
+    if (legacyCarrierRow?.provider && legacyCarrierRow.provider !== "custom") {
+      const prevRowMeta = parseLegacyMeta(legacyCarrierRow.base_url);
+      const updatedMeta = serializeLegacyMeta({
+        ...prevRowMeta,
+        pi:
+          nextImageProvider === "gemini" || nextImageProvider === "system"
+            ? nextImageProvider
+            : undefined,
+        pa: nextAudioProvider !== "auto" ? nextAudioProvider : undefined,
+      });
+      await admin
+        .from(USER_KEYS_TABLE)
+        .update({ base_url: updatedMeta, updated_at: nowIso })
+        .eq("user_id", userId)
+        .eq("provider", legacyCarrierRow.provider);
+    }
+    return;
+  }
+
+  if (!error && legacyCarrierRow?.provider && legacyCarrierRow.provider !== "custom") {
+    const prevRowMeta = parseLegacyMeta(legacyCarrierRow.base_url);
+    if (prevRowMeta.pi || prevRowMeta.pa) {
+      const cleanedMeta = serializeLegacyMeta({
+        im: prevRowMeta.im,
+        am: prevRowMeta.am,
+        tm: prevRowMeta.tm,
+      });
+      await admin
+        .from(USER_KEYS_TABLE)
+        .update({ base_url: cleanedMeta, updated_at: nowIso })
+        .eq("user_id", userId)
+        .eq("provider", legacyCarrierRow.provider);
+    }
+  }
 
   if (error) {
     if (isUserApiKeysMissingTableError(error)) {
@@ -477,6 +830,9 @@ export type ResolvedUserProviderCredential = {
   provider: UserApiProviderId;
   apiKey: string;
   model: string;
+  imageModel?: string;
+  audioModel?: string;
+  transcribeModel?: string;
   baseUrl: string;
 };
 
@@ -492,57 +848,70 @@ export async function resolveUserRuntimeKeysForUser(
   const admin = getSupabaseAdminClient();
   if (!admin || !isTokenEncryptionConfigured()) return null;
 
-  const [prefsRes, keysRes] = await Promise.all([
-    admin
-      .from(USER_KEY_PREFS_TABLE)
-      .select("use_custom_keys, preferred_text_provider, preferred_image_provider")
-      .eq("user_id", userId)
-      .maybeSingle(),
-    admin
-      .from(USER_KEYS_TABLE)
-      .select("provider, api_key_enc, model_override, base_url, is_active")
-      .eq("user_id", userId)
-      .eq("is_active", true),
-  ]);
+  const { keysData, keysError, prefsData, prefsError } =
+    await selectUserKeysAndPrefs<Partial<DbApiKeyRow>, Partial<DbApiKeyPrefsRow>>(
+      admin,
+      userId,
+      true
+    );
 
-  if (
-    prefsRes.error ||
-    keysRes.error ||
-    !keysRes.data ||
-    keysRes.data.length === 0
-  ) {
+  if (prefsError || keysError || !keysData || keysData.length === 0) {
     return null;
   }
 
-  const prefsRow = prefsRes.data as Partial<DbApiKeyPrefsRow> | null;
   const useCustomKeys =
-    typeof prefsRow?.use_custom_keys === "boolean"
-      ? prefsRow.use_custom_keys
+    typeof prefsData?.use_custom_keys === "boolean"
+      ? prefsData.use_custom_keys
       : true;
 
   if (!useCustomKeys) {
     return null;
   }
 
+  let legacyPrefsMeta: LegacyProviderMeta = {};
+  for (const row of keysData) {
+    const parsedMeta = parseLegacyMeta(row.base_url);
+    if (parsedMeta.pi || parsedMeta.pa) {
+      legacyPrefsMeta = { ...legacyPrefsMeta, ...parsedMeta };
+    }
+  }
+
+  const rawImgPref = prefsData?.preferred_image_provider;
+  const resolvedImgPref: PreferredImageProvider =
+    isValidPreferredImageProvider(rawImgPref) && rawImgPref !== "auto"
+      ? rawImgPref
+      : isValidPreferredImageProvider(legacyPrefsMeta.pi)
+      ? legacyPrefsMeta.pi
+      : isValidPreferredImageProvider(rawImgPref)
+      ? rawImgPref
+      : "auto";
+
+  const rawAudPref = prefsData?.preferred_audio_provider;
+  const resolvedAudPref: PreferredAudioProvider =
+    isValidPreferredAudioProvider(rawAudPref) && rawAudPref !== "auto"
+      ? rawAudPref
+      : isValidPreferredAudioProvider(legacyPrefsMeta.pa)
+      ? legacyPrefsMeta.pa
+      : isValidPreferredAudioProvider(rawAudPref)
+      ? rawAudPref
+      : "auto";
+
   const preferences: UserApiKeyPreferencesDto = {
     useCustomKeys: true,
     preferredTextProvider: isValidPreferredTextProvider(
-      prefsRow?.preferred_text_provider
+      prefsData?.preferred_text_provider
     )
-      ? prefsRow.preferred_text_provider
+      ? prefsData.preferred_text_provider
       : "auto",
-    preferredImageProvider: isValidPreferredImageProvider(
-      prefsRow?.preferred_image_provider
-    )
-      ? prefsRow.preferred_image_provider
-      : "auto",
+    preferredImageProvider: resolvedImgPref,
+    preferredAudioProvider: resolvedAudPref,
   };
 
   const activeProviders: Partial<
     Record<UserApiProviderId, ResolvedUserProviderCredential>
   > = {};
 
-  for (const row of keysRes.data as Array<Partial<DbApiKeyRow>>) {
+  for (const row of keysData) {
     if (!isValidUserApiProviderId(row.provider) || !row.api_key_enc) {
       continue;
     }
@@ -550,18 +919,45 @@ export async function resolveUserRuntimeKeysForUser(
       const apiKey = decrypt(row.api_key_enc).trim();
       if (!apiKey) continue;
       const catalog = USER_API_PROVIDER_MAP[row.provider];
+      const legacyMeta = catalog.supportsCustomBaseUrl
+        ? {}
+        : parseLegacyMeta(row.base_url);
       const model =
         typeof row.model_override === "string" && row.model_override.trim()
           ? row.model_override.trim()
           : catalog.defaultModel;
+      const imageModel =
+        typeof row.image_model_override === "string" &&
+        row.image_model_override.trim()
+          ? row.image_model_override.trim()
+          : legacyMeta.im || catalog.defaultImageModel;
+      const audioModel =
+        typeof row.audio_model_override === "string" &&
+        row.audio_model_override.trim()
+          ? row.audio_model_override.trim()
+          : legacyMeta.am || catalog.defaultAudioModel;
+      const transcribeModel =
+        typeof row.transcribe_model_override === "string" &&
+        row.transcribe_model_override.trim()
+          ? row.transcribe_model_override.trim()
+          : legacyMeta.tm || catalog.defaultTranscribeModel;
+
       let baseUrl = catalog.defaultBaseUrl;
-      if (catalog.supportsCustomBaseUrl && row.base_url) {
+      if (
+        catalog.supportsCustomBaseUrl &&
+        row.base_url &&
+        !row.base_url.startsWith(LEGACY_META_PREFIX)
+      ) {
         baseUrl = await assertSafeProviderBaseUrl(row.base_url);
       }
+
       activeProviders[row.provider] = {
         provider: row.provider,
         apiKey,
         model,
+        ...(imageModel ? { imageModel } : {}),
+        ...(audioModel ? { audioModel } : {}),
+        ...(transcribeModel ? { transcribeModel } : {}),
         baseUrl,
       };
     } catch {
@@ -621,11 +1017,37 @@ export function pickUserImageProvider(
 ): ResolvedUserProviderCredential | null {
   if (!runtime) return null;
   const pref = runtime.preferences.preferredImageProvider;
-  if (pref !== "auto" && runtime.activeProviders[pref]) {
-    return runtime.activeProviders[pref] ?? null;
+  if (pref === "system") {
+    return null;
   }
-  if (runtime.activeProviders.nvidia) return runtime.activeProviders.nvidia;
-  if (runtime.activeProviders.openai) return runtime.activeProviders.openai;
+  if (pref !== "auto") {
+    const selected = runtime.activeProviders[pref];
+    if (!selected) return null;
+    const catalog = USER_API_PROVIDER_MAP[pref];
+    const resolvedModel =
+      selected.imageModel?.trim() ||
+      (pref === "gemini" && isGeminiImageModelId(selected.model)
+        ? selected.model.trim()
+        : catalog.defaultImageModel || selected.model);
+    return {
+      ...selected,
+      model: resolvedModel,
+    };
+  }
+  if (runtime.activeProviders.nvidia) {
+    const nv = runtime.activeProviders.nvidia;
+    return {
+      ...nv,
+      model: nv.imageModel?.trim() || USER_API_PROVIDER_MAP.nvidia.defaultImageModel || nv.model,
+    };
+  }
+  if (runtime.activeProviders.openai) {
+    const oa = runtime.activeProviders.openai;
+    return {
+      ...oa,
+      model: oa.imageModel?.trim() || USER_API_PROVIDER_MAP.openai.defaultImageModel || oa.model,
+    };
+  }
   return null;
 }
 
@@ -646,9 +1068,34 @@ export function pickUserAudioProvider(
   runtime: UserRuntimeApiKeys | null
 ): ResolvedUserProviderCredential | null {
   if (!runtime) return null;
+  const pref = runtime.preferences.preferredAudioProvider ?? "auto";
+  if (pref === "system") return null;
+  if (pref !== "auto") {
+    return runtime.activeProviders[pref] ?? null;
+  }
   if (runtime.activeProviders.groq) return runtime.activeProviders.groq;
   if (runtime.activeProviders.openai) return runtime.activeProviders.openai;
+  if (runtime.activeProviders.gemini) return runtime.activeProviders.gemini;
   return null;
+}
+
+export function pickUserGeminiTtsCredential(
+  runtime: UserRuntimeApiKeys | null
+): { apiKey: string; model: string } | null {
+  if (!runtime) return null;
+  const pref = runtime.preferences.preferredAudioProvider ?? "auto";
+  if (pref === "system") return null;
+  const gemini = runtime.activeProviders.gemini;
+  if (!gemini?.apiKey?.trim()) return null;
+  const model =
+    gemini.audioModel?.trim() ||
+    (isGeminiTtsModelId(gemini.model)
+      ? gemini.model.trim()
+      : USER_API_PROVIDER_MAP.gemini.defaultAudioModel || "gemini-3.8-flash-lite-tts");
+  return {
+    apiKey: gemini.apiKey.trim(),
+    model,
+  };
 }
 
 export async function resolveRawKeyForTest(params: {
@@ -684,11 +1131,177 @@ export async function resolveRawKeyForTest(params: {
   const decrypted = decrypt(row.api_key_enc).trim();
   const baseUrl = catalog.supportsCustomBaseUrl
     ? await assertSafeProviderBaseUrl(
-        params.submittedBaseUrl?.trim() || row.base_url || catalog.defaultBaseUrl
+        params.submittedBaseUrl?.trim() ||
+          (row.base_url && !row.base_url.startsWith(LEGACY_META_PREFIX)
+            ? row.base_url
+            : catalog.defaultBaseUrl)
       )
     : catalog.defaultBaseUrl;
 
   return { apiKey: decrypted, baseUrl };
+}
+
+export type DiscoveredGeminiModelDto = {
+  id: string;
+  name: string;
+  family: "Gemini 4" | "Gemini 3" | "Gemini 2.5" | "Nano Banana" | "Outros";
+  category: GeminiModelCategory;
+  description: string;
+  tier?: "free" | "paid" | "preview" | "legacy";
+  recommended?: boolean;
+  source: "live" | "catalog";
+};
+
+function inferGeminiCategory(
+  id: string,
+  methods: string[]
+): GeminiModelCategory {
+  const lower = id.toLowerCase();
+  if (isGeminiImageModelId(lower)) return "image";
+  if (isGeminiTtsModelId(lower)) return "tts";
+  if (isGeminiTranscribeModelId(lower)) return "transcribe";
+  if (
+    lower.includes("live") ||
+    lower.includes("native-audio") ||
+    methods.includes("bidiGenerateContent")
+  ) {
+    return "live";
+  }
+  return "text";
+}
+
+function inferGeminiFamily(
+  id: string
+): DiscoveredGeminiModelDto["family"] {
+  const lower = id.toLowerCase();
+  if (lower.includes("nano-banana") || lower.includes("-image")) {
+    return "Nano Banana";
+  }
+  if (lower.startsWith("gemini-4")) return "Gemini 4";
+  if (lower.startsWith("gemini-3")) return "Gemini 3";
+  if (lower.startsWith("gemini-2.5")) return "Gemini 2.5";
+  return "Outros";
+}
+
+export async function discoverGeminiModelsForKey(
+  apiKey?: string | null
+): Promise<{
+  source: "live" | "catalog";
+  models: DiscoveredGeminiModelDto[];
+}> {
+  const catalogById = new Map(GEMINI_MODEL_CATALOG.map((m) => [m.id, m]));
+  const cleanKey = (apiKey ?? "").trim();
+
+  if (!cleanKey) {
+    return {
+      source: "catalog",
+      models: GEMINI_MODEL_CATALOG.map((m) => ({ ...m, source: "catalog" })),
+    };
+  }
+
+  const merged = new Map<string, DiscoveredGeminiModelDto>();
+  let pageToken = "";
+  let pages = 0;
+
+  try {
+    do {
+      const url = new URL(
+        "https://generativelanguage.googleapis.com/v1beta/models"
+      );
+      url.searchParams.set("pageSize", "100");
+      if (pageToken) {
+        url.searchParams.set("pageToken", pageToken);
+      }
+
+      const res = await fetch(url.toString(), {
+        method: "GET",
+        headers: {
+          "x-goog-api-key": cleanKey,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(12_000),
+      });
+
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          throw new Error(
+            `A chave Gemini foi rejeitada ao listar modelos (HTTP ${res.status}): ${
+              body.slice(0, 160) || "verifique se a chave está ativa."
+            }`
+          );
+        }
+        break;
+      }
+
+      const payload = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          displayName?: string;
+          description?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+        nextPageToken?: string;
+      };
+
+      for (const raw of payload.models ?? []) {
+        const id = (raw.name ?? "").replace(/^models\//, "").trim();
+        if (!id) continue;
+        const lower = id.toLowerCase();
+        if (lower.includes("embedding") && !lower.includes("gemini")) {
+          continue;
+        }
+        const curated = catalogById.get(id);
+        const methods = Array.isArray(raw.supportedGenerationMethods)
+          ? raw.supportedGenerationMethods
+          : [];
+        const category = curated?.category ?? inferGeminiCategory(id, methods);
+
+        merged.set(id, {
+          id,
+          name: curated?.name || raw.displayName?.trim() || id,
+          family: curated?.family || inferGeminiFamily(id),
+          category,
+          description:
+            curated?.description ||
+            raw.description?.trim() ||
+            "Modelo disponível na sua conta Google Gemini.",
+          tier: curated?.tier,
+          recommended: curated?.recommended,
+          source: "live",
+        });
+      }
+
+      pageToken = payload.nextPageToken?.trim() || "";
+      pages += 1;
+    } while (pageToken && pages < 3);
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes("A chave Gemini foi rejeitada")
+    ) {
+      throw err;
+    }
+  }
+
+  for (const item of GEMINI_MODEL_CATALOG) {
+    if (!merged.has(item.id)) {
+      merged.set(item.id, { ...item, source: "catalog" });
+    }
+  }
+
+  if (merged.size === 0) {
+    return {
+      source: "catalog",
+      models: GEMINI_MODEL_CATALOG.map((m) => ({ ...m, source: "catalog" })),
+    };
+  }
+
+  const hasLive = Array.from(merged.values()).some((m) => m.source === "live");
+  return {
+    source: hasLive ? "live" : "catalog",
+    models: Array.from(merged.values()),
+  };
 }
 
 export async function testProviderApiKeyConnection(params: {
@@ -707,14 +1320,58 @@ export async function testProviderApiKeyConnection(params: {
 
   try {
     if (params.provider === "gemini") {
-      const ai = new GoogleGenAI({ apiKey });
+      const cleanModel = model || catalog.defaultModel;
+      const isSpecializedModel =
+        isGeminiImageModelId(cleanModel) ||
+        isGeminiTtsModelId(cleanModel) ||
+        isGeminiTranscribeModelId(cleanModel) ||
+        cleanModel.toLowerCase().includes("live");
+
+      if (isSpecializedModel) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            cleanModel
+          )}`,
+          {
+            method: "GET",
+            headers: {
+              "x-goog-api-key": apiKey,
+              Accept: "application/json",
+            },
+            signal: AbortSignal.timeout(12_000),
+          }
+        );
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => "");
+          return {
+            ok: false,
+            error: `Gemini retornou HTTP ${res.status} para ${cleanModel}: ${
+              errTxt.slice(0, 180) || "verifique a chave ou o nome do modelo."
+            }`,
+          };
+        }
+        return {
+          ok: true,
+          message: `Chave ${catalog.label} validada com sucesso (${cleanModel}).`,
+        };
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey,
+        apiVersion: "v1beta",
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
       await ai.models.generateContent({
-        model: model || "gemini-2.5-flash",
+        model: cleanModel,
         contents: "Respond with OK.",
       });
       return {
         ok: true,
-        message: `Chave ${catalog.label} validada com sucesso (${model}).`,
+        message: `Chave ${catalog.label} validada com sucesso (${cleanModel}).`,
       };
     }
 
@@ -749,7 +1406,6 @@ export async function testProviderApiKeyConnection(params: {
     }
 
     if (params.provider === "nvidia") {
-      // Verifica conectividade via /v1/models na API OpenAI-compatible da NVIDIA NIM
       const res = await fetch("https://integrate.api.nvidia.com/v1/models", {
         method: "GET",
         headers: {
@@ -803,7 +1459,6 @@ export async function testProviderApiKeyConnection(params: {
       };
     }
 
-    // Fallback: alguns provedores compatíveis só respondem em /chat/completions
     const chatRes = await fetch(`${cleanBase}/chat/completions`, {
       method: "POST",
       headers: {

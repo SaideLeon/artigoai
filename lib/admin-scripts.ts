@@ -562,7 +562,7 @@ export type SynthesizeTtsResult = {
   audioBase64: string;
   mimeType: "audio/wav";
   chunksCount: number;
-  model: GeminiTtsModelId;
+  model: string;
   voiceName: GeminiTtsVoiceName;
   durationApproxSeconds: number;
 };
@@ -608,7 +608,7 @@ async function withTimeoutPromise<T>(
 async function synthesizeChunkViaInteractions(
   aiBeta: ReturnType<typeof getGeminiBetaClient>,
   params: {
-    model: GeminiTtsModelId;
+    model: string;
     chunkText: string;
     voiceName: GeminiTtsVoiceName;
     style: string;
@@ -675,7 +675,7 @@ async function synthesizeChunkViaInteractions(
 async function synthesizeChunkViaBetaGenerateContent(
   aiBeta: ReturnType<typeof getGeminiBetaClient>,
   params: {
-    model: GeminiTtsModelId;
+    model: string;
     chunkText: string;
     voiceName: GeminiTtsVoiceName;
     style: string;
@@ -723,7 +723,7 @@ async function synthesizeChunkViaBetaGenerateContent(
 export async function synthesizeScriptSpeechWithGoogle(params: {
   text: string;
   voiceName?: GeminiTtsVoiceName;
-  model?: GeminiTtsModelId;
+  model?: string;
   styleInstruction?: string;
   apiKeyOverride?: string;
 }): Promise<SynthesizeTtsResult> {
@@ -733,10 +733,8 @@ export async function synthesizeScriptSpeechWithGoogle(params: {
     ? (params.voiceName as GeminiTtsVoiceName)
     : "Kore";
 
-  const model: GeminiTtsModelId =
-    params.model === "gemini-3.8-flash-tts"
-      ? "gemini-3.8-flash-tts"
-      : "gemini-3.8-flash-lite-tts";
+  const model =
+    params.model?.trim() || "gemini-3.8-flash-lite-tts";
 
   const chunks = splitTextForTts(params.text, 1600);
   if (chunks.length === 0) {

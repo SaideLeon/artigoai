@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { mergeWavBuffers } from "@/lib/admin-scripts";
 import {
+  createGeminiBetaClientWithKey,
   formatGeminiError,
   getGeminiBetaClient,
 } from "@/lib/ai-providers";
@@ -26,6 +27,7 @@ export interface GenerateAudioStudioTtsParams {
   voice: string;
   style?: string;
   apiKeyOverride?: string;
+  modelOverride?: string;
 }
 
 export interface GenerateAudioStudioTtsResult {
@@ -144,16 +146,9 @@ export async function generateAudioStudioTts(
   const combinedStyle = `${styleText}. ${languageDirective}`;
 
   const cleanOverride = params.apiKeyOverride?.trim();
-  const ttsAi = cleanOverride
-    ? new GoogleGenAI({
-        apiKey: cleanOverride,
-        apiVersion: "v1beta",
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      })
+  const ttsModel = params.modelOverride?.trim() || TTS_MODEL;
+  const ttsAi: GoogleGenAI = cleanOverride
+    ? createGeminiBetaClientWithKey(cleanOverride)
     : getGeminiBetaClient();
 
   const chunksToSynthesize = splitAudioStudioTextIntoChunks(
@@ -167,7 +162,7 @@ export async function generateAudioStudioTts(
   const synthesizeChunk = async (chunkText: string): Promise<Buffer> => {
     try {
       const response = await ttsAi.models.generateContent({
-        model: TTS_MODEL,
+        model: ttsModel,
         contents: [
           {
             role: "user",

@@ -1,5 +1,7 @@
 import zlib from "node:zlib";
 import {
+  createGeminiBetaClientWithKey,
+  formatGeminiError,
   NVIDIA_IMAGE_HEIGHT,
   NVIDIA_IMAGE_MODEL,
   NVIDIA_IMAGE_STEPS,
@@ -1337,22 +1339,119 @@ export async function generatePollinationsImage(
   return out.url;
 }
 
+function resolveGeminiImageAspectRatio(
+  width?: number,
+  height?: number
+): "16:9" | "9:16" | "1:1" {
+  const w = width ?? NVIDIA_IMAGE_WIDTH;
+  const h = height ?? NVIDIA_IMAGE_HEIGHT;
+  const ratio = w / Math.max(1, h);
+  if (ratio > 1.35) return "16:9";
+  if (ratio < 0.74) return "9:16";
+  return "1:1";
+}
+
+export async function generateGeminiImageDetailed(
+  prompt: string,
+  options: {
+    apiKey: string;
+    model?: string;
+    width?: number;
+    height?: number;
+  }
+): Promise<NvidiaImageOutput> {
+  const apiKey = options.apiKey.trim();
+  if (!apiKey) {
+    throw new Error("Informe a sua chave Google Gemini para gerar imagens.");
+  }
+
+  const width = options.width ?? NVIDIA_IMAGE_WIDTH;
+  const height = options.height ?? NVIDIA_IMAGE_HEIGHT;
+  const aspectRatio = resolveGeminiImageAspectRatio(width, height);
+  const requestedModel = options.model?.trim() || "gemini-3.1-flash-lite-image";
+
+  const ai = createGeminiBetaClientWithKey(apiKey);
+
+  try {
+    const response = await ai.models.generateContent({
+      model: requestedModel,
+      contents: {
+        parts: [{ text: prompt.slice(0, 3900) }],
+      },
+      config: {
+        imageConfig: {
+          aspectRatio,
+        },
+        abortSignal: AbortSignal.timeout(48_000),
+      },
+    });
+
+    const parts = response.candidates?.[0]?.content?.parts ?? [];
+    for (const part of parts) {
+      if (part.thought) continue;
+      if (part.inlineData?.data) {
+        const mime = (part.inlineData.mimeType || "image/png").split(";")[0].trim();
+        const uri = `data:${mime};base64,${normalizeBase64(part.inlineData.data)}`;
+        const check = inspectImageDataUri(uri);
+        if (!check.valid) {
+          throw new Error(
+            check.reason ||
+              "O modelo Gemini devolveu uma imagem totalmente preta ou vazia."
+          );
+        }
+        return {
+          url: uri,
+          modelo: requestedModel,
+          width,
+          height,
+        };
+      }
+    }
+
+    throw new Error(
+      `O modelo Gemini (${requestedModel}) não retornou dados de imagem. Verifique se o modelo selecionado suporta geração de imagens (ex.: gemini-3.1-flash-lite-image ou gemini-nano-banana-3).`
+    );
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("não retornou dados de imagem")) {
+      throw err;
+    }
+    throw formatGeminiError(err, true);
+  }
+}
+
 export async function generateImageWithProvider(
   prompt: string,
   userImageProvider?: ResolvedUserProviderCredential | null,
   options?: { width?: number; height?: number }
 ): Promise<{
   url: string;
-  provedor: "pollinations" | "nvidia" | "openai";
+  provedor: "pollinations" | "nvidia" | "openai" | "gemini";
   modelo: string;
   width: number;
   height: number;
   usedOwnKey: boolean;
 }> {
+  if (userImageProvider?.provider === "gemini") {
+    const out = await generateGeminiImageDetailed(prompt, {
+      apiKey: userImageProvider.apiKey,
+      model: userImageProvider.imageModel || userImageProvider.model,
+      width: options?.width,
+      height: options?.height,
+    });
+    return {
+      url: out.url,
+      provedor: "gemini",
+      modelo: out.modelo,
+      width: out.width,
+      height: out.height,
+      usedOwnKey: true,
+    };
+  }
+
   if (userImageProvider?.provider === "openai") {
     const out = await generateOpenAiImage(prompt, {
       apiKey: userImageProvider.apiKey,
-      model: userImageProvider.model,
+      model: userImageProvider.imageModel || userImageProvider.model,
     });
     return {
       url: out.url,
@@ -1367,7 +1466,7 @@ export async function generateImageWithProvider(
   if (userImageProvider?.provider === "nvidia") {
     const out = await generateNvidiaImageDetailed(prompt, {
       apiKey: userImageProvider.apiKey,
-      model: userImageProvider.model,
+      model: userImageProvider.imageModel || userImageProvider.model,
     });
     return {
       url: out.url,

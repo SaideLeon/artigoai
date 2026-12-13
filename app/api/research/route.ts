@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
 import {
-  createGeminiClientWithKey,
+  createGeminiBetaClientWithKey,
   formatGeminiError,
   GEMINI_RESEARCH_CANDIDATE_MODELS,
   generateArticleText,
@@ -205,7 +205,7 @@ async function runGeminiResearch(
   }
 
   const ai = usingUserKey
-    ? createGeminiClientWithKey(userGemini!.apiKey)
+    ? createGeminiBetaClientWithKey(userGemini!.apiKey)
     : getGeminiClient();
   const candidateModels =
     usingUserKey && userGemini?.model?.trim()

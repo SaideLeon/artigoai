@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { Groq } from "groq-sdk";
 import {
-  createGeminiClientWithKey,
-  getGeminiClient,
+  createGeminiBetaClientWithKey,
+  formatGeminiError,
+  getGeminiBetaClient,
   isProviderTimeoutError,
 } from "@/lib/ai-providers";
 import {
@@ -113,8 +114,12 @@ function extractWordsFromWhisperPayload(
 export async function POST(req: Request) {
   try {
     const userRuntime = await resolveUserRuntimeKeysForRequest();
+    const audioPref = userRuntime?.preferences.preferredAudioProvider ?? "auto";
+    const forceSystemAudio = audioPref === "system";
     const userAudioProvider = pickUserAudioProvider(userRuntime);
-    const userGemini = userRuntime?.activeProviders.gemini;
+    const userGemini = forceSystemAudio
+      ? undefined
+      : userRuntime?.activeProviders.gemini;
 
     const groqKey =
       userAudioProvider?.provider === "groq"
@@ -131,7 +136,7 @@ export async function POST(req: Request) {
     if (!openAiKey && !groqKey && !hasGeminiKey) {
       return NextResponse.json(
         {
-          erro: "Nenhuma chave de transcrição configurada (GROQ_API_KEY, GEMINI_API_KEY ou chave OpenAI/Groq nas Definições).",
+          erro: "Nenhuma chave de transcrição configurada (GROQ_API_KEY, GEMINI_API_KEY ou chave Gemini/OpenAI/Groq nas Definições).",
         },
         { status: 500 }
       );
@@ -251,6 +256,72 @@ export async function POST(req: Request) {
       });
     }
 
+    if (userAudioProvider?.provider === "gemini") {
+      if (bytes.length > MAX_GEMINI_INLINE_BYTES) {
+        return NextResponse.json(
+          {
+            erro: "O arquivo de áudio é muito pesado para transcrição direta via Gemini (máx. 14 MB). Comprima em MP3/M4A ou envie junto com o .srt.",
+          },
+          { status: 413 }
+        );
+      }
+
+      const ai = createGeminiBetaClientWithKey(userAudioProvider.apiKey);
+      const modelName =
+        userAudioProvider.transcribeModel?.trim() || "gemini-3.5-transcribe";
+      const base64Audio = Buffer.from(bytes).toString("base64");
+      let response;
+      try {
+        response = await ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: mime,
+                    data: base64Audio,
+                  },
+                },
+                {
+                  text: "Transcreva exatamente o áudio falado, mantendo pontuação natural (pontos finais, vírgulas, interrogações). Responda apenas com a transcrição limpa.",
+                },
+              ],
+            },
+          ],
+          config: {
+            abortSignal: AbortSignal.timeout(Math.min(35_000, deadlineAt - Date.now())),
+          },
+        });
+      } catch (err) {
+        throw formatGeminiError(err, true);
+      }
+
+      const text = (response.text ?? "").trim();
+      if (!text) {
+        return NextResponse.json(
+          { erro: "Não foi possível detectar fala clara no áudio." },
+          { status: 422 }
+        );
+      }
+
+      const safeDuration =
+        fallbackDuration ??
+        Math.max(4, Math.round((text.split(/\s+/).length / 2.3) * 10) / 10);
+      const words = estimateWordTimestampsFromText(text, safeDuration);
+
+      return NextResponse.json({
+        text,
+        words,
+        srtText: wordsToSrt(words),
+        duration: safeDuration,
+        language: languageCode ?? null,
+        provider: "gemini-transcribe",
+        usedOwnKey: true,
+      });
+    }
+
     let groqError: unknown = null;
     if (groqKey) {
       try {
@@ -321,13 +392,16 @@ export async function POST(req: Request) {
     }
 
     // Fallback: Gemini transcription model
-    const ai = userGemini?.apiKey?.trim()
-      ? createGeminiClientWithKey(userGemini.apiKey)
-      : getGeminiClient();
+    const usingUserGemini = Boolean(userGemini?.apiKey?.trim());
+    const ai = usingUserGemini
+      ? createGeminiBetaClientWithKey(userGemini!.apiKey)
+      : getGeminiBetaClient();
+    const geminiModel =
+      userGemini?.transcribeModel?.trim() || "gemini-3.5-transcribe";
 
     const base64Audio = Buffer.from(bytes).toString("base64");
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-transcribe",
+      model: geminiModel,
       contents: [
         {
           role: "user",

@@ -9,6 +9,7 @@ import {
   saveUserApiKeyPreferences,
 } from "@/lib/user-api-keys";
 import {
+  isValidPreferredAudioProvider,
   isValidPreferredImageProvider,
   isValidPreferredTextProvider,
   isValidUserApiProviderId,
@@ -84,12 +85,16 @@ export async function PUT(req: NextRequest) {
       provider?: unknown;
       apiKey?: unknown;
       modelOverride?: unknown;
+      imageModelOverride?: unknown;
+      audioModelOverride?: unknown;
+      transcribeModelOverride?: unknown;
       baseUrl?: unknown;
       isActive?: unknown;
       preferences?: {
         useCustomKeys?: unknown;
         preferredTextProvider?: unknown;
         preferredImageProvider?: unknown;
+        preferredAudioProvider?: unknown;
       };
     } | null;
 
@@ -121,6 +126,11 @@ export async function PUT(req: NextRequest) {
         )
           ? prefs.preferredImageProvider
           : undefined,
+        preferredAudioProvider: isValidPreferredAudioProvider(
+          prefs.preferredAudioProvider
+        )
+          ? prefs.preferredAudioProvider
+          : undefined,
       });
       message = "Preferências de provedores guardadas.";
     }
@@ -141,6 +151,18 @@ export async function PUT(req: NextRequest) {
         modelOverride:
           typeof body.modelOverride === "string"
             ? body.modelOverride
+            : undefined,
+        imageModelOverride:
+          typeof body.imageModelOverride === "string"
+            ? body.imageModelOverride
+            : undefined,
+        audioModelOverride:
+          typeof body.audioModelOverride === "string"
+            ? body.audioModelOverride
+            : undefined,
+        transcribeModelOverride:
+          typeof body.transcribeModelOverride === "string"
+            ? body.transcribeModelOverride
             : undefined,
         baseUrl: typeof body.baseUrl === "string" ? body.baseUrl : undefined,
         isActive:

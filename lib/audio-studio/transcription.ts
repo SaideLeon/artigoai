@@ -1,7 +1,8 @@
 import Groq, { toFile } from "groq-sdk";
 import {
-  createGeminiClientWithKey,
-  getGeminiClient,
+  createGeminiBetaClientWithKey,
+  formatGeminiError,
+  getGeminiBetaClient,
   isProviderTimeoutError,
 } from "@/lib/ai-providers";
 import {
@@ -276,6 +277,7 @@ async function transcribeWithGeminiFallback(params: {
   languageCode: string;
   durationHint: number;
   userGeminiKey?: string;
+  modelOverride?: string;
 }): Promise<AudioTranscriptionResult> {
   if (params.buffer.length > MAX_GEMINI_INLINE_BYTES) {
     throw new AudioTranscriptionError(
@@ -284,32 +286,44 @@ async function transcribeWithGeminiFallback(params: {
     );
   }
 
-  const ai = params.userGeminiKey?.trim()
-    ? createGeminiClientWithKey(params.userGeminiKey)
-    : getGeminiClient();
+  const usingUserKey = Boolean(params.userGeminiKey?.trim());
+  const ai = usingUserKey
+    ? createGeminiBetaClientWithKey(params.userGeminiKey!)
+    : getGeminiBetaClient();
+  const modelName = params.modelOverride?.trim() || "gemini-3.5-transcribe";
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3.5-transcribe",
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            inlineData: {
-              mimeType: params.mimeType,
-              data: params.buffer.toString("base64"),
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: modelName,
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              inlineData: {
+                mimeType: params.mimeType,
+                data: params.buffer.toString("base64"),
+              },
             },
-          },
-          {
-            text: "Transcribe the spoken audio accurately, keeping natural punctuation. Output only the clean transcription text.",
-          },
-        ],
+            {
+              text: "Transcribe the spoken audio accurately, keeping natural punctuation. Output only the clean transcription text.",
+            },
+          ],
+        },
+      ],
+      config: {
+        abortSignal: AbortSignal.timeout(30_000),
       },
-    ],
-    config: {
-      abortSignal: AbortSignal.timeout(30_000),
-    },
-  });
+    });
+  } catch (err) {
+    const formatted = formatGeminiError(err, usingUserKey);
+    throw new AudioTranscriptionError(formatted.message, {
+      statusCode: isProviderTimeoutError(err) ? 504 : 502,
+      stage: "gemini_api",
+      cause: err,
+    });
+  }
 
   const text = (response.text ?? "").trim();
   if (!text) {
@@ -368,8 +382,14 @@ export async function transcribeAudioStudioWav(params: {
     );
   }
 
+  const audioPref = runtimeKeys?.preferences.preferredAudioProvider ?? "auto";
+  const forceSystemAudio = audioPref === "system";
   const userAudioProvider = pickUserAudioProvider(runtimeKeys);
-  const userGeminiKey = runtimeKeys?.activeProviders.gemini?.apiKey?.trim();
+  const userGeminiCred = forceSystemAudio
+    ? undefined
+    : runtimeKeys?.activeProviders.gemini;
+  const userGeminiKey = userGeminiCred?.apiKey?.trim();
+  const userGeminiTranscribeModel = userGeminiCred?.transcribeModel?.trim();
   const groqKey =
     userAudioProvider?.provider === "groq"
       ? userAudioProvider.apiKey.trim()
@@ -379,6 +399,18 @@ export async function transcribeAudioStudioWav(params: {
       ? userAudioProvider.apiKey.trim()
       : "";
   const hasGeminiKey = Boolean(userGeminiKey || process.env.GEMINI_API_KEY?.trim());
+
+  if (userAudioProvider?.provider === "gemini") {
+    const durationHint = getAudioStudioWavDurationSeconds(wavBuffer);
+    return transcribeWithGeminiFallback({
+      buffer: wavBuffer,
+      mimeType: "audio/wav",
+      languageCode: languageInfo.code,
+      durationHint,
+      userGeminiKey: userAudioProvider.apiKey,
+      modelOverride: userAudioProvider.transcribeModel,
+    });
+  }
 
   let chunks: Array<{
     buffer: Buffer;
@@ -544,6 +576,7 @@ export async function transcribeAudioStudioWav(params: {
       languageCode: languageInfo.code,
       durationHint,
       userGeminiKey,
+      modelOverride: userGeminiTranscribeModel,
     });
   }
 
@@ -592,8 +625,14 @@ export async function transcribeAudioStudioDictation(params: {
     );
   }
 
+  const audioPref = runtimeKeys?.preferences.preferredAudioProvider ?? "auto";
+  const forceSystemAudio = audioPref === "system";
   const userAudioProvider = pickUserAudioProvider(runtimeKeys);
-  const userGeminiKey = runtimeKeys?.activeProviders.gemini?.apiKey?.trim();
+  const userGeminiCred = forceSystemAudio
+    ? undefined
+    : runtimeKeys?.activeProviders.gemini;
+  const userGeminiKey = userGeminiCred?.apiKey?.trim();
+  const userGeminiTranscribeModel = userGeminiCred?.transcribeModel?.trim();
   const groqKey =
     userAudioProvider?.provider === "groq"
       ? userAudioProvider.apiKey.trim()
@@ -603,6 +642,18 @@ export async function transcribeAudioStudioDictation(params: {
       ? userAudioProvider.apiKey.trim()
       : "";
   const hasGeminiKey = Boolean(userGeminiKey || process.env.GEMINI_API_KEY?.trim());
+
+  if (userAudioProvider?.provider === "gemini") {
+    const fallback = await transcribeWithGeminiFallback({
+      buffer: audioBuffer,
+      mimeType,
+      languageCode: languageInfo.code,
+      durationHint: 0,
+      userGeminiKey: userAudioProvider.apiKey,
+      modelOverride: userAudioProvider.transcribeModel,
+    });
+    return fallback.text;
+  }
 
   if (openAiKey) {
     const rawResponse = await transcribeWithOpenAiWhisper({
@@ -671,6 +722,7 @@ export async function transcribeAudioStudioDictation(params: {
       languageCode: languageInfo.code,
       durationHint: 0,
       userGeminiKey,
+      modelOverride: userGeminiTranscribeModel,
     });
     return fallback.text;
   }

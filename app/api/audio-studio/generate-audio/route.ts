@@ -7,6 +7,7 @@ import {
   enforceGenerationQuota,
 } from "@/lib/usage-enforcement";
 import {
+  pickUserGeminiTtsCredential,
   pickUserTextProvider,
   resolveUserRuntimeKeysForRequest,
 } from "@/lib/user-api-keys";
@@ -42,13 +43,13 @@ export async function POST(req: NextRequest) {
     }
 
     const userRuntime = await resolveUserRuntimeKeysForRequest();
-    const userGeminiKey = userRuntime?.activeProviders.gemini?.apiKey?.trim();
+    const userGeminiTts = pickUserGeminiTtsCredential(userRuntime);
     const userTextProvider = pickUserTextProvider(userRuntime);
     const requestedPlano = normalizePlano(plano);
 
     let guestCookieToAttach: string | undefined;
 
-    if (!userGeminiKey) {
+    if (!userGeminiTts) {
       const quotaDecision = await enforceGenerationQuota({
         req,
         requestedPlano,
@@ -76,7 +77,8 @@ export async function POST(req: NextRequest) {
         language,
         voice,
         style: typeof style === "string" ? style : undefined,
-        apiKeyOverride: userGeminiKey || undefined,
+        apiKeyOverride: userGeminiTts?.apiKey || undefined,
+        modelOverride: userGeminiTts?.model || undefined,
       }),
       generateAudioProjectTitle(text, language, userTextProvider),
     ]);
@@ -88,7 +90,7 @@ export async function POST(req: NextRequest) {
       sizeBytes: result.wavBuffer.length,
       chunksCount: result.chunksCount,
       projectTitle,
-      usedOwnKey: Boolean(userGeminiKey),
+      usedOwnKey: Boolean(userGeminiTts),
     });
 
     return attachGuestQuotaCookie(res, guestCookieToAttach);

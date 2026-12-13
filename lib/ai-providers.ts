@@ -90,6 +90,18 @@ export function createGeminiClientWithKey(apiKey: string): GoogleGenAI {
   });
 }
 
+export function createGeminiBetaClientWithKey(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: apiKey.trim(),
+    apiVersion: "v1beta",
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -107,15 +119,7 @@ export function getGeminiBetaClient(): GoogleGenAI {
       "GEMINI_API_KEY não configurada no servidor para geração de texto e áudio com Gemini."
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    apiVersion: "v1beta",
-    httpOptions: {
-      headers: {
-        "User-Agent": "aistudio-build",
-      },
-    },
-  });
+  return createGeminiBetaClientWithKey(apiKey);
 }
 
 function extractReadableGeminiMessage(raw: string): string {
@@ -468,7 +472,7 @@ export async function generateArticleText(
 
   const isUserGeminiKey = custom?.provider === "gemini";
   const ai = isUserGeminiKey
-    ? createGeminiClientWithKey(custom.apiKey)
+    ? createGeminiBetaClientWithKey(custom.apiKey)
     : getGeminiClient();
   const allModels = isUserGeminiKey
     ? Array.from(
