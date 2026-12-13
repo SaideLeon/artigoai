@@ -65,6 +65,8 @@ export type AudioToOhonaTransfer = {
   bytes: Uint8Array;
   filename: string;
   mime: string;
+  durationSeconds: number;
+  words: AudioTranscriptionWord[];
   srtContent: string;
   srtName: string;
   topicHint: string;
@@ -211,6 +213,7 @@ export default function AudioStudioWorkspace({
   const [srtMode, setSrtMode] = useState<"word" | "segment">("word");
   const [projectTitle, setProjectTitle] = useState<string>("Meu_Projeto");
   const [isExportingZip, setIsExportingZip] = useState(false);
+  const [isTransferringToOhona, setIsTransferringToOhona] = useState(false);
   const [copiedSrt, setCopiedSrt] = useState(false);
 
   const [dictationStatus, setDictationStatus] = useState<
@@ -777,17 +780,40 @@ export default function AudioStudioWorkspace({
   };
 
   const handleForwardToOhona = async () => {
-    const preferredSrt = srtWordContent || srtContent;
-    if (!audioBlob || !preferredSrt || !onSendToOhona) return;
-    const bytes = new Uint8Array(await audioBlob.arrayBuffer());
-    onSendToOhona({
-      bytes,
-      filename: `${projectTitle || "naracao"}.wav`,
-      mime: audioBlob.type || "audio/wav",
-      srtContent: preferredSrt,
-      srtName: "legendas.srt",
-      topicHint: projectTitle.replace(/_/g, " ") || currentArticleTitle || "",
-    });
+    const originalWordSrt = srtWordContent || srtContent;
+    if (!audioBlob || !originalWordSrt || !transcription || !onSendToOhona) return;
+    setIsTransferringToOhona(true);
+    setErrorMessage(null);
+    try {
+      const bytes = new Uint8Array(await audioBlob.arrayBuffer());
+      const durationSeconds = Math.max(
+        audioDuration,
+        transcription.duration,
+        transcription.words.reduce((end, word) => Math.max(end, word.end), 0)
+      );
+      if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+        throw new Error("Não foi possível determinar a duração real da narração.");
+      }
+      onSendToOhona({
+        bytes,
+        filename: `${projectTitle || "naracao"}.wav`,
+        mime: audioBlob.type || "audio/wav",
+        durationSeconds,
+        words: transcription.words.map((word) => ({
+          word: word.word,
+          start: word.start,
+          end: word.end,
+        })),
+        srtContent: originalWordSrt,
+        srtName: "legendas.srt",
+        topicHint: projectTitle.replace(/_/g, " ") || currentArticleTitle || "",
+      });
+      onNotify?.("Transferência concluída", "Áudio, duração, timestamps e SRT enviados ao Ohóna Vídeo sem download manual.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Não foi possível enviar o áudio ao Ohóna Vídeo.");
+    } finally {
+      setIsTransferringToOhona(false);
+    }
   };
 
   const handleImportOpenArticle = () => {
@@ -1431,11 +1457,12 @@ export default function AudioStudioWorkspace({
                 <button
                   type="button"
                   onClick={() => void handleForwardToOhona()}
-                  disabled={!canExport}
+                  disabled={!canExport || !transcription?.words?.length || isTransferringToOhona}
+                  aria-live="polite"
                   className="w-full h-9 px-2.5 border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/60 hover:bg-violet-100 dark:hover:bg-violet-900/60 text-violet-700 dark:text-violet-300 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap cursor-pointer"
                 >
-                  <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Exportar para Ohóna vídeo</span>
+                  {isTransferringToOhona ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <Film className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                  <span>{isTransferringToOhona ? "Enviando para Ohóna…" : "Criar vídeo no Ohóna"}</span>
                 </button>
               )}
 
