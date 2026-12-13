@@ -499,8 +499,8 @@ export default function HybridVideoWorkspace({
   const dustCountRef = useRef<number>(Math.max(DUST_MIN_COUNT, DUST_COUNT));
 
   const [idioma, setIdioma] = useState(idiomaPadrao);
-  const [videoFormat, setVideoFormat] = useState<VideoFormat>("vertical");
-  const videoFormatRef = useRef<VideoFormat>("vertical");
+  const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
+  const videoFormatRef = useRef<VideoFormat>("horizontal");
   const canvasDims = getVideoDimensions(videoFormat);
   const [audio, setAudio] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState("");
@@ -1849,6 +1849,8 @@ export default function HybridVideoWorkspace({
   }
 
 
+  const timelineWaveform = (() => { const buffer = voiceAudioBufferRef.current; if (!buffer || !buffer.length) return Array.from({ length: 72 }, (_, i) => 18 + ((i * 17) % 73)); const data = buffer.getChannelData(0); const step = Math.max(1, Math.floor(data.length / 72)); return Array.from({ length: 72 }, (_, i) => { let peak = 0; for (let j = i * step; j < Math.min(data.length, (i + 1) * step); j++) peak = Math.max(peak, Math.abs(data[j])); return Math.max(8, Math.round(peak * 100)); }); })();
+
   return (
     <section className="ohona-workspace relative flex min-h-[calc(100dvh-118px)] flex-col gap-2 overflow-visible rounded-xl border border-[#263354] bg-[#0b1125] p-2 text-slate-100 shadow-xl sm:p-3">
       <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-lg border border-[#263354] bg-[#111a34] px-3 py-2">
@@ -2115,7 +2117,7 @@ export default function HybridVideoWorkspace({
             <div className="mb-1 flex justify-between pl-24 pr-2 text-[9px] text-slate-500"><span>0s</span><span>{stamp(duration/3)}</span><span>{stamp(duration*2/3)}</span><span>{stamp(duration)}</span></div>
             <div className="space-y-1.5">
               <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><ImageIcon className="mr-1 inline h-3.5 w-3.5"/>Imagens</span><div className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-md bg-[#0a1124] p-1">{scenes.map((scene,index)=><div key={scene.id} title={scene.narration} className="h-10 min-w-[72px] flex-1 overflow-hidden rounded border border-blue-400/40 bg-[#26395f]">{scene.imageUrl?<img src={scene.imageUrl} alt="" className="h-full w-full object-cover"/>:<div className="flex h-full items-center justify-center text-[9px] text-slate-400">{scene.engine==="kinetic"?"Texto":"Cena "+(index+1)}</div>}</div>)}</div></div>
-              <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><AudioLines className="mr-1 inline h-3.5 w-3.5"/>Áudio</span><div className="flex h-8 min-w-0 flex-1 items-center gap-[2px] overflow-hidden rounded-md border border-blue-400/30 bg-blue-950/60 px-2">{Array.from({length:72},(_,i)=><i key={i} className="min-w-[2px] flex-1 rounded-full bg-sky-400/80" style={{height:(18+((i*17)%73))+"%"}}/>)}</div></div>
+              <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><AudioLines className="mr-1 inline h-3.5 w-3.5"/>Áudio</span><div className="flex h-8 min-w-0 flex-1 items-center gap-[2px] overflow-hidden rounded-md border border-blue-400/30 bg-blue-950/60 px-2">{timelineWaveform.map((height,i)=><i key={i} className="min-w-[2px] flex-1 rounded-full bg-sky-400/80" style={{height:height+"%"}}/>)}</div></div>
               <div className="flex items-center gap-2"><span className="w-20 shrink-0 text-[10px] text-slate-300"><Clipboard className="mr-1 inline h-3.5 w-3.5"/>Legendas</span><div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">{words.slice(0,8).map((word,index)=><span key={index} className="shrink-0 rounded bg-violet-700/80 px-2 py-1 text-[9px] font-semibold text-white">{word.w}</span>)}</div></div>
             </div>
           </section>
