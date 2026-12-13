@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AudioLines, BrainCircuit, Check, Clipboard, Clock3, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Music, Pause, Play,
-  RectangleHorizontal, RectangleVertical, RefreshCw, Sparkles, Square, Video, Volume2, X,
+  RectangleHorizontal, RectangleVertical, RefreshCw, SlidersHorizontal, Sparkles, Square, Video, Volume2, X,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
@@ -1855,7 +1855,7 @@ export default function HybridVideoWorkspace({
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-900/20"><BrainCircuit className="h-6 w-6" /></span>
           <div><p className="text-[10px] font-bold uppercase tracking-[.22em] text-violet-600 dark:text-violet-300">Estúdio de criação</p><h2 className="mt-0.5 text-xl font-black tracking-tight sm:text-2xl">Ohóna vídeo</h2><p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">Transforme a sua narração numa experiência visual, com cenas, ritmo e legendas sincronizadas.</p></div>
         </div>
-        <div className="flex items-center gap-2"><span className="hidden rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700 sm:inline-flex dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200">AI video studio</span><button type="button" onClick={() => setSettingsOpen(true)} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-600 dark:hover:bg-violet-500"><Settings2Icon/> Configurações</button></div>
+        <div className="flex items-center gap-2"><span className="hidden rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700 sm:inline-flex dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200">AI video studio</span><button type="button" onClick={() => setSettingsOpen(true)} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-violet-700 dark:bg-violet-600 dark:hover:bg-violet-500"><SlidersHorizontal className="h-4 w-4"/> Configurações</button></div>
       </header>
 
       {settingsOpen && <><button type="button" aria-label="Fechar configurações" onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-[80] cursor-default bg-slate-950/45 backdrop-blur-[2px]" /><div className="fixed inset-y-0 left-0 z-[81] flex w-[min(390px,92vw)] flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-[#0b1220]"><div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-500">Painel lateral</p><h3 className="text-sm font-extrabold">Configurações do vídeo</h3></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Fechar painel" className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4"/></button></div><div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 studio-scroll"><div className="grid items-start gap-3">
