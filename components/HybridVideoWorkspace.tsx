@@ -1515,6 +1515,32 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  async function regenerateSceneImage(scene: Scene) {
+    if (imageQueueBusy || busy || exporting || scene.imageStatus === "generating") return;
+
+    const savedVideoId = videoIdRef.current || (() => {
+      try { return localStorage.getItem("hybrid-video:last-id") || ""; } catch { return ""; }
+    })();
+    if (!savedVideoId) {
+      setError("Não encontrei o identificador desta geração. Recupere as imagens guardadas ou crie novamente a direção visual.");
+      return;
+    }
+
+    videoIdRef.current = savedVideoId;
+    setImageQueueBusy(true);
+    setError("");
+    setStatus(`A gerar novamente a imagem da cena ${scene.id}…`);
+    try {
+      const latestScene = scenesRef.current.find(item => item.id === scene.id) || scene;
+      const succeeded = await generateOneSceneImage(latestScene);
+      setStatus(succeeded
+        ? `Imagem da cena ${scene.id} regenerada e atualizada na biblioteca.`
+        : `Não foi possível regenerar a imagem da cena ${scene.id}. Pode tentar novamente.`);
+    } finally {
+      setImageQueueBusy(false);
+    }
+  }
+
   async function continueImageGeneration(sceneId?: string) {
     if (imageQueueBusy || busy) return;
     const savedVideoId = videoIdRef.current || (() => {
@@ -2112,6 +2138,16 @@ export default function HybridVideoWorkspace({
                       <p className="text-[10px] font-bold">Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}</p>
                       <p className="line-clamp-3 text-[10px] text-slate-500">{scene.imagePrompt || scene.visualGoal}</p>
                       {scene.imageStatus === "error" && <p className="text-[10px] font-semibold text-red-500">Verifique a resposta da API ou o carregamento da imagem.</p>}
+                      <button
+                        type="button"
+                        onClick={() => void regenerateSceneImage(scene)}
+                        disabled={imageQueueBusy || busy || exporting || scene.imageStatus === "generating"}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-2 py-2 text-[10px] font-bold text-violet-700 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-violet-900 dark:bg-violet-950/50 dark:text-violet-300 dark:hover:bg-violet-900"
+                        title={scene.imageUrl ? "Gerar uma nova versão e substituir a imagem atual" : "Tentar gerar esta imagem novamente"}
+                      >
+                        {scene.imageStatus === "generating" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                        {scene.imageStatus === "generating" ? "A gerar…" : scene.imageUrl ? "Gerar novamente" : "Tentar novamente"}
+                      </button>
                     </div>
                   </article>
                 ))}
