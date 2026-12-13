@@ -100,8 +100,10 @@ function getVideoDimensions(format: VideoFormat) {
 
 const ENABLE_CAMERA_FX = true;
 const TEXT_GLOW_INTENSITY = 0.3;
-const DUST_COUNT = 120;
-const DUST_MIN_COUNT = 40;
+// Reduz o custo por frame dos efeitos ambientais para evitar quedas de frames
+// durante o movimento contínuo da câmara, sobretudo em dispositivos móveis.
+const DUST_COUNT = 48;
+const DUST_MIN_COUNT = 24;
 const FOG_OPACITY = 0.28;
 const ZOOM_MAX_SCALE = 1.12;
 
@@ -284,8 +286,11 @@ const stamp = (value: number) => {
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
 function cameraZoom(progress: number, maxScale: number): number {
-  const tri = progress < 0.5 ? progress * 2 : (1 - progress) * 2; // 0 → 1 → 0
-  const eased = 1 - (1 - tri) * (1 - tri); // com velocidade nas pontas, suave só no pico
+  // Curva simétrica 0 → 1 → 0, com derivada zero no início, no pico e no fim.
+  // Evita a mudança brusca de velocidade que pode parecer um pequeno salto.
+  const p = clamp(progress, 0, 1);
+  const triangle = p <= 0.5 ? p * 2 : (1 - p) * 2;
+  const eased = triangle * triangle * (3 - 2 * triangle);
   return 1 + (maxScale - 1) * eased;
 }
 
@@ -850,10 +855,12 @@ export default function HybridVideoWorkspace({
         const W = canvas.width, H = canvas.height;
         const scale = Math.max(W / srcW, H / srcH);
         const baseW = srcW * scale, baseH = srcH * scale;
+        // O relógio é sempre o tempo global do vídeo (sincronizado com o áudio).
+        // Cada imagem converte esse instante global no seu progresso local, sem
+        // arredondar segundos nem acumular incrementos dependentes da taxa de frames.
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
-        const sceneDuration = Math.max(.1, sceneEnd - scene.startTime);
-        const sceneElapsed = Math.max(0, t - scene.startTime);
-        const progress = clamp(sceneElapsed / sceneDuration, 0, 1);
+        const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
+        const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
 
         if (ENABLE_CAMERA_FX) {
           let zoom = 1;
