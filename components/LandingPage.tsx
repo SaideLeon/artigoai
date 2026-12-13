@@ -270,9 +270,12 @@ export default function LandingPage() {
               <div className="p-3 sm:p-4">
                 <video
                   className="block aspect-video w-full rounded-2xl bg-black object-contain"
+                  autoPlay
+                  muted
+                  loop
                   controls
                   playsInline
-                  preload="metadata"
+                  preload="auto"
                   aria-label="Demonstração de um vídeo criado com o Ohóna Vídeo"
                 >
                   <source src="https://sbgclkuakmddsspyarir.supabase.co/storage/v1/object/public/video/ohona-demonstracao-60s.mp4" type="video/mp4" />
