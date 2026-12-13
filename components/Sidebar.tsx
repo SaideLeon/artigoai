@@ -105,12 +105,12 @@ export default function Sidebar({
             />
           </div>
           <span className="text-[19px] font-bold leading-tight tracking-tight text-white">
-            Gerador
+            {activeTab === "hybrid" ? "Ohóna" : "Gerador"}
             <br />
-            de Artigos
+            {activeTab === "hybrid" ? "Vídeo" : "de Artigos"}
           </span>
           <p className="mt-1.5 text-xs leading-snug text-slate-400">
-            Crie conteúdos incríveis com IA
+            {activeTab === "hybrid" ? "Criação audiovisual com IA" : "Crie conteúdos incríveis com IA"}
           </p>
         </Link>
         <button
