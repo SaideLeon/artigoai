@@ -33,6 +33,11 @@ type Scene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
+  cameraMotion?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep";
+  cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
+  cameraIntensity?: number;
+  environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
+  environmentIntensity?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
   transition: "cut" | "fade" | "wipe";
@@ -861,22 +866,45 @@ export default function HybridVideoWorkspace({
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
-
-        if (ENABLE_CAMERA_FX) {
-          let zoom = 1;
-          try {
-            const maxScale = Math.min(ZOOM_MAX_SCALE, 1.12);
-            zoom = cameraZoom(progress, maxScale);
-          } catch {
-            zoom = 1;
-          }
-          ctx.save();
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
-          ctx.translate(W / 2, H / 2);
-          ctx.scale(zoom, zoom);
-          ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
-          ctx.restore();
+        const motion = scene.cameraMotion || "zoom";
+        const direction = scene.cameraDirection || "right";
+        const intensity = clamp(scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+        const eased = progress * progress * (3 - 2 * progress);
+        const pulse = Math.sin(progress * Math.PI);
+        let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.025;
+        let offsetX = 0, offsetY = 0, rotation = 0;
+        const travelX = W * intensity * 0.12;
+        const travelY = H * intensity * 0.10;
+        if (motion === "pan" || motion === "tracking" || motion === "parallax") {
+          offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
+        }
+        if (motion === "tilt") offsetY = (eased - 0.5) * travelY * (direction === "up" ? -1 : 1);
+        if (motion === "diagonal") {
+          offsetX = (eased - 0.5) * travelX;
+          offsetY = (eased - 0.5) * travelY;
+        }
+        if (motion === "parallax") offsetY += pulse * travelY * 0.2;
+        if (motion === "tilt") rotation = pulse * intensity * 0.012;
+        if (motion === "tracking") zoom += pulse * intensity * 0.08;
+        if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * intensity * 4) + "px)";
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.translate(W / 2 + offsetX, H / 2 + offsetY);
+        ctx.rotate(rotation);
+        ctx.scale(zoom, zoom);
+        ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
+        ctx.restore();
+        ctx.filter = "none";
+        if (motion === "light-sweep") {
+          const sweepX = -W * 0.35 + progress * W * 1.7;
+          const sweep = ctx.createLinearGradient(sweepX - W * 0.18, 0, sweepX + W * 0.18, H);
+          sweep.addColorStop(0, "rgba(255,255,255,0)");
+          sweep.addColorStop(0.5, "rgba(255,245,210," + (0.12 * intensity / 0.3) + ")");
+          sweep.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = sweep;
+          ctx.fillRect(0, 0, W, H);
+        }
 
           const fxShade = mistAssetsRef.current?.shade;
           if (fxShade) {
