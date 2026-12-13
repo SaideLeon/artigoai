@@ -48,6 +48,8 @@ export type ExternalOhonaPackage = {
   bytes: Uint8Array;
   filename: string;
   mime: string;
+  durationSeconds: number;
+  words: Array<{ word: string; start: number; end: number }>;
   srtContent: string;
   srtName: string;
   topicHint?: string;
@@ -999,7 +1001,14 @@ export default function HybridVideoWorkspace({
 
   }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
 
-  const loadAudio = useCallback(async (file: File, suppliedSrt?: string) => {
+  const loadAudio = useCallback(async (
+    file: File,
+    suppliedSrt?: string,
+    suppliedTiming?: {
+      durationSeconds?: number;
+      words?: Array<{ word: string; start: number; end: number }>;
+    }
+  ) => {
     setError("");
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
@@ -1039,12 +1048,32 @@ export default function HybridVideoWorkspace({
       setHasVoiceBuffer(false);
     }
 
-    if (suppliedSrt?.trim()) {
-      const parsed = parseSrtToWords(suppliedSrt);
-      if (!parsed.length) throw new Error("O SRT não contém timestamps válidos.");
+    if (suppliedSrt?.trim() || suppliedTiming?.words?.length) {
+      const structuredWords = (suppliedTiming?.words ?? [])
+        .filter((word) =>
+          typeof word.word === "string" &&
+          word.word.trim() &&
+          Number.isFinite(word.start) &&
+          Number.isFinite(word.end) &&
+          word.start >= 0 &&
+          word.end > word.start
+        )
+        .map((word) => ({
+          w: word.word.trim(),
+          ini: Number(word.start),
+          fim: Number(word.end),
+        }));
+      const parsed = structuredWords.length
+        ? structuredWords.sort((left, right) => left.ini - right.ini)
+        : parseSrtToWords(suppliedSrt || "");
+      if (!parsed.length) throw new Error("A transferência não contém timestamps de palavras válidos.");
       setWords(parsed);
-      setDuration(parsed[parsed.length - 1].fim);
-      setStatus(`Áudio e legenda carregados: ${parsed.length} palavras sincronizadas.`);
+      const realDuration = decodedBuffer?.duration || suppliedTiming?.durationSeconds || 0;
+      const lastWordEnd = parsed[parsed.length - 1].fim;
+      setDuration(Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd));
+      setStatus(
+        `Áudio e sincronização recebidos: ${parsed.length} palavras. Duração integral: ${Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd).toFixed(2)}s. SRT original preservado.`
+      );
       return;
     }
 
@@ -1151,7 +1180,10 @@ export default function HybridVideoWorkspace({
       if (pkg.topicHint && pkg.topicHint.trim() && pkg.topicHint.trim() !== "Meu Projeto") {
         setNotes(prev => (prev.trim() ? prev : pkg.topicHint!.trim()));
       }
-      void loadAudio(audioFile, pkg.srtContent || undefined)
+      void loadAudio(audioFile, pkg.srtContent || undefined, {
+        durationSeconds: pkg.durationSeconds,
+        words: pkg.words,
+      })
         .catch((e) => {
           setError(e instanceof Error ? e.message : "Não foi possível carregar o áudio importado.");
         })
