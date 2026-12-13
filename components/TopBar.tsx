@@ -30,6 +30,7 @@ type TopBarProps = {
   onNavigate: (tab: NavTab) => void;
   isAdmin?: boolean;
   unreadInboxCount?: number;
+  activeTab?: NavTab;
 };
 
 export default function TopBar({
@@ -39,6 +40,7 @@ export default function TopBar({
   onNavigate,
   isAdmin = false,
   unreadInboxCount = 0,
+  activeTab = "inicio",
 }: TopBarProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, loading, authError, clearAuthError, signInWithGoogle, signOutUser } =
@@ -94,7 +96,7 @@ export default function TopBar({
           <div className="flex items-center gap-2">
             <BrandLogo className="size-6 text-indigo-600 dark:text-indigo-400" />
             <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Gerador de Artigos
+              {activeTab === "hybrid" ? "Ohóna Vídeo" : activeTab === "audio" ? "Áudio & Legendas" : "Estúdio de Conteúdo"}
             </span>
           </div>
         </div>

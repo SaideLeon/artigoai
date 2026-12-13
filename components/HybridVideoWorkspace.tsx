@@ -1848,19 +1848,19 @@ export default function HybridVideoWorkspace({
 
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <section className="ohona-workspace space-y-6 rounded-[28px] border border-slate-200/80 bg-slate-50/70 p-3 text-slate-900 shadow-sm sm:p-5 lg:p-6 dark:border-slate-800 dark:bg-[#090d18] dark:text-white">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white px-4 py-4 shadow-sm sm:px-5 dark:border-slate-800 dark:bg-[#111827]">
         <div className="flex items-center gap-2">
-          <BrainCircuit className="h-6 w-6 text-violet-500" />
-          <div><h2 className="text-lg font-black">Ohóna vídeo</h2><p className="text-xs text-slate-500">Renderização contínua com cenas cinematográficas em IA e tipografia de impacto.</p></div>
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-900/20"><BrainCircuit className="h-6 w-6" /></span>
+          <div><p className="text-[10px] font-bold uppercase tracking-[.22em] text-violet-600 dark:text-violet-300">Estúdio de criação</p><h2 className="mt-0.5 text-xl font-black tracking-tight sm:text-2xl">Ohóna vídeo</h2><p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm">Transforme a sua narração numa experiência visual, com cenas, ritmo e legendas sincronizadas.</p></div>
         </div>
-        <span className="rounded-full bg-violet-100 px-3 py-1 text-[10px] font-bold uppercase text-violet-800 dark:bg-violet-950 dark:text-violet-200">Ohóna vídeo</span>
+        <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-200">AI video studio</span>
       </header>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-          <div className="flex items-center gap-2 text-sm font-bold"><AudioLines className="h-4 w-4 text-indigo-500" /> Narração e sincronização</div>
-          <div className="grid grid-cols-2 gap-2">
+      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-[#111827]">
+          <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm font-extrabold"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300"><AudioLines className="h-4 w-4" /></span> Narração e sincronização</div><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">01 · Fonte</span></div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileAudio className="h-4 w-4" /> Enviar áudio<input type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.opus,.aac,.flac,.webm" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f); }} /></label>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 p-3 text-xs font-semibold dark:border-slate-700"><FileArchive className="h-4 w-4" /> Enviar ZIP<input type="file" accept=".zip,application/zip" className="hidden" onChange={e => { const f=e.target.files?.[0]; e.target.value=""; void onFile(f,"zip"); }} /></label>
           </div>
@@ -1900,11 +1900,11 @@ export default function HybridVideoWorkspace({
           </div>
           {audio && <div className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900"><b>{audio.name}</b><span className="ml-2 text-slate-500">{stamp(duration)} · {words.length} palavras</span></div>}
           <label className="block text-[11px] text-slate-500">Orientação visual<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows={2} placeholder="Ex.: cinematográfico, cores fortes, ritmo moderado…" className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-900" /></label>
-          <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-black text-white disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar Ohóna vídeo</button>
+          <button type="button" onClick={()=>void createVideo()} disabled={!words.length || busy || exporting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-violet-900/15 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Sparkles className="h-4 w-4"/>} Gerar Ohóna vídeo</button>
         </div>
 
-        <aside className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
+        <aside className="space-y-3 rounded-2xl border border-slate-200/70 bg-slate-100/70 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0d1422]">
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#111827]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-sm font-bold">
                 <Music className="h-4 w-4 text-violet-500" />
@@ -2042,7 +2042,7 @@ export default function HybridVideoWorkspace({
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-violet-200 bg-white p-2.5 dark:border-violet-900 dark:bg-slate-950"><b className="text-[11px] text-violet-700 dark:text-violet-300">Kinetic Typography</b><p className="mt-0.5 text-[10px] text-slate-500">Palavras no centro e frases de impacto.</p></div>
-            <div className="rounded-lg border border-sky-200 bg-white p-2.5 dark:border-sky-900 dark:bg-slate-950"><b className="text-[11px] text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-0.5 text-[10px] text-slate-500">Cenas cinematográficas com legendas em baixo.</p></div>
+            <div className="rounded-xl border border-sky-200/80 bg-white p-3 dark:border-sky-900 dark:bg-[#111827]"><b className="text-[11px] text-sky-700 dark:text-sky-300">AI Image Engine</b><p className="mt-0.5 text-[10px] text-slate-500">Cenas cinematográficas com legendas em baixo.</p></div>
           </div>
         </aside>
       </div>
@@ -2086,12 +2086,12 @@ export default function HybridVideoWorkspace({
               {!scenes.some(scene => scene.imagePrompt || scene.imageStatus) && <p className="rounded-xl border border-dashed p-6 text-center text-xs text-slate-500">O Diretor Visual não selecionou cenas que precisem de imagens. Este vídeo utiliza tipografia de impacto.</p>}
             </div>
           ) : (
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-2">
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-black dark:border-slate-800">
+            <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#05070c] p-1 shadow-2xl shadow-slate-950/10 dark:border-slate-700">
               <canvas ref={canvasRef} width={canvasDims.W} height={canvasDims.H} className="mx-auto h-auto max-h-[72dvh] w-auto max-w-full" />
             </div>
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0b1220]">
               <button type="button" onClick={()=>void togglePlayback()} className="flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white dark:bg-white dark:text-black">{playing?<Pause className="h-4 w-4"/>:<Play className="h-4 w-4"/>}{playing?"Pausar":"Pré-visualizar"}</button>
               <span className="font-mono text-[11px] text-slate-500">{stamp(current)} / {stamp(duration)}</span>
               <input aria-label="Posição do vídeo" type="range" min="0" max={Math.max(.1,duration)} step=".05" value={current} onChange={e=>{const t=Number(e.target.value);if(audioRef.current)audioRef.current.currentTime=t;if(bgmRef.current&&Number.isFinite(bgmRef.current.duration)&&bgmRef.current.duration>0)bgmRef.current.currentTime=t%bgmRef.current.duration;setCurrent(t);renderFrame(t);}} className="min-w-[120px] flex-1"/>
@@ -2108,8 +2108,8 @@ export default function HybridVideoWorkspace({
               <button type="button" onClick={() => void generateYoutubeAssets()} disabled={youtubeAssetsBusy || busy} className="inline-flex items-center gap-2 rounded-lg border border-violet-300 px-3 py-2 text-xs font-bold text-violet-700 disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${youtubeAssetsBusy?"animate-spin":""}`}/>{youtubeAssetsBusy?"A gerar…":"Gerar novamente título, descrição, tags e thumbnail"}</button>
             </section>}
           </div>
-          <div className="max-h-[72dvh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-            <h3 className="text-sm font-black">Cenas · {scenes.length}</h3>
+          <div className="max-h-[72dvh] space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-slate-50/80 p-3 sm:p-4 dark:border-slate-800 dark:bg-[#0b1220]">
+            <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold">Storyboard</h3><span className="rounded-full bg-violet-100 px-2.5 py-1 text-[10px] font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-200">{scenes.length} cenas</span></div>
             {imageProgress.total > 0 && <p className="text-[10px] text-slate-500">Imagens prontas: {scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length}/{scenes.filter(s => s.engine === "image").length}</p>}
             {scenes.some(s => s.engine === "image" && (!s.imageUrl || s.imageStatus === "error" || s.imageStatus === "queued" || s.imageStatus === "generating")) && <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${imageQueueBusy ? "animate-spin" : ""}`}/>{imageQueueBusy ? "A continuar geração…" : "Continuar todas as imagens pendentes"}</button>}
             {scenes.map((scene,index)=><article key={scene.id} className="rounded-lg border border-slate-200 p-2.5 dark:border-slate-800">
@@ -2125,7 +2125,7 @@ export default function HybridVideoWorkspace({
 
       {audioUrl && <audio ref={audioRef} src={audioUrl} onTimeUpdate={e=>{ if (!playingRef.current) setCurrent(e.currentTarget.currentTime); }} onEnded={()=>{ playingRef.current = false; bgmRef.current?.pause(); setPlaying(false); }} className="hidden"/>}
       {activeBgmUrl && <audio ref={bgmRef} src={activeBgmUrl} loop className="hidden"/>}
-      <div className="flex items-center gap-2 text-[10px] text-slate-500"><Film className="h-3.5 w-3.5"/> Saída sincronizada no Ohóna vídeo: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-white px-3 py-2.5 text-[10px] text-slate-500 dark:border-slate-800 dark:bg-[#111827]"><Film className="h-3.5 w-3.5 text-violet-500"/> Saída sincronizada no Ohóna vídeo: vídeo único com áudio original{activeBgmUrl ? " + trilha sonora" : ""} e alternância entre imagens dinâmicas e tipografia de impacto.</div>
     </section>
   );
 }
