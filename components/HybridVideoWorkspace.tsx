@@ -919,8 +919,8 @@ export default function HybridVideoWorkspace({
           try {
             if (!mistAssetsRef.current) {
               const shade = ctx.createLinearGradient(0, 0, 0, H);
-              shade.addColorStop(0, "rgba(0,0,0,.12)");
-              shade.addColorStop(1, "rgba(0,0,0,.30)");
+              shade.addColorStop(0, "rgba(0,0,0,.06)");
+              shade.addColorStop(1, "rgba(0,0,0,.18)");
               mistAssetsRef.current = {
                 layerA: createMistTextureCanvas(W, H, 104729, 14),
                 layerB: createMistTextureCanvas(W, H, 224737, 14),
@@ -929,50 +929,58 @@ export default function HybridVideoWorkspace({
                 shade,
               };
             }
-            const fxAssets = mistAssetsRef.current;
-
-            let dustList = dustBySceneRef.current["global"];
-            if (!dustList) {
-              dustList = buildSceneDustParticles("global", W, H);
-              dustBySceneRef.current["global"] = dustList;
+            const effect = scene.environmentEffect || "none";
+            const strength = clamp(scene.environmentIntensity ?? 0, 0, 0.5);
+            if (effect !== "none" && strength > 0.01) {
+              const assets = mistAssetsRef.current;
+              let particles = dustBySceneRef.current[scene.id];
+              if (!particles) {
+                particles = buildSceneDustParticles(scene.id, W, H);
+                dustBySceneRef.current[scene.id] = particles;
+              }
+              const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
+              ctx.save();
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = "high";
+              if (effect === "fog") {
+                const alpha = Math.min(0.34, strength * 0.85);
+                const x1 = ((t * 12) % W + W) % W;
+                const x2 = ((-t * 8) % W + W) % W;
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(assets.layerA, x1 - W, 0, W, H);
+                ctx.drawImage(assets.layerA, x1, 0, W, H);
+                ctx.globalAlpha = alpha * 0.65;
+                ctx.drawImage(assets.layerB, x2 - W, 0, W, H);
+                ctx.drawImage(assets.layerB, x2, 0, W, H);
+              } else {
+                for (let i = 0; i < count; i++) {
+                  const particle = particles[i];
+                  const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : effect === "smoke" ? 0.045 : 0.22) + particle.y0 / H) % 1 + 1) % 1;
+                  const x = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
+                  const y = effect === "smoke"
+                    ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
+                    : (particle.y0 + phase * H) % H;
+                  ctx.globalAlpha = particle.alpha * strength * 2.1;
+                  if (effect === "rain") {
+                    ctx.strokeStyle = "rgba(205,225,255,.85)";
+                    ctx.lineWidth = Math.max(1, particle.radius * 0.18);
+                    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 24); ctx.stroke();
+                  } else if (effect === "snow") {
+                    ctx.fillStyle = "rgba(255,255,255,.92)";
+                    ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
+                  } else if (effect === "smoke") {
+                    ctx.fillStyle = "rgba(210,210,210,.48)";
+                    ctx.beginPath(); ctx.arc(x, y, particle.radius * (2 + phase * 2), 0, Math.PI * 2); ctx.fill();
+                  } else if (effect === "dust") {
+                    const size = particle.radius * 2;
+                    ctx.drawImage(particle.foreground ? assets.dustSpriteBlur : assets.dustSpriteSharp, x - particle.radius, y - particle.radius, size, size);
+                  }
+                }
+              }
+              ctx.restore();
             }
-
-            ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
-
-            // Névoa: 2 camadas pré-renderizadas movendo-se lentamente em direções opostas
-            const fogA = clamp(FOG_OPACITY, 0.2, 0.35);
-            const fogB = clamp(fogA * 0.78, 0.2, 0.35);
-            const mistAOffset = ((t * 24) % W + W) % W;
-            ctx.globalAlpha = fogA;
-            ctx.drawImage(fxAssets.layerA, mistAOffset - W, 0, W, H);
-            ctx.drawImage(fxAssets.layerA, mistAOffset, 0, W, H);
-
-            const mistBOffset = ((-t * 18) % W + W) % W;
-            ctx.globalAlpha = fogB;
-            ctx.drawImage(fxAssets.layerB, mistBOffset - W, 0, W, H);
-            ctx.drawImage(fxAssets.layerB, mistBOffset, 0, W, H);
-
-            // Poeira: 2 profundidades (fundo nítido menor/lento; frente maior/rápido/desfocado via sprite)
-            const activeCount = Math.min(dustCountRef.current, dustList.length);
-            for (let i = 0; i < activeCount; i++) {
-              const p = dustList[i];
-              const px = ((p.x0 + Math.sin(t * p.swayFreq + p.swayPhase) * p.swayAmp) % W + W) % W;
-              const py = ((p.y0 - t * p.speedY) % H + H) % H;
-              const size = p.radius * 2;
-              ctx.globalAlpha = p.alpha;
-              ctx.drawImage(
-                p.foreground ? fxAssets.dustSpriteBlur : fxAssets.dustSpriteSharp,
-                px - p.radius,
-                py - p.radius,
-                size,
-                size
-              );
-            }
-            ctx.restore();
           } catch {
-            // Falha nos efeitos não interrompe a renderização da imagem
+            // Efeitos ambientais são decorativos e não podem interromper a renderização.
           }
         } else {
           const zoom = 1.04 + progress * .10;
