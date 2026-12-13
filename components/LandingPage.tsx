@@ -426,30 +426,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* HOW IT WORKS */}
-      <section id="como-funciona" className="py-20">
-        <div className="max-w-6xl maximize-container mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Da narração ao vídeo em três etapas.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Um fluxo pensado para reduzir o trabalho manual de planear cenas, sincronizar elementos e preparar o conteúdo final.</p>
-          </div>
-          <div className="mt-12 grid md:grid-cols-3 gap-6">
-            {[
-              {num:"01",title:"Fornece o áudio ou prepara a narração",desc:"Cria a narração no Estúdio de Áudio e envia-a diretamente para o Ohóna Vídeo, ou começa com um áudio e uma transcrição compatível."},
-              {num:"02",title:"Planeia as cenas e constrói o vídeo",desc:"A IA organiza a narrativa visual, prepara imagens e distribui legendas e destaques ao longo da duração real do áudio."},
-              {num:"03",title:"Revê e prepara a publicação",desc:"Confere o resultado, ajusta o que for necessário e utiliza os elementos de apoio para publicar o vídeo na plataforma escolhida."},
-            ].map((step)=>(
-              <div key={step.num} className="relative rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.03] p-7">
-                <div className="size-11 rounded-full bg-[#5B4AF4] text-white font-extrabold text-lg flex items-center justify-center shadow-[0_8px_20px_rgba(91,74,244,0.35)] mb-4">{step.num}</div>
-                <h3 className="text-lg font-bold mb-2">{step.title}</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400">{step.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* OFERTA — FOCO NO RESULTADO */}
       <section id="resultado" className="py-20 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5">
