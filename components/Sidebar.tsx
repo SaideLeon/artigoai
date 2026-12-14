@@ -50,7 +50,7 @@ type SidebarProps = {
 };
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
-  { id: "inicio", label: "Início", icon: Home },
+  { id: "inicio", label: "Criar novo artigo", icon: FileText },
   { id: "audio", label: "Áudio & Legendas", icon: AudioWaveform },
   { id: "hybrid", label: "Ohóna vídeo", icon: BrainCircuit },
   { id: "artigos", label: "Meus Artigos", icon: FileText },

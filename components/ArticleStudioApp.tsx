@@ -377,7 +377,7 @@ async function copyArtigoHtml(
 export default function ArticleStudioApp() {
   const { user, profileReady, signInWithGoogle } = useAuth();
   const { theme, setTheme } = useTheme();
-  const [activeTab, setActiveTab] = useState<NavTab>("inicio");
+  const [activeTab, setActiveTab] = useState<NavTab>("hybrid");
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(window.location.search).get("tab");
