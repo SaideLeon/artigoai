@@ -535,6 +535,7 @@ export default function HybridVideoWorkspace({
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
   const preparedImageRefs = useRef<Record<string, PreparedSceneImage>>({});
   const videoIdRef = useRef("");
+  const projectCreationPromiseRef = useRef<Promise<void> | null>(null);
   const restoringProjectRef = useRef(false);
   const projectSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animationRef = useRef<number | null>(null);
@@ -1164,25 +1165,62 @@ export default function HybridVideoWorkspace({
 
   async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number) {
     if (restoringProjectRef.current) return;
-    if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
-    const audioMime = inferAudioMimeType(file.name);
-    const response = await fetch("/api/hybrid/projects", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileName: file.name, mimeType: audioMime, fileSize: file.size, title: projectTitle, format: videoFormatRef.current, duration: projectDuration, words: projectWords, notes }),
-    });
-    const parsed = await parseApiJsonResponse<{project?:{id:string};upload?:{path:string;token:string}}>(response);
-    if (!parsed.ok || !parsed.data?.project?.id || !parsed.data.upload?.path || !parsed.data.upload.token)
-      throw new Error(parsed.errorMessage || "Não foi possível preparar o armazenamento do projeto.");
-    const supabase = createSupabaseBrowserClient();
-    const { error: uploadError } = await supabase.storage.from("hybrid-video-assets")
-      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
-    if (uploadError) {
-      await fetch("/api/hybrid/projects/" + encodeURIComponent(parsed.data.project.id), { method: "DELETE" }).catch(() => {});
-      throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
+    if (videoIdRef.current) return;
+    if (projectCreationPromiseRef.current) {
+      await projectCreationPromiseRef.current;
+      return;
     }
-    videoIdRef.current = parsed.data.project.id;
-    try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
-    setProjectSaveState("saved");
+
+    const creation = (async () => {
+      if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
+      setProjectSaveState("saving");
+      setStatus("A guardar o projeto e o áudio original no armazenamento seguro…");
+      const audioMime = file.type || inferAudioMimeType(file.name);
+      const response = await fetch("/api/hybrid/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: file.name,
+          mimeType: audioMime,
+          fileSize: file.size,
+          title: projectTitle,
+          format: videoFormatRef.current,
+          duration: projectDuration,
+          words: projectWords,
+          notes,
+        }),
+      });
+      const parsed = await parseApiJsonResponse<{project?:{id:string};upload?:{path:string;token:string}}>(response);
+      if (!parsed.ok || !parsed.data?.project?.id || !parsed.data.upload?.path || !parsed.data.upload.token) {
+        throw new Error(parsed.errorMessage || "Não foi possível preparar o armazenamento do projeto.");
+      }
+
+      const projectId = parsed.data.project.id;
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const { error: uploadError } = await supabase.storage
+          .from("hybrid-video-assets")
+          .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
+        if (uploadError) throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
+        videoIdRef.current = projectId;
+        try { localStorage.setItem("hybrid-video:last-id", projectId); } catch {}
+        setProjectSaveState("saved");
+        setStatus("Projeto e áudio original guardados. Pronto para gerar o vídeo.");
+      } catch (error) {
+        await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { method: "DELETE" }).catch(() => {});
+        throw error;
+      }
+    })();
+
+    projectCreationPromiseRef.current = creation;
+    try {
+      await creation;
+    } catch (error) {
+      setProjectSaveState("error");
+      throw error;
+    } finally {
+      if (projectCreationPromiseRef.current === creation) projectCreationPromiseRef.current = null;
+    }
   }
 
   async function refreshSavedProjects() {
@@ -1616,9 +1654,20 @@ export default function HybridVideoWorkspace({
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
-    if (!videoIdRef.current) { setError("O projeto ainda não foi guardado. Recarrega o áudio para criar um projeto persistente antes de gerar o vídeo."); setBusy(false); return; }
-    setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
+    setStatus("A confirmar a persistência do projeto antes de iniciar a geração…");
     try {
+      // Importações do gerador de áudio/legendas e ficheiros ZIP podem chegar
+      // antes de a criação do projeto terminar. Garante-a aqui, sem pedir novo upload.
+      if (!videoIdRef.current) {
+        if (!audio || !words.length || duration <= 0) {
+          throw new Error("O áudio ou a sincronização ainda não estão prontos. Aguarda o carregamento terminar.");
+        }
+        await createPersistentProject(audio, words, duration);
+      }
+      if (!videoIdRef.current) {
+        throw new Error("Não foi possível confirmar o projeto guardado. Verifica a ligação e tenta novamente.");
+      }
+      setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
       const activeDims = getVideoDimensions(videoFormat);
       const planResponse = await fetch("/api/hybrid/plan", {
         method: "POST",
