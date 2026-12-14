@@ -116,3 +116,34 @@ export async function GET(request: Request) {
     return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao recuperar imagens." }, { status: 500 });
   }
 }
+export async function DELETE() {
+  try {
+    const { supabase, user } = await context();
+    const { data: rows, error: listError } = await supabase
+      .from("hybrid_video_images")
+      .select("storage_path")
+      .eq("user_id", user.id);
+    if (listError) throw listError;
+
+    const paths = [...new Set((rows || []).map(row => row.storage_path).filter(
+      (path): path is string => typeof path === "string" && path.startsWith(user.id + "/hybrid-video/")
+    ))];
+
+    for (let offset = 0; offset < paths.length; offset += 100) {
+      const batch = paths.slice(offset, offset + 100);
+      if (!batch.length) continue;
+      const { error: storageError } = await supabase.storage.from(BUCKET).remove(batch);
+      if (storageError) throw new Error("Falha ao eliminar ficheiros do Supabase Storage: " + storageError.message);
+    }
+
+    const { error: deleteError, count } = await supabase
+      .from("hybrid_video_images")
+      .delete({ count: "exact" })
+      .eq("user_id", user.id);
+    if (deleteError) throw deleteError;
+
+    return NextResponse.json({ deleted: count ?? paths.length, storageDeleted: paths.length });
+  } catch (error) {
+    return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao eliminar imagens guardadas." }, { status: 500 });
+  }
+}
