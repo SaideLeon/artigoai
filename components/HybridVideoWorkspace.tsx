@@ -534,6 +534,8 @@ export default function HybridVideoWorkspace({
   const imageRefs = useRef<Record<string, HTMLImageElement>>({});
   const preparedImageRefs = useRef<Record<string, PreparedSceneImage>>({});
   const videoIdRef = useRef("");
+  const restoringProjectRef = useRef(false);
+  const projectSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const animationRef = useRef<number | null>(null);
   const scenesRef = useRef<Scene[]>([]);
   const wordsRef = useRef<WhiteboardWord[]>([]);
@@ -546,6 +548,10 @@ export default function HybridVideoWorkspace({
 
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const [projectTitle, setProjectTitle] = useState("Meu Projeto de Vídeo");
+  const [projectSaveState, setProjectSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [projectListOpen, setProjectListOpen] = useState(false);
+  const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
@@ -1154,6 +1160,74 @@ export default function HybridVideoWorkspace({
 
   }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
 
+
+  async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number) {
+    if (restoringProjectRef.current) return;
+    const form = new FormData();
+    form.append("audio", file); form.append("title", projectTitle); form.append("format", videoFormatRef.current);
+    form.append("duration", String(projectDuration)); form.append("words", JSON.stringify(projectWords)); form.append("notes", notes);
+    const response = await fetch("/api/hybrid/projects", { method: "POST", body: form });
+    const parsed = await parseApiJsonResponse<{project?:{id:string}}>(response);
+    if (!parsed.ok || !parsed.data?.project?.id) throw new Error(parsed.errorMessage || "Não foi possível guardar o novo projeto.");
+    videoIdRef.current = parsed.data.project.id;
+    try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
+    setProjectSaveState("saved");
+  }
+
+  async function refreshSavedProjects() {
+    setProjectsLoading(true);
+    try {
+      const response = await fetch("/api/hybrid/projects", { cache: "no-store" });
+      const parsed = await parseApiJsonResponse<{projects?:typeof savedProjects}>(response);
+      if (!parsed.ok) throw new Error(parsed.errorMessage || "Falha ao listar projetos.");
+      setSavedProjects(parsed.data?.projects || []);
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível listar os projetos."); }
+    finally { setProjectsLoading(false); }
+  }
+
+  async function restorePersistentProject(projectId: string) {
+    setError(""); setStatus("A recuperar o projeto completo do Supabase…");
+    try {
+      const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
+      const parsed = await parseApiJsonResponse<{project?:Record<string,unknown>;images?:Array<{scene_id:string;url:string}>}>(response);
+      if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
+      const project = parsed.data.project;
+      if (typeof project.audioUrl !== "string" || !project.audioUrl) throw new Error("O áudio original deste projeto não está disponível.");
+      const audioResponse = await fetch(project.audioUrl);
+      if (!audioResponse.ok) throw new Error("Não foi possível descarregar o áudio guardado.");
+      const audioBlob = await audioResponse.blob();
+      const audioFile = new File([audioBlob], String(project.audio_file_name || "narracao-audio"), { type: String(project.audio_mime_type || audioBlob.type || "audio/mpeg") });
+      const savedWords = Array.isArray(project.words) ? project.words as WhiteboardWord[] : [];
+      const imageMap = new Map((parsed.data.images || []).map(item => [item.scene_id, item.url]));
+      restoringProjectRef.current = true; videoIdRef.current = projectId;
+      try { localStorage.setItem("hybrid-video:last-id", projectId); } catch {}
+      setProjectTitle(String(project.title || "Meu Projeto de Vídeo"));
+      setVideoFormat(project.format === "vertical" || project.format === "square" ? project.format : "horizontal");
+      setNotes(String(project.notes || ""));
+      const settings = project.export_settings && typeof project.export_settings === "object" ? project.export_settings as Record<string,unknown> : {};
+      if (settings.quality === "480p" || settings.quality === "720p" || settings.quality === "1080p") setExportQuality(settings.quality);
+      if (settings.container === "auto" || settings.container === "mp4" || settings.container === "webm") setExportContainer(settings.container);
+      if (typeof settings.showCaptions === "boolean") setShowCaptions(settings.showCaptions);
+      if (typeof settings.showWatermark === "boolean") setShowWatermark(settings.showWatermark);
+      if (typeof settings.selectedTrack === "number") setSelectedTrack(settings.selectedTrack);
+      if (typeof settings.soundtrackVolume === "number") setSoundtrackVolume(settings.soundtrackVolume);
+      if (typeof settings.duckOnVoice === "boolean") setDuckOnVoice(settings.duckOnVoice);
+      await loadAudio(audioFile, undefined, { durationSeconds: Number(project.audio_duration_seconds || 0), words: savedWords.map(word => ({ word: word.w, start: word.ini, end: word.fim })) });
+      const savedScenes = Array.isArray(project.scenes) ? project.scenes as Scene[] : [];
+      const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: imageMap.get(scene.id) || scene.imageUrl, imageStatus: (imageMap.has(scene.id) || scene.imageUrl) ? "ready" as const : scene.imageStatus }));
+      imageRefs.current = {}; preparedImageRefs.current = {}; scenesRef.current = restoredScenes; setScenes(restoredScenes);
+      await Promise.all(restoredScenes.filter(scene => scene.engine === "image" && scene.imageUrl).map(async scene => {
+        const img = new Image(); img.crossOrigin = "anonymous"; img.src = scene.imageUrl!;
+        try { await img.decode(); imageRefs.current[scene.id] = img; const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current); preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, dims.W, dims.H); }
+        catch { setScenes(list => list.map(item => item.id === scene.id ? {...item,imageStatus:"error"} : item)); }
+      }));
+      setImageProgress({ done: restoredScenes.filter(scene => scene.imageStatus === "ready").length, total: restoredScenes.filter(scene => scene.engine === "image").length });
+      setProjectSaveState("saved"); setProjectListOpen(false); setStatus("Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
+      requestAnimationFrame(() => renderFrame(0));
+    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao recuperar projeto."); setStatus(""); }
+    finally { restoringProjectRef.current = false; }
+  }
+
   const loadAudio = useCallback(async (
     file: File,
     suppliedSrt?: string,
@@ -1238,9 +1312,9 @@ export default function HybridVideoWorkspace({
       const realDuration = decodedBuffer?.duration || suppliedTiming?.durationSeconds || 0;
       const lastWordEnd = parsed[parsed.length - 1].fim;
       setDuration(Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd));
-      setStatus(
-        `Áudio e sincronização recebidos: ${parsed.length} palavras. Duração integral: ${Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd).toFixed(2)}s. SRT original preservado.`
-      );
+      const finalDuration = Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd);
+      setStatus(`Áudio e sincronização recebidos: ${parsed.length} palavras. Duração integral: ${finalDuration.toFixed(2)}s. SRT original preservado.`);
+      await createPersistentProject(file, parsed, finalDuration);
       return;
     }
 
@@ -1306,7 +1380,8 @@ export default function HybridVideoWorkspace({
     setDuration(decodedBuffer.duration);
     setProvider(providerName);
     setStatus(`Transcrição concluída: ${deduplicatedWords.length} palavras em ${chunks.length} partes, com linha do tempo unificada.`);
-  }, [idioma]);
+    await createPersistentProject(file, deduplicatedWords, decodedBuffer.duration);
+  }, [idioma, projectTitle, notes]);
 
   async function onFile(file?: File, mode: "audio" | "zip" = "audio") {
     if (!file) return;
@@ -1526,8 +1601,7 @@ export default function HybridVideoWorkspace({
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
-    videoIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now();
-    try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
+    if (!videoIdRef.current) { setError("O projeto ainda não foi guardado. Recarrega o áudio para criar um projeto persistente antes de gerar o vídeo."); setBusy(false); return; }
     setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
     try {
       const activeDims = getVideoDimensions(videoFormat);
@@ -1879,6 +1953,26 @@ export default function HybridVideoWorkspace({
   useEffect(() => {
     playingRef.current = playing;
   }, [playing]);
+
+
+  useEffect(() => {
+    if (!videoIdRef.current || restoringProjectRef.current || !audio) return;
+    if (projectSaveTimerRef.current) clearTimeout(projectSaveTimerRef.current);
+    projectSaveTimerRef.current = setTimeout(async () => {
+      setProjectSaveState("saving");
+      try {
+        const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(videoIdRef.current), {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: projectTitle, format: videoFormat, duration, words, scenes, notes,
+            exportSettings: { quality: exportQuality, container: exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice } }),
+        });
+        const parsed = await parseApiJsonResponse<{saved?:boolean}>(response);
+        if (!parsed.ok || !parsed.data?.saved) throw new Error(parsed.errorMessage || "Falha ao guardar alterações.");
+        setProjectSaveState("saved");
+      } catch { setProjectSaveState("error"); }
+    }, 900);
+    return () => { if (projectSaveTimerRef.current) clearTimeout(projectSaveTimerRef.current); };
+  }, [projectTitle, videoFormat, duration, words, scenes, notes, exportQuality, exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice, audio]);
 
   useEffect(() => {
     if (!scenes.length || playingRef.current) return;
@@ -2416,6 +2510,10 @@ export default function HybridVideoWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => { setProjectListOpen(v => !v); if (!projectListOpen) void refreshSavedProjects(); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Film className="h-4 w-4" /> Meus projetos
+          </button>
+          <span className="text-[11px] font-semibold text-slate-500">{projectSaveState === "saving" ? "A guardar…" : projectSaveState === "saved" ? "Projeto guardado" : projectSaveState === "error" ? "Falha ao guardar" : ""}</span>
           <button
             type="button"
             onClick={() => seekTo(0)}
@@ -2471,6 +2569,17 @@ export default function HybridVideoWorkspace({
           </button>
         </div>
       </header>
+
+      {projectListOpen && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-extrabold">Projetos guardados</h3><button type="button" onClick={() => void refreshSavedProjects()} className="text-xs font-semibold text-indigo-600">Atualizar</button></div>
+          {projectsLoading ? <p className="text-xs text-slate-500">A carregar…</p> : savedProjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {savedProjects.map(project => <button key={project.id} type="button" onClick={() => void restorePersistentProject(project.id)} className="rounded-xl border border-slate-200 p-3 text-left transition hover:border-indigo-400 dark:border-slate-700">
+              <span className="block truncate text-sm font-bold">{project.title}</span><span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
+            </button>)}
+          </div> : <p className="text-xs text-slate-500">Ainda não existem projetos guardados.</p>}
+        </div>
+      )}
 
       {/* Área principal em 2 colunas: Separadores + Palco + Linha do Tempo à esquerda | Configurações à direita */}
       <div
