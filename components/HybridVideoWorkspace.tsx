@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
-  Film, Image as ImageIcon, Loader2, Maximize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
+  Film, Image as ImageIcon, Loader2, Maximize2, Minimize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
   RefreshCw, RotateCcw, Settings, SlidersHorizontal, Smartphone, Sparkles, Square, Type, Upload,
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
@@ -561,6 +561,7 @@ export default function HybridVideoWorkspace({
   const [exportContainer, setExportContainer] = useState<ExportContainer>("mp4");
   const [showWatermark, setShowWatermark] = useState(false);
   const [showCaptions, setShowCaptions] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoYoutubePack, setAutoYoutubePack] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [imageStyle, setImageStyle] = useState<ImageStyleId>("cinematic");
@@ -2505,13 +2506,61 @@ export default function HybridVideoWorkspace({
     renderFrame(t);
   };
 
-  const toggleFullscreen = () => {
+  useEffect(() => {
+    const syncNativeFullscreen = () => {
+      if (document.fullscreenElement) {
+        setIsFullscreen(document.fullscreenElement === stageContainerRef.current);
+      } else {
+        setIsFullscreen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.fullscreenElement) {
+        setIsFullscreen(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", syncNativeFullscreen);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncNativeFullscreen);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen || document.fullscreenElement) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isFullscreen]);
+
+  const toggleFullscreen = async () => {
     const el = stageContainerRef.current;
     if (!el) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {});
-    } else if (typeof el.requestFullscreen === "function") {
-      void el.requestFullscreen().catch(() => {});
+
+    if (isFullscreen || document.fullscreenElement === el) {
+      if (document.fullscreenElement === el && typeof document.exitFullscreen === "function") {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          setIsFullscreen(false);
+        }
+      } else {
+        setIsFullscreen(false);
+      }
+      return;
+    }
+
+    // O modo CSS funciona também em navegadores móveis/WebViews sem Fullscreen API.
+    setIsFullscreen(true);
+    if (typeof el.requestFullscreen === "function") {
+      try {
+        await el.requestFullscreen();
+      } catch {
+        // Mantém o modo expandido por CSS quando o navegador recusa a API nativa.
+      }
     }
   };
 
@@ -2919,16 +2968,22 @@ export default function HybridVideoWorkspace({
               {/* Palco de pré-visualização do vídeo + barra de controlo integrada */}
               <div
                 ref={stageContainerRef}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
+                className={isFullscreen
+                  ? "fixed inset-0 z-[10000] flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0 bg-slate-950 shadow-none"
+                  : "overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"}
               >
-                <div className="relative flex min-h-[260px] items-center justify-center bg-slate-950 sm:min-h-[340px]">
+                <div className={isFullscreen
+                  ? "relative flex min-h-0 flex-1 items-center justify-center bg-slate-950"
+                  : "relative flex min-h-[260px] items-center justify-center bg-slate-950 sm:min-h-[340px]"}>
                   <canvas
                     ref={canvasRef}
                     width={canvasDims.W}
                     height={canvasDims.H}
                     className={
                       scenes.length > 0
-                        ? "mx-auto h-auto max-h-[430px] w-auto max-w-full object-contain"
+                        ? isFullscreen
+                          ? "mx-auto h-full max-h-full w-auto max-w-full object-contain"
+                          : "mx-auto h-auto max-h-[430px] w-auto max-w-full object-contain"
                         : "hidden"
                     }
                   />
@@ -3109,11 +3164,12 @@ export default function HybridVideoWorkspace({
                     </button>
                     <button
                       type="button"
-                      onClick={toggleFullscreen}
-                      aria-label="Ecrã inteiro"
+                      onClick={() => void toggleFullscreen()}
+                      aria-label={isFullscreen ? "Sair do ecrã inteiro" : "Expandir para ecrã inteiro"}
+                      aria-pressed={isFullscreen}
                       className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-200 transition hover:bg-white/10"
                     >
-                      <Maximize2 className="h-4 w-4" />
+                      {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                     </button>
                     <button
                       type="button"
