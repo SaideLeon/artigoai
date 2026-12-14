@@ -48,9 +48,12 @@ create policy hybrid_video_assets_delete_own on storage.objects for delete to au
 using (bucket_id = 'hybrid-video-assets' and (storage.foldername(name))[1] = auth.uid()::text);
 
 create or replace function public.set_hybrid_video_projects_updated_at()
-returns trigger language plpgsql as $$
-begin new.updated_at = now(); return new; end;
-$$;
+returns trigger
+language plpgsql
+as 'begin
+  new.updated_at = now();
+  return new;
+end;';
 drop trigger if exists hybrid_video_projects_updated_at on public.hybrid_video_projects;
 create trigger hybrid_video_projects_updated_at before update on public.hybrid_video_projects
 for each row execute function public.set_hybrid_video_projects_updated_at();
