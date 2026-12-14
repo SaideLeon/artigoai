@@ -571,6 +571,7 @@ export default function HybridVideoWorkspace({
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
+  const [deletingSavedImages, setDeletingSavedImages] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
   const [directorSceneId, setDirectorSceneId] = useState<string | null>(null);
   const [directorCount, setDirectorCount] = useState(2);
@@ -1773,6 +1774,25 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  async function deleteAllSavedImages() {
+    if (deletingSavedImages || imageQueueBusy || busy || exporting) return;
+    const confirmed = window.confirm("Excluir permanentemente todas as imagens guardadas pelo motor de vídeo na tua conta?\n\nIsto inclui imagens de todos os projetos de vídeo. Não elimina imagens dos artigos nem ficheiros de áudio. Esta ação não pode ser desfeita.");
+    if (!confirmed) return;
+    setDeletingSavedImages(true);
+    setError("");
+    setStatus("A eliminar as imagens guardadas dos projetos de vídeo…");
+    try {
+      const response = await fetch("/api/hybrid/images", { method: "DELETE", cache: "no-store" });
+      const parsed = await parseApiJsonResponse<{ deleted?: number; erro?: string }>(response);
+      if (!parsed.ok) throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar as imagens guardadas.");
+      setStatus(`${parsed.data?.deleted ?? 0} imagem(ns) eliminada(s) do armazenamento permanente. As imagens já abertas neste editor continuam visíveis até fechares ou atualizares o projeto.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha ao eliminar as imagens guardadas.");
+      setStatus("");
+    } finally {
+      setDeletingSavedImages(false);
+    }
+  }
   async function restoreSavedImages() {
     setError("");
     setStatus("A recuperar imagens guardadas no Supabase…");
@@ -2540,6 +2560,16 @@ export default function HybridVideoWorkspace({
                       <span>Continuar pendentes</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void deleteAllSavedImages()}
+                    disabled={deletingSavedImages || imageQueueBusy || busy || exporting}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+                    title="Elimina todas as imagens persistidas dos projetos de vídeo desta conta"
+                  >
+                    {deletingSavedImages ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+                    {deletingSavedImages ? "A eliminar…" : "Excluir imagens guardadas"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
