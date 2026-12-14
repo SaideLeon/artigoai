@@ -1222,9 +1222,11 @@ export default function HybridVideoWorkspace({
       if (typeof settings.selectedTrack === "number") setSelectedTrack(settings.selectedTrack);
       if (typeof settings.soundtrackVolume === "number") setSoundtrackVolume(settings.soundtrackVolume);
       if (typeof settings.duckOnVoice === "boolean") setDuckOnVoice(settings.duckOnVoice);
+      if (typeof settings.imageStyle === "string" && IMAGE_STYLES.some(item => item.id === settings.imageStyle)) setImageStyle(settings.imageStyle as ImageStyleId);
+      if (typeof settings.autoYoutubePack === "boolean") setAutoYoutubePack(settings.autoYoutubePack);
       await loadAudio(audioFile, undefined, { durationSeconds: Number(project.audio_duration_seconds || 0), words: savedWords.map(word => ({ word: word.w, start: word.ini, end: word.fim })) });
       const savedScenes = Array.isArray(project.scenes) ? project.scenes as Scene[] : [];
-      const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: imageMap.get(scene.id) || scene.imageUrl, imageStatus: (imageMap.has(scene.id) || scene.imageUrl) ? "ready" as const : scene.imageStatus }));
+      const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined, imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus }));
       imageRefs.current = {}; preparedImageRefs.current = {}; scenesRef.current = restoredScenes; setScenes(restoredScenes);
       await Promise.all(restoredScenes.filter(scene => scene.engine === "image" && scene.imageUrl).map(async scene => {
         const img = new Image(); img.crossOrigin = "anonymous"; img.src = scene.imageUrl!;
@@ -1247,6 +1249,8 @@ export default function HybridVideoWorkspace({
     }
   ) => {
     setError("");
+    if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
+    if (!restoringProjectRef.current) { videoIdRef.current = ""; try { localStorage.removeItem("hybrid-video:last-id"); } catch {} }
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
     imageRefs.current = {};
@@ -1974,7 +1978,7 @@ export default function HybridVideoWorkspace({
         const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(videoIdRef.current), {
           method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title: projectTitle, format: videoFormat, duration, words, scenes, notes,
-            exportSettings: { quality: exportQuality, container: exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice } }),
+            exportSettings: { quality: exportQuality, container: exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice, imageStyle, autoYoutubePack } }),
         });
         const parsed = await parseApiJsonResponse<{saved?:boolean}>(response);
         if (!parsed.ok || !parsed.data?.saved) throw new Error(parsed.errorMessage || "Falha ao guardar alterações.");
@@ -1982,7 +1986,7 @@ export default function HybridVideoWorkspace({
       } catch { setProjectSaveState("error"); }
     }, 900);
     return () => { if (projectSaveTimerRef.current) clearTimeout(projectSaveTimerRef.current); };
-  }, [projectTitle, videoFormat, duration, words, scenes, notes, exportQuality, exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice, audio]);
+  }, [projectTitle, videoFormat, duration, words, scenes, notes, exportQuality, exportContainer, showCaptions, showWatermark, selectedTrack, soundtrackVolume, duckOnVoice, imageStyle, autoYoutubePack, audio]);
 
   useEffect(() => {
     if (!scenes.length || playingRef.current) return;
