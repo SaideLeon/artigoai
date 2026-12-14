@@ -1174,7 +1174,7 @@ export default function HybridVideoWorkspace({
       throw new Error(parsed.errorMessage || "Não foi possível preparar o armazenamento do projeto.");
     const supabase = createSupabaseBrowserClient();
     const { error: uploadError } = await supabase.storage.from("hybrid-video-assets")
-      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: file.type || "application/octet-stream" });
+      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: file.type || inferAudioMimeType(file.name) });
     if (uploadError) {
       await fetch("/api/hybrid/projects/" + encodeURIComponent(parsed.data.project.id), { method: "DELETE" }).catch(() => {});
       throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
