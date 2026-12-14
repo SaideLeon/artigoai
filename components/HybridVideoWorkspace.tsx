@@ -8,6 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
+import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
   startSoundtrackPreview,
@@ -1163,12 +1164,21 @@ export default function HybridVideoWorkspace({
 
   async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number) {
     if (restoringProjectRef.current) return;
-    const form = new FormData();
-    form.append("audio", file); form.append("title", projectTitle); form.append("format", videoFormatRef.current);
-    form.append("duration", String(projectDuration)); form.append("words", JSON.stringify(projectWords)); form.append("notes", notes);
-    const response = await fetch("/api/hybrid/projects", { method: "POST", body: form });
-    const parsed = await parseApiJsonResponse<{project?:{id:string}}>(response);
-    if (!parsed.ok || !parsed.data?.project?.id) throw new Error(parsed.errorMessage || "Não foi possível guardar o novo projeto.");
+    if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
+    const response = await fetch("/api/hybrid/projects", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileName: file.name, mimeType: file.type, fileSize: file.size, title: projectTitle, format: videoFormatRef.current, duration: projectDuration, words: projectWords, notes }),
+    });
+    const parsed = await parseApiJsonResponse<{project?:{id:string};upload?:{path:string;token:string}}>(response);
+    if (!parsed.ok || !parsed.data?.project?.id || !parsed.data.upload?.path || !parsed.data.upload.token)
+      throw new Error(parsed.errorMessage || "Não foi possível preparar o armazenamento do projeto.");
+    const supabase = createSupabaseBrowserClient();
+    const { error: uploadError } = await supabase.storage.from("hybrid-video-assets")
+      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: file.type || "application/octet-stream" });
+    if (uploadError) {
+      await fetch("/api/hybrid/projects/" + encodeURIComponent(parsed.data.project.id), { method: "DELETE" }).catch(() => {});
+      throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
+    }
     videoIdRef.current = parsed.data.project.id;
     try { localStorage.setItem("hybrid-video:last-id", videoIdRef.current); } catch {}
     setProjectSaveState("saved");
