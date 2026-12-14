@@ -1164,7 +1164,7 @@ export default function HybridVideoWorkspace({
   }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
 
 
-  async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number) {
+  async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number, titleOverride?: string) {
     if (restoringProjectRef.current) return;
     if (videoIdRef.current) return;
     if (projectCreationPromiseRef.current) {
@@ -1184,7 +1184,7 @@ export default function HybridVideoWorkspace({
           fileName: file.name,
           mimeType: audioMime,
           fileSize: file.size,
-          title: projectTitle,
+          title: titleOverride?.trim() || projectTitle,
           format: videoFormatRef.current,
           duration: projectDuration,
           words: projectWords,
@@ -1286,7 +1286,8 @@ export default function HybridVideoWorkspace({
     suppliedTiming?: {
       durationSeconds?: number;
       words?: Array<{ word: string; start: number; end: number }>;
-    }
+    },
+    titleOverride?: string
   ) => {
     setError("");
     if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
@@ -1368,7 +1369,7 @@ export default function HybridVideoWorkspace({
       setDuration(Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd));
       const finalDuration = Math.max(realDuration, suppliedTiming?.durationSeconds || 0, lastWordEnd);
       setStatus(`Áudio e sincronização recebidos: ${parsed.length} palavras. Duração integral: ${finalDuration.toFixed(2)}s. SRT original preservado.`);
-      await createPersistentProject(file, parsed, finalDuration);
+      await createPersistentProject(file, parsed, finalDuration, titleOverride);
       return;
     }
 
@@ -1434,7 +1435,7 @@ export default function HybridVideoWorkspace({
     setDuration(decodedBuffer.duration);
     setProvider(providerName);
     setStatus(`Transcrição concluída: ${deduplicatedWords.length} palavras em ${chunks.length} partes, com linha do tempo unificada.`);
-    await createPersistentProject(file, deduplicatedWords, decodedBuffer.duration);
+    await createPersistentProject(file, deduplicatedWords, decodedBuffer.duration, titleOverride);
   }, [idioma, projectTitle, notes]);
 
   async function onFile(file?: File, mode: "audio" | "zip" = "audio") {
@@ -1445,7 +1446,10 @@ export default function HybridVideoWorkspace({
         const audioFile = new File([new Uint8Array(pkg.audioBytes)], pkg.audioFilename, {
           type: pkg.audioMime || inferAudioMimeType(pkg.audioFilename),
         });
-        await loadAudio(audioFile, pkg.srtText || undefined);
+        const zipTitle = file.name.replace(/\.zip$/i, "").trim() || "Meu Projeto de Vídeo";
+        setProjectTitle(zipTitle);
+        setProjectSaveState("saving");
+        await loadAudio(audioFile, pkg.srtText || undefined, undefined, zipTitle);
         return;
       }
       const ext = file.name.split(".").pop()?.toLowerCase() || "";
