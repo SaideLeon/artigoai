@@ -31,7 +31,7 @@ create policy hybrid_video_projects_delete_own on public.hybrid_video_projects f
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('hybrid-video-assets', 'hybrid-video-assets', false, 52428800,
   array['audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg','audio/webm','audio/flac','audio/x-m4a'])
-on conflict (id) do update set public = false, file_size_limit = 52428800;
+on conflict (id) do update set public = false, file_size_limit = 52428800, allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists hybrid_video_assets_select_own on storage.objects;
 create policy hybrid_video_assets_select_own on storage.objects for select to authenticated
