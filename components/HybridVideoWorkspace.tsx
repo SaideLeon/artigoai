@@ -1165,16 +1165,17 @@ export default function HybridVideoWorkspace({
   async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number) {
     if (restoringProjectRef.current) return;
     if (file.size > 50 * 1024 * 1024) throw new Error("O áudio excede o limite de 50 MB.");
+    const audioMime = inferAudioMimeType(file.name);
     const response = await fetch("/api/hybrid/projects", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileName: file.name, mimeType: file.type, fileSize: file.size, title: projectTitle, format: videoFormatRef.current, duration: projectDuration, words: projectWords, notes }),
+      body: JSON.stringify({ fileName: file.name, mimeType: audioMime, fileSize: file.size, title: projectTitle, format: videoFormatRef.current, duration: projectDuration, words: projectWords, notes }),
     });
     const parsed = await parseApiJsonResponse<{project?:{id:string};upload?:{path:string;token:string}}>(response);
     if (!parsed.ok || !parsed.data?.project?.id || !parsed.data.upload?.path || !parsed.data.upload.token)
       throw new Error(parsed.errorMessage || "Não foi possível preparar o armazenamento do projeto.");
     const supabase = createSupabaseBrowserClient();
     const { error: uploadError } = await supabase.storage.from("hybrid-video-assets")
-      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: file.type || inferAudioMimeType(file.name) });
+      .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
     if (uploadError) {
       await fetch("/api/hybrid/projects/" + encodeURIComponent(parsed.data.project.id), { method: "DELETE" }).catch(() => {});
       throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
