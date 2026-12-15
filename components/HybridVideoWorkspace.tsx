@@ -553,7 +553,8 @@ export default function HybridVideoWorkspace({
   const [projectSaveState, setProjectSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [projectListOpen, setProjectListOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
-  const [projectsLoading, setProjectsLoading] = useState(false);\n  const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
