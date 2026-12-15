@@ -3153,6 +3153,7 @@ export default function HybridVideoWorkspace({
                     <HybridProcessingRoadmap
                       stage={processingStage}
                       imageProgress={imageProgress}
+                      chunkProgress={chunkProgress}
                       busy={busy}
                       hasError={Boolean(error)}
                       audioName={audio.name}
