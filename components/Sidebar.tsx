@@ -105,8 +105,7 @@ export default function Sidebar({
             />
           </div>
           <div className={activeTab === "hybrid" ? "min-w-0" : "flex flex-col items-center"}><span className="text-[19px] font-bold leading-tight tracking-tight text-white">
-            "Ohona"
-            {activeTab === "hybrid" ? " Vídeo" : ""}
+            Ohona{activeTab === "hybrid" ? " Vídeo" : ""}
           </span>
           <p className="mt-1.5 text-xs leading-snug text-slate-400">
             {activeTab === "hybrid" ? "Criação audiovisual com IA" : "Estúdio de criação com IA"}
