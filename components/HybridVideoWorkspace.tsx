@@ -596,6 +596,7 @@ export default function HybridVideoWorkspace({
   const [editorTab, setEditorTab] = useState<"video" | "audio" | "captions" | "kinetic" | "images" | "themes">("video");
   const [busy, setBusy] = useState(false);
   const [processingStage, setProcessingStage] = useState<HybridProcessingStage>("idle");
+  const [chunkProgress, setChunkProgress] = useState({ completed: 0, total: 0, current: 0 });
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -1785,18 +1786,53 @@ export default function HybridVideoWorkspace({
         throw new Error("Não foi possível confirmar o projeto guardado. Verifica a ligação e tenta novamente.");
       }
       setProcessingStage("planning");
-      setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
-      const activeDims = getVideoDimensions(videoFormat);
-      const planResponse = await fetch("/api/hybrid/plan", {
+      setChunkProgress({ completed: 0, total: 0, current: 0 });
+      setStatus("A dividir a narração em blocos e a preparar o processamento durável…");
+      const styleNotes = [notes, "ESTILO VISUAL OBRIGATÓRIO: " + getImageStyle(imageStyle).description + ". Mantenha este estilo consistente em todas as imagens do vídeo."].filter(Boolean).join("\\n");
+      const jobResponse = await fetch("/api/hybrid/plan-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ words, durationSeconds: duration, idioma, styleNotes: [notes, "ESTILO VISUAL OBRIGATÓRIO: " + getImageStyle(imageStyle).description + ". Mantenha este estilo consistente em todas as imagens do vídeo."].filter(Boolean).join("\n"), format: videoFormat }),
-        signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify({ projectId: videoIdRef.current, words, durationSeconds: duration, idioma, styleNotes, format: videoFormat }),
+        signal: AbortSignal.timeout(20000),
       });
-      const planParsed = await parseApiJsonResponse<PlanResponse>(planResponse);
-      if (!planParsed.ok || !planParsed.data?.scenes?.length) {
-        throw new Error(planParsed.errorMessage || "Não foi possível criar a direção visual.");
+      const jobParsed = await parseApiJsonResponse<{ jobId?: string; totalChunks?: number; completedChunks?: number }>(jobResponse);
+      if (!jobParsed.ok || !jobParsed.data?.jobId) throw new Error(jobParsed.errorMessage || "Não foi possível iniciar o processamento por blocos.");
+      const jobId = jobParsed.data.jobId;
+      const totalChunks = Number(jobParsed.data.totalChunks || 0);
+      if (!totalChunks) throw new Error("O trabalho não contém blocos para processar.");
+      setChunkProgress({ completed: Number(jobParsed.data.completedChunks || 0), total: totalChunks, current: 0 });
+      setStatus("Direção visual: " + Number(jobParsed.data.completedChunks || 0) + " de " + totalChunks + " blocos concluídos.");
+      let finished = false;
+      let attempts = 0;
+      while (!finished && attempts < totalChunks * 3 + 5) {
+        attempts++;
+        const processResponse = await fetch("/api/hybrid/plan-jobs/" + jobId + "/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          signal: AbortSignal.timeout(35000),
+        });
+        const processParsed = await parseApiJsonResponse<{ completedChunks?: number; totalChunks?: number; done?: boolean; status?: string }>(processResponse);
+        const statusResponse = await fetch("/api/hybrid/plan-jobs/" + jobId, { cache: "no-store" });
+        const statusParsed = await parseApiJsonResponse<{ job?: { status?: string }; counts?: { completed?: number; processing?: number; pending?: number; failed?: number }; chunks?: Array<{ chunk_index: number; status: string }> }>(statusResponse);
+        if (!statusParsed.ok || !statusParsed.data?.job) throw new Error(statusParsed.errorMessage || "Não foi possível consultar o progresso dos blocos.");
+        const counts = statusParsed.data.counts || { completed: 0, processing: 0, pending: 0, failed: 0 };
+        const currentChunk = statusParsed.data.chunks?.find(chunk => chunk.status === "processing")?.chunk_index;
+        setChunkProgress({ completed: counts.completed, total: totalChunks, current: typeof currentChunk === "number" ? currentChunk + 1 : 0 });
+        setStatus("Direção visual: " + counts.completed + "/" + totalChunks + " blocos concluídos · " + counts.pending + " pendentes · " + counts.failed + " falhados.");
+        if (statusParsed.data.job.status === "failed") throw new Error("Um bloco esgotou as tentativas. Os blocos concluídos foram preservados; podes tentar novamente.");
+        finished = statusParsed.data.job.status === "completed" || counts.completed >= totalChunks;
+        if (!processResponse.ok && !processParsed.ok && counts.failed === 0 && counts.pending === 0) {
+          throw new Error(processParsed.errorMessage || "Falha ao processar o próximo bloco.");
+        }
       }
+      if (!finished) throw new Error("O processamento ainda não terminou. Podes retomar sem perder os blocos concluídos.");
+      const finalizeResponse = await fetch("/api/hybrid/plan-jobs/" + jobId + "/finalize", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+        signal: AbortSignal.timeout(20000),
+      });
+      const planParsed = await parseApiJsonResponse<PlanResponse & { completed?: boolean }>(finalizeResponse);
+      if (!planParsed.ok || !planParsed.data?.scenes?.length) throw new Error(planParsed.errorMessage || "Não foi possível combinar as cenas dos blocos.");
       const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image");
       setProcessingStage(imageScenes.length ? "images" : "finalizing");
       const imageIds = new Set(imageScenes.map(scene => scene.id));
