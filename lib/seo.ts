@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { FREE_PLAN, SUBSCRIPTION_PLANS, SUBSCRIPTION_FAQS } from "@/lib/pricing";
 
 const rawSiteUrl =
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -7,27 +6,24 @@ const rawSiteUrl =
   "https://criador.artificializar.site";
 
 export const SITE_URL = rawSiteUrl.replace(/\/+$/, "");
-export const SITE_NAME = "Mulebi";
-export const SITE_TITLE = "Mulebi — Criação de Vídeos com IA e Estúdio de Artigos";
+export const SITE_NAME = "Ohona";
+export const SITE_TITLE = "Ohona — Criação de Vídeos com Inteligência Artificial";
 export const SITE_DESCRIPTION =
-  "Transforme narrações e ideias em vídeos com IA, cenas visuais, legendas sincronizadas e Kinetic Typography. Inclui também um estúdio de criação e publicação de artigos para blogs.";
+  "Transforma ideias, narrações e áudio sincronizado em projetos de vídeo com cenas visuais planeadas por IA, imagens, legendas, movimentos e edição num estúdio integrado.";
 
 export const DEFAULT_KEYWORDS = [
+  "Ohona",
+  "Ohona Vídeo",
   "criação de vídeos com inteligência artificial",
   "transformar narração em vídeo",
   "gerador de vídeos para YouTube",
-  "legendas sincronizadas com IA",
-  "Ohóna Vídeo",
-  "gerador de artigos para blogs",
-  "gerador de artigos para blog com ia",
-  "criar artigos para blog por voz",
-  "artigos com links de referencia",
-  "redação de artigos para blogs",
-  "artigos com inteligência artificial",
-  "pesquisa web automática",
-  "exportação html para blogs",
-  "auditoria seo para artigos",
-  "mulebi",
+  "planeamento de cenas com IA",
+  "legendas sincronizadas",
+  "edição de vídeo com inteligência artificial",
+  "geração de imagens para vídeos",
+  "Kinetic Typography",
+  "estúdio de áudio e vídeo",
+  "projetos de vídeo com IA",
 ];
 
 export const DEFAULT_OPEN_GRAPH: NonNullable<Metadata["openGraph"]> = {
@@ -42,7 +38,7 @@ export const DEFAULT_OPEN_GRAPH: NonNullable<Metadata["openGraph"]> = {
       url: "/opengraph-image",
       width: 1200,
       height: 630,
-      alt: "Mulebi — Criação de Vídeos com IA",
+      alt: "Ohona — Estúdio de criação de vídeos com IA",
     },
   ],
 };
@@ -56,51 +52,36 @@ export const DEFAULT_TWITTER: NonNullable<Metadata["twitter"]> = {
 
 export const LANDING_FAQS = [
   {
-    q: "Quais formas existem para começar um artigo no Mulebi?",
-    a: "Você pode começar de quatro jeitos: digitando apenas o título (com sugestão automática de descrição, palavras-chave e tom), colando até 5 URLs de referência como fonte primária, gravando/enviando um áudio para o estúdio organizar suas ideias, ou informando o link do seu blog para descobrir pautas inéditas sem repetir temas já publicados.",
+    q: "O que é o Ohona?",
+    a: "Ohona é um estúdio de criação audiovisual que ajuda a transformar ideias, narrações e áudio sincronizado em projetos de vídeo com cenas visuais, imagens, legendas e recursos de edição.",
   },
   {
-    q: "Como funciona a pesquisa web e a prioridade para meus links?",
-    a: "Quando você informa até 5 URLs próprias, o estúdio extrai o conteúdo real dessas páginas e as trata como Fonte Primária. A pesquisa web em tempo real entra como Apoio Secundário, inserindo links contextuais discretos diretamente nas frases do artigo e montando o bloco \"Leia também\" exclusivamente com artigos do seu próprio site.",
+    q: "Como começo um projeto de vídeo?",
+    a: "Podes preparar a narração no Estúdio de Áudio e encaminhá-la para o editor, ou iniciar um projeto com um áudio e uma transcrição compatível. O editor organiza o material para o planeamento visual.",
   },
   {
-    q: "Posso escolher o estilo das imagens e editá-las depois?",
-    a: "Sim. Todos os planos — incluindo o Grátis — oferecem 6 estilos visuais em qualidade 1K (Ilustração Editorial, Fotografia Realista, Realismo Cinematográfico, 3D Minimalista, Aquarela e Minimalista Geométrico). No Editor, você visualiza cada imagem, ajusta o prompt visual e regenera individualmente.",
+    q: "Como funciona o planeamento visual por IA?",
+    a: "A narração é dividida em blocos temporais. Cada bloco é analisado individualmente, e as cenas concluídas são guardadas para que o progresso possa ser acompanhado e retomado quando necessário.",
   },
   {
-    q: "Como funciona a publicação direta e automática no Blogger e a exportação em HTML?",
-    a: "Você pode conectar sua conta Google no estúdio, escolher o blog de destino, ajustar título e marcadores e publicar imediatamente ou como rascunho em 1 clique — ou ativar a Publicação automática no Blogger para enviar cada artigo assim que terminar de gerar. Também oferecemos 2 opções para baixar e 2 para copiar (HTML completo ou apenas as seções <section>) com destaques <strong> limpos.",
+    q: "Posso acompanhar o progresso da criação?",
+    a: "Sim. O estúdio apresenta as etapas em execução, os blocos concluídos, o bloco atual e os itens pendentes. Também apresenta o progresso durante a recuperação de projetos guardados.",
   },
   {
-    q: "Preciso criar conta ou cadastrar cartão para testar?",
-    a: "Não. Visitantes podem testar diretamente em /studio com 2 artigos e até 14 imagens grátis por mês, sem cartão de crédito. Se entrar com Google, seus artigos, favoritos e estatísticas ficam sincronizados na nuvem.",
+    q: "O Ohona gera o vídeo final automaticamente?",
+    a: "O Ohona prepara e organiza cenas, imagens, áudio, legendas e elementos visuais no editor. O utilizador continua a poder rever e ajustar o projeto antes de exportar ou utilizar o resultado.",
+  },
+  {
+    q: "Preciso de fornecer as minhas próprias chaves de IA?",
+    a: "Algumas integrações do estúdio permitem utilizar as tuas próprias chaves de API. A disponibilidade de modelos depende do fornecedor, da configuração e da compatibilidade do modelo escolhido.",
+  },
+  {
+    q: "A ferramenta de criação de artigos continua disponível?",
+    a: "Sim. A criação de artigos continua disponível como funcionalidade complementar do ecossistema, mas o produto e a experiência principal estão agora centrados na criação e edição de vídeos.",
   },
 ] as const;
 
 export function buildStructuredDataJsonLd() {
-  const allFaqs = [...LANDING_FAQS, ...SUBSCRIPTION_FAQS];
-
-  const offers = [
-    {
-      "@type": "Offer",
-      name: `${SITE_NAME} ${FREE_PLAN.nome}`,
-      price: "0",
-      priceCurrency: "BRL",
-      description: FREE_PLAN.descricao,
-      availability: "https://schema.org/InStock",
-      url: `${SITE_URL}/#planos`,
-    },
-    ...SUBSCRIPTION_PLANS.map((plan) => ({
-      "@type": "Offer",
-      name: `${SITE_NAME} ${plan.nome}`,
-      price: plan.precoMensalBrl.toFixed(2),
-      priceCurrency: "BRL",
-      description: `${plan.artigosMes} artigos para blogs por mês. ${plan.descricao}`,
-      availability: "https://schema.org/InStock",
-      url: `${SITE_URL}/#planos`,
-    })),
-  ];
-
   const graph = {
     "@context": "https://schema.org",
     "@graph": [
@@ -113,7 +94,6 @@ export function buildStructuredDataJsonLd() {
           "@type": "ImageObject",
           url: `${SITE_URL}/icon.svg`,
         },
-        publishingPrinciples: `${SITE_URL}/sobre`,
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "customer support",
@@ -128,53 +108,38 @@ export function buildStructuredDataJsonLd() {
         url: SITE_URL,
         name: SITE_NAME,
         description: SITE_DESCRIPTION,
-        inLanguage: "pt-BR",
-        publisher: {
-          "@id": `${SITE_URL}/#organization`,
-        },
+        inLanguage: "pt",
+        publisher: { "@id": `${SITE_URL}/#organization` },
       },
       {
         "@type": ["SoftwareApplication", "WebApplication"],
         "@id": `${SITE_URL}/#software`,
         name: SITE_NAME,
         url: SITE_URL,
-        applicationCategory: "BusinessApplication",
-        operatingSystem: "All",
-        inLanguage: "pt-BR",
+        applicationCategory: "MultimediaApplication",
+        operatingSystem: "Web",
+        inLanguage: "pt",
         description: SITE_DESCRIPTION,
         image: `${SITE_URL}/opengraph-image`,
-        termsOfService: `${SITE_URL}/termos-de-uso`,
         featureList: [
-          "Criação de vídeos a partir de narrações e ideias com cenas visuais geradas por IA",
-          "Legendas sincronizadas e destaques em Kinetic Typography",
-          "Transferência direta do Estúdio de Áudio para o Ohóna Vídeo",
-          "Preparação de vídeos e elementos de apoio para publicação no YouTube",
-          "Geração de artigos longos para blogs seção a seção em 5 idiomas",
-          "Narração por voz com transcrição e organização automática de pauta",
-          "Leitura de até 5 links de referência como Fonte Primária e descoberta de pautas inéditas pelo endereço do blog",
-          "Pesquisa web em tempo real com links contextuais discretos e bloco Leia também do próprio site",
-          "6 estilos de ilustração 1K por seção com pré-visualização e regeneração no Editor",
-          "Auditoria SEO em 5 critérios, 2 opções para baixar e 2 para copiar (HTML completo ou apenas seções <section>) e publicação direta ou automática no Google Blogger",
+          "Preparação de projetos audiovisuais a partir de narrações e áudio sincronizado",
+          "Planeamento de cenas por IA em blocos temporais com progresso e retoma",
+          "Geração e organização de imagens para acompanhar a narrativa",
+          "Legendas sincronizadas com timestamps",
+          "Kinetic Typography para destacar ideias e frases",
+          "Editor visual com controlo de cenas, movimentos, efeitos e trilha sonora",
+          "Armazenamento e recuperação de projetos de vídeo",
+          "Estúdio de áudio integrado",
+          "Ferramenta complementar de criação de artigos",
         ],
-        offers: {
-          "@type": "AggregateOffer",
-          priceCurrency: "BRL",
-          lowPrice: "0",
-          highPrice: "149.90",
-          offerCount: offers.length,
-          offers,
-        },
       },
       {
         "@type": "FAQPage",
         "@id": `${SITE_URL}/#faq`,
-        mainEntity: allFaqs.map((item) => ({
+        mainEntity: LANDING_FAQS.map((item) => ({
           "@type": "Question",
           name: item.q,
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: item.a,
-          },
+          acceptedAnswer: { "@type": "Answer", text: item.a },
         })),
       },
     ],
