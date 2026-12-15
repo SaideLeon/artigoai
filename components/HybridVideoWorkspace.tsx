@@ -553,7 +553,7 @@ export default function HybridVideoWorkspace({
   const [projectSaveState, setProjectSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [projectListOpen, setProjectListOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
-  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsLoading, setProjectsLoading] = useState(false);\n  const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
@@ -2729,13 +2729,13 @@ export default function HybridVideoWorkspace({
 
       {projectListOpen && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-extrabold">Projetos guardados</h3><button type="button" onClick={() => void refreshSavedProjects()} className="text-xs font-semibold text-indigo-600">Atualizar</button></div>
+          <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-extrabold">Projetos guardados</h3><button type="button" onClick={() => void refreshSavedProjects()} disabled={projectsLoading} className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 disabled:opacity-50">{projectsLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{projectsLoading ? "A atualizar…" : "Atualizar"}</button></div>
           {projectsLoading ? <p className="text-xs text-slate-500">A carregar…</p> : savedProjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {savedProjects.map(project => <div key={project.id} className="flex min-w-0 items-stretch gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
               <button type="button" onClick={() => void restorePersistentProject(project.id)} disabled={Boolean(deletingProjectId)} className="min-w-0 flex-1 rounded-lg p-1 text-left transition hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800">
                 <span className="block truncate text-sm font-bold">{project.title}</span><span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
               </button>
-              <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
+              <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId || restoringProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
                 {deletingProjectId === project.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
               </button>
             </div>)}
