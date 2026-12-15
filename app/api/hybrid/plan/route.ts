@@ -17,6 +17,15 @@ function extractJson(raw: string): unknown {
 }
 
 export async function POST(req: Request) {
+  const requestId = crypto.randomUUID();
+  const startedAt = Date.now();
+  let stage = "request_parse";
+  let providerName = "unresolved";
+  let modelName = "unresolved";
+  let inputWordCount = 0;
+  let durationSeconds = 0;
+  let promptCharacters = 0;
+  let expectedMinimumImages = 0;
   try {
     const body = await req.json() as { words?: unknown; durationSeconds?: unknown; idioma?: unknown; styleNotes?: unknown; format?: unknown };
     const format =
@@ -32,6 +41,7 @@ export async function POST(req: Request) {
         ? "quadrado 1:1 (1080x1080)"
         : "vertical 9:16 (1080x1920)";
     const duration = Number(body.durationSeconds);
+    durationSeconds = duration;
     if (!Number.isFinite(duration) || duration < 2 || duration > 1800) {
       return NextResponse.json({ erro: "A duração deve estar entre 2 segundos e 30 minutos." }, { status: 400 });
     }
@@ -41,17 +51,22 @@ export async function POST(req: Request) {
         .map(w => ({ w: typeof w.w === "string" ? w.w : "", ini: Number(w.ini ?? 0), fim: Number(w.fim ?? 0) })),
       duration,
     );
+    inputWordCount = words.length;
     if (!words.length || words.length > 8000) {
       return NextResponse.json({ erro: "É necessário enviar entre 1 e 8.000 palavras com timestamps." }, { status: 400 });
     }
 
+    stage = "resolve_provider";
     const runtime = await resolveUserRuntimeKeysForRequest();
     const provider = pickUserTextProvider(runtime);
+    providerName = provider?.provider || "gemini";
+    modelName = provider?.model || "provider_default";
     const narration = words.map(w => `${w.w}[${w.ini.toFixed(2)}-${w.fim.toFixed(2)}]`).join(" ");
     const idioma = typeof body.idioma === "string" ? body.idioma.slice(0, 60) : "Português";
     const notes = typeof body.styleNotes === "string" ? body.styleNotes.slice(0, 500) : "";
     // Referência visual: pelo menos 4 imagens por minuto (120 imagens em 30 minutos).
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
+    expectedMinimumImages = minimumImageScenes;
 
     const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha também movimento de câmara e, se justificado, um efeito ambiental.
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
@@ -87,7 +102,14 @@ Formato obrigatório:
 {"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : format === "square" ? "1:1" : "9:16"}","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"fog","environmentIntensity":0.2,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC necessárias. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição. Não agrupe várias mudanças visuais numa única imagem.`;
+    promptCharacters = prompt.length;
+    stage = "model_generation";
+    console.info("[hybrid-plan] generation_started", JSON.stringify({ requestId, provider: providerName, configuredModel: modelName, durationSeconds, wordCount: inputWordCount, promptCharacters, minimumImageScenes, totalTimeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 }));
+    const generationStartedAt = Date.now();
     const result = await generateArticleText(prompt, { userProvider: provider, timeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 });
+    modelName = result.modelo || modelName;
+    console.info("[hybrid-plan] generation_succeeded", JSON.stringify({ requestId, provider: result.provedor, model: result.modelo, elapsedMs: Date.now() - generationStartedAt, responseCharacters: result.text.length }));
+    stage = "parse_model_response";
     const parsed = extractJson(result.text) as { scenes?: unknown };
     if (!Array.isArray(parsed.scenes)) throw new Error("O plano gerado não contém cenas.");
     const rawScenes: HybridPlanScene[] = parsed.scenes.map((raw, index) => {
@@ -112,9 +134,20 @@ Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC ne
       };
     }).filter(s => s.endTime > s.startTime && s.narration.trim());
     if (!rawScenes.length) throw new Error("A IA não conseguiu montar cenas utilizáveis.");
+    stage = "normalize_scenes";
     const scenes = normalizeHybridScenes(rawScenes, duration, format);
+    console.info("[hybrid-plan] request_succeeded", JSON.stringify({ requestId, elapsedMs: Date.now() - startedAt, sceneCount: scenes.length }));
     return NextResponse.json({ scenes, durationSeconds: duration, minimumImageScenes, provider: result.provedor, model: result.modelo, usedOwnKey: Boolean(result.usedOwnKey) });
   } catch (error) {
-    return NextResponse.json({ erro: error instanceof Error ? error.message : "Falha ao criar o plano híbrido." }, { status: 500 });
+    const err = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));
+    const cause = (err as Error & { diagnosticCause?: string }).diagnosticCause;
+    const rawMessage = cause || err.message;
+    const safeRawMessage = rawMessage.replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, "$1[REDACTED]").replace(/(sk-[A-Za-z0-9_-]{12,})/g, "[REDACTED_API_KEY]").slice(0, 1200);
+    const isTimeout = /timeout|timed out|abort|504/i.test(err.name + " " + err.message + " " + safeRawMessage);
+    const diagnostic = { requestId, stage, provider: providerName, model: modelName, durationSeconds, wordCount: inputWordCount, promptCharacters, expectedMinimumImages, elapsedMs: Date.now() - startedAt, timeoutConfig: { routeMaxDurationSeconds: 45, totalProviderTimeoutMs: 35_000, perAttemptTimeoutMs: 30_000, maxModelsToTry: 2 }, errorName: err.name, errorMessage: safeRawMessage, stack: err.stack?.split("\n").slice(0, 5).join("\n") };
+    console.error("[hybrid-plan] request_failed", JSON.stringify(diagnostic));
+    const humanMessage = isTimeout ? "O modelo excedeu o tempo limite durante a criação do plano." : err.message || "Falha ao criar o plano híbrido.";
+    const diagnosticLines = [humanMessage, "", "Diagnóstico técnico:", "ID: " + requestId, "Etapa: " + stage, "Provedor/modelo: " + providerName + " / " + modelName, "Duração: " + durationSeconds.toFixed(1) + "s | Palavras: " + inputWordCount, "Prompt: " + promptCharacters + " caracteres | Imagens mínimas pedidas: " + expectedMinimumImages, "Tempo decorrido: " + diagnostic.elapsedMs + "ms", "Erro original: " + safeRawMessage];
+    return NextResponse.json({ erro: diagnosticLines.join("\n"), code: isTimeout ? "HYBRID_PLAN_TIMEOUT" : "HYBRID_PLAN_FAILED", diagnostics: diagnostic }, { status: isTimeout ? 504 : 500 });
   }
 }
