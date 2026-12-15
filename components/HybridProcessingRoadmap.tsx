@@ -55,6 +55,7 @@ const STAGE_INDEX: Record<HybridProcessingStage, number> = {
 export function HybridProcessingRoadmap({
   stage,
   imageProgress,
+  chunkProgress,
   busy,
   hasError,
   audioName,
