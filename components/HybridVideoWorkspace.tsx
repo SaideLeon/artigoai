@@ -1260,8 +1260,18 @@ export default function HybridVideoWorkspace({
           const explanation = networkFailure
             ? "O navegador não conseguiu obter uma resposta do Supabase Storage. Verifique a URL pública do Supabase, a ligação de rede e se o domínio da aplicação está autorizado nas configurações de CORS do Storage."
             : failure.message;
+          const diagnosticDetails = [
+            `ID=${diagnosticId}`,
+            `etapa=${diagnostic.stage}`,
+            `storage=${diagnostic.storageHost}`,
+            `origem=${diagnostic.origin}`,
+            `online=${diagnostic.online}`,
+            `ficheiro=${diagnostic.fileSizeMB}MB`,
+            `MIME=${diagnostic.mimeType}`,
+            `erro=${diagnostic.errorName}: ${diagnostic.errorMessage}`,
+          ].join(" | ");
           throw new Error(
-            `Falha ao enviar o áudio original para o armazenamento. ${explanation} Diagnóstico: ${diagnosticId}.`
+            `Falha ao enviar o áudio original para o armazenamento. ${explanation} ${diagnosticDetails}`
           );
         }
         videoIdRef.current = projectId;
