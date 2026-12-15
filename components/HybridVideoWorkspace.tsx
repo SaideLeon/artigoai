@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
+  AlertCircle, Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Maximize2, Minimize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
   RefreshCw, RotateCcw, Settings, SlidersHorizontal, Trash2, Smartphone, Sparkles, Square, Type, Upload,
   Video, Volume2, VolumeX, X, Tv,
@@ -554,6 +554,18 @@ export default function HybridVideoWorkspace({
   const [projectListOpen, setProjectListOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
+  useEffect(() => {
+    if (!status) return;
+    const timeout = window.setTimeout(() => setStatus(""), 6500);
+    return () => window.clearTimeout(timeout);
+  }, [status]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timeout = window.setTimeout(() => setError(""), 8500);
+    return () => window.clearTimeout(timeout);
+  }, [error]);
+
   const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -3397,23 +3409,26 @@ export default function HybridVideoWorkspace({
             </>
           )}
 
-          {/* Feedback de estado e erros */}
-          {status && (
-            <p
-              role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-            >
-              {status}
-              {provider ? ` · Direção IA: ${provider}` : ""}
-            </p>
-          )}
-          {error && (
-            <p
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-            >
-              {error}
-            </p>
+          {/* Notificações flutuantes com duração e progresso */}
+          {(status || error) && (
+            <div className="pointer-events-none fixed inset-x-0 top-20 z-[12000] flex justify-center px-4 sm:top-24 sm:justify-end sm:px-6">
+              <div className={`pointer-events-auto relative w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl animate-in slide-in-from-top-3 fade-in duration-200 ${error ? "border-rose-300 bg-white/95 text-rose-900 dark:border-rose-800 dark:bg-slate-950/95 dark:text-rose-100" : "border-emerald-300 bg-white/95 text-slate-900 dark:border-emerald-800 dark:bg-slate-950/95 dark:text-slate-100"}`}>
+                <div className="flex items-start gap-3 p-4 pr-3">
+                  {error ? <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-relaxed" role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"}>
+                      {error || status}
+                      {!error && provider ? ` · Direção IA: ${provider}` : ""}
+                    </p>
+                    <p className="mt-1 text-[11px] opacity-65">{error ? "Esta mensagem desaparecerá automaticamente." : "A notificação será fechada automaticamente."}</p>
+                  </div>
+                  <button type="button" onClick={() => { setStatus(""); setError(""); }} aria-label="Fechar notificação" className="rounded-lg p-1 opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className={`h-1 w-full origin-left animate-[toast-progress_6.5s_linear_forwards] ${error ? "bg-rose-500" : "bg-emerald-500"}`} />
+              </div>
+            </div>
           )}
 
           {/* Vídeo final exportado */}
