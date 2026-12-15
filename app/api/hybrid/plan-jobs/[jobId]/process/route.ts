@@ -22,6 +22,12 @@ export async function POST(_request: Request, context: Context) {
     if (job.status === "completed") return NextResponse.json({ completed: true, jobId, completedChunks: job.total_chunks, totalChunks: job.total_chunks });
     if (job.status === "failed" || job.status === "cancelled") return NextResponse.json({ erro: "Este trabalho está encerrado. Inicie uma nova tentativa.", status: job.status }, { status: 409 });
 
+    // Recover a worker that was interrupted after claiming a chunk.
+    const staleBefore = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+    await supabase.from("hybrid_video_plan_chunks").update({
+      status: "failed", error: { message: "Processo interrompido; bloco disponibilizado para nova tentativa." },
+    }).eq("job_id", jobId).eq("user_id", user.id).eq("status", "processing").lt("updated_at", staleBefore);
+
     const { data: claimed, error: claimError } = await supabase.rpc("claim_hybrid_video_plan_chunk", { p_job_id: jobId });
     if (claimError) throw claimError;
     const chunk = Array.isArray(claimed) ? claimed[0] : claimed;
