@@ -3426,7 +3426,7 @@ export default function HybridVideoWorkspace({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className={`h-1 w-full origin-left animate-[toast-progress_6.5s_linear_forwards] ${error ? "bg-rose-500" : "bg-emerald-500"}`} />
+                <div className={`h-1 w-full origin-left {error ? "animate-[toast-progress_8.5s_linear_forwards]" : "animate-[toast-progress_6.5s_linear_forwards]"} ${error ? "bg-rose-500" : "bg-emerald-500"}`} />
               </div>
             </div>
           )}
