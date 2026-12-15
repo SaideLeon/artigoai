@@ -45,3 +45,27 @@ A migration cria a camada persistente e a função atómica de claim. As rotas d
 - Testar bloco falhado e repetição sem duplicação.
 - Testar narrações de 2, 11 e 30 minutos.
 - Confirmar build Vercel e verificar logs sem segredos.
+
+
+## Runtime implementado — ativação do processamento por blocos
+
+A implementação runtime está na branch de ativação:
+- `POST /api/hybrid/plan-jobs`: valida o projeto do utilizador, divide palavras com timestamps em blocos temporais (alvo de 40 segundos), cria job/chunks e associa o job ao projeto.
+- `POST /api/hybrid/plan-jobs/[jobId]/process`: reclama e processa exatamente um bloco por chamada, com timeout do fornecedor limitado, credenciais resolvidas no servidor, contexto visual resumido do bloco anterior e persistência imediata.
+- `GET /api/hybrid/plan-jobs/[jobId]`: fornece progresso e estado de cada bloco sem devolver a transcrição completa.
+- `POST /api/hybrid/plan-jobs/[jobId]/finalize`: só combina o plano quando todos os blocos estiverem concluídos; grava cenas no projeto.
+- O editor executa os pedidos sequencialmente e mostra contagem real de blocos concluídos/total na etapa Direção visual.
+- Uma nova tentativa reutiliza o job ativo. Se o job terminou em falha, os blocos falhados são reabertos, preservando os blocos concluídos.
+- Blocos que permanecem em processamento por mais de três minutos são libertados para nova tentativa.
+- Cada chamada de geração processa um único bloco; a execução total não depende de um timeout monolítico de 45 segundos.
+
+### Migration adicional
+
+Aplicar também `supabase/28_hybrid_video_active_plan_job.sql` no Supabase. Ela adiciona `active_plan_job_id` à tabela de projetos, permitindo associar o job ao projeto e localizá-lo para retoma.
+
+### Limitações operacionais a validar
+
+- A aplicação da migration 28 é obrigatória antes de usar as novas rotas.
+- Build, preview e testes com credenciais reais ainda devem ser executados.
+- A recuperação de um job após recarregar a página ocorre quando o utilizador retoma a geração a partir do projeto; a interface ainda não inicia automaticamente o worker em segundo plano sem interação.
+- A chamada de modelo é limitada a 27 segundos por bloco e uma tentativa de modelo por invocação. Blocos que falhem podem ser repetidos sem perder os blocos concluídos.
