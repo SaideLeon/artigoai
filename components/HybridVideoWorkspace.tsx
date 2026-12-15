@@ -46,7 +46,7 @@ type Scene = {
   reason: string;
 };
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string; provider?: string };
-type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string };
+type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string; diagnostics?: Record<string, unknown> };
 type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
 type DirectedScenePart = { id: string; startTime: number; endTime: number; description: string; imagePrompt?: string; cameraMotion?: Scene["cameraMotion"]; cameraDirection?: Scene["cameraDirection"]; cameraIntensity?: number; environmentEffect?: Scene["environmentEffect"]; environmentIntensity?: number; reason?: string };
 type YouTubeMetadata = { title: string; description: string; tags: string[]; provider?: string; model?: string };
