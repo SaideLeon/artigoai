@@ -170,9 +170,9 @@ export function formatGeminiError(error: unknown, isUserKey = false): Error {
     : "Verifique sua GEMINI_API_KEY nas variáveis de ambiente do servidor.";
 
   if (isProviderTimeoutError(error)) {
-    return new Error(
-      "O modelo demorou além do tempo limite para responder. Tente novamente em instantes."
-    );
+    const formatted = new Error("O modelo demorou além do tempo limite para responder. Tente novamente em instantes.") as Error & { diagnosticCause?: string };
+    formatted.diagnosticCause = raw.slice(0, 1200) || error.name;
+    return formatted;
   }
 
   if (
