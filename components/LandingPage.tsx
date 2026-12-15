@@ -30,7 +30,6 @@ import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
 import {
   FREE_PLAN,
   SUBSCRIPTION_PLANS,
-  SUBSCRIPTION_FAQS,
   formatBrl,
   type BillingCycle,
 } from "@/lib/pricing";
@@ -132,7 +131,7 @@ export default function LandingPage() {
       : undefined;
 
   const allFaqs = useMemo(
-    () => [...VIDEO_FAQS, ...LANDING_FAQS, ...SUBSCRIPTION_FAQS],
+    () => [...VIDEO_FAQS, ...LANDING_FAQS],
     []
   );
 
