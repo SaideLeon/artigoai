@@ -554,18 +554,6 @@ export default function HybridVideoWorkspace({
   const [projectListOpen, setProjectListOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
-  useEffect(() => {
-    if (!status) return;
-    const timeout = window.setTimeout(() => setStatus(""), 6500);
-    return () => window.clearTimeout(timeout);
-  }, [status]);
-
-  useEffect(() => {
-    if (!error) return;
-    const timeout = window.setTimeout(() => setError(""), 8500);
-    return () => window.clearTimeout(timeout);
-  }, [error]);
-
   const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -611,6 +599,18 @@ export default function HybridVideoWorkspace({
   const [current, setCurrent] = useState(0);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!status) return;
+    const timeout = window.setTimeout(() => setStatus(""), 6500);
+    return () => window.clearTimeout(timeout);
+  }, [status]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timeout = window.setTimeout(() => setError(""), 8500);
+    return () => window.clearTimeout(timeout);
+  }, [error]);
   const [provider, setProvider] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [videoMime, setVideoMime] = useState("");
