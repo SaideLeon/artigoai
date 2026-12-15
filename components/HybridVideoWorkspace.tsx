@@ -1406,6 +1406,7 @@ export default function HybridVideoWorkspace({
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
     setProcessingStage("idle");
+    setChunkProgress({ completed: 0, total: 0, current: 0 });
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
