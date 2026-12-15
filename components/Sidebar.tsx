@@ -50,9 +50,9 @@ type SidebarProps = {
 };
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
-  { id: "inicio", label: "Criar novo artigo", icon: FileText },
-  { id: "audio", label: "Áudio & Legendas", icon: AudioWaveform },
-  { id: "hybrid", label: "Ohóna vídeo", icon: BrainCircuit },
+  { id: "hybrid", label: "Ohona Vídeo", icon: BrainCircuit },
+  { id: "audio", label: "Estúdio de Áudio", icon: AudioWaveform },
+  { id: "inicio", label: "Criar artigo", icon: FileText },
   { id: "artigos", label: "Meus Artigos", icon: FileText },
   { id: "favoritos", label: "Favoritos", icon: Heart },
   { id: "estatisticas", label: "Estatísticas", icon: BarChart3 },
@@ -101,15 +101,15 @@ export default function Sidebar({
             <BrandLogo
               variant={ocupado ? "write" : "static"}
               className={activeTab === "hybrid" ? "size-7 text-white" : "size-10 text-white"}
-              ariaLabel="Logotipo Gerador de Artigos"
+              ariaLabel="Logotipo Ohona"
             />
           </div>
           <div className={activeTab === "hybrid" ? "min-w-0" : "flex flex-col items-center"}><span className="text-[19px] font-bold leading-tight tracking-tight text-white">
-            {activeTab === "hybrid" ? "Ohóna" : "Gerador"}
-            {activeTab === "hybrid" ? " Vídeo" : <><br />de Artigos</>}
+            "Ohona"
+            {activeTab === "hybrid" ? " Vídeo" : ""}
           </span>
           <p className="mt-1.5 text-xs leading-snug text-slate-400">
-            {activeTab === "hybrid" ? "Criação audiovisual com IA" : "Crie conteúdos incríveis com IA"}
+            {activeTab === "hybrid" ? "Criação audiovisual com IA" : "Estúdio de criação com IA"}
           </p></div>
         </Link>
         <button
@@ -360,7 +360,7 @@ export default function Sidebar({
               className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium text-cyan-300 transition-colors hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-400"
             >
               <Bot className="h-4 w-4 text-cyan-400" />
-              <span>Mulébi 3D</span>
+              <span>Assistente 3D Ohona</span>
             </Link>
             <Link
               href="/"
