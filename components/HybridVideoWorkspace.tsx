@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Maximize2, Minimize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
-  RefreshCw, RotateCcw, Settings, SlidersHorizontal, Smartphone, Sparkles, Square, Type, Upload,
+  RefreshCw, RotateCcw, Settings, SlidersHorizontal, Trash2, Smartphone, Sparkles, Square, Type, Upload,
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
@@ -554,6 +554,7 @@ export default function HybridVideoWorkspace({
   const [projectListOpen, setProjectListOpen] = useState(false);
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
@@ -1233,6 +1234,45 @@ export default function HybridVideoWorkspace({
       setSavedProjects(parsed.data?.projects || []);
     } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível listar os projetos."); }
     finally { setProjectsLoading(false); }
+  }
+
+  async function deletePersistentProject(project: typeof savedProjects[number]) {
+    if (deletingProjectId) return;
+    const confirmed = window.confirm(
+      `Eliminar permanentemente o projeto "${project.title}" do Supabase?\\n\\nO áudio original, as imagens guardadas e os dados do projeto também serão eliminados. Esta ação não pode ser desfeita.`
+    );
+    if (!confirmed) return;
+
+    setDeletingProjectId(project.id);
+    setError("");
+    setStatus(`A eliminar o projeto "${project.title}" do armazenamento…`);
+    try {
+      const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(project.id), {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const parsed = await parseApiJsonResponse<{ deleted?: boolean; erro?: string }>(response);
+      if (!parsed.ok || !parsed.data?.deleted) {
+        throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar o projeto.");
+      }
+
+      setSavedProjects(current => current.filter(item => item.id !== project.id));
+      if (videoIdRef.current === project.id) {
+        videoIdRef.current = "";
+        try {
+          if (localStorage.getItem("hybrid-video:last-id") === project.id) {
+            localStorage.removeItem("hybrid-video:last-id");
+          }
+        } catch {}
+        setProjectSaveState("idle");
+      }
+      setStatus("Projeto, áudio e imagens associados eliminados do Supabase.");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Falha ao eliminar o projeto.");
+      setStatus("");
+    } finally {
+      setDeletingProjectId(null);
+    }
   }
 
   async function restorePersistentProject(projectId: string) {
@@ -2691,9 +2731,14 @@ export default function HybridVideoWorkspace({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-extrabold">Projetos guardados</h3><button type="button" onClick={() => void refreshSavedProjects()} className="text-xs font-semibold text-indigo-600">Atualizar</button></div>
           {projectsLoading ? <p className="text-xs text-slate-500">A carregar…</p> : savedProjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {savedProjects.map(project => <button key={project.id} type="button" onClick={() => void restorePersistentProject(project.id)} className="rounded-xl border border-slate-200 p-3 text-left transition hover:border-indigo-400 dark:border-slate-700">
-              <span className="block truncate text-sm font-bold">{project.title}</span><span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
-            </button>)}
+            {savedProjects.map(project => <div key={project.id} className="flex min-w-0 items-stretch gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+              <button type="button" onClick={() => void restorePersistentProject(project.id)} disabled={Boolean(deletingProjectId)} className="min-w-0 flex-1 rounded-lg p-1 text-left transition hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800">
+                <span className="block truncate text-sm font-bold">{project.title}</span><span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
+              </button>
+              <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
+                {deletingProjectId === project.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              </button>
+            </div>)}
           </div> : <p className="text-xs text-slate-500">Ainda não existem projetos guardados.</p>}
         </div>
       )}
