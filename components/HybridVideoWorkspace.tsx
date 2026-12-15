@@ -556,6 +556,7 @@ export default function HybridVideoWorkspace({
   const [savedProjects, setSavedProjects] = useState<Array<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string}>>([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
+  const [restoreProgress, setRestoreProgress] = useState({ stage: 0, detail: "", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
@@ -1347,20 +1348,52 @@ export default function HybridVideoWorkspace({
   }
 
   async function restorePersistentProject(projectId: string) {
-    setError(""); setStatus("A recuperar o projeto completo do Supabase…");
+    if (restoringProjectId) return;
+    setRestoringProjectId(projectId);
+    setRestoreProgress({ stage: 0, detail: "A preparar a recuperação…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
+    setError("");
+    setStatus("A recuperar o projeto completo do Supabase…");
     try {
+      setRestoreProgress({ stage: 1, detail: "A consultar os dados e os ficheiros guardados…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
       const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
       const parsed = await parseApiJsonResponse<{project?:Record<string,unknown>;images?:Array<{scene_id:string;url:string}>}>(response);
       if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
       const project = parsed.data.project;
       if (typeof project.audioUrl !== "string" || !project.audioUrl) throw new Error("O áudio original deste projeto não está disponível.");
+
+      setRestoreProgress({ stage: 2, detail: "A descarregar o áudio original…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
       const audioResponse = await fetch(project.audioUrl);
       if (!audioResponse.ok) throw new Error("Não foi possível descarregar o áudio guardado.");
-      const audioBlob = await audioResponse.blob();
+      const contentLength = Number(audioResponse.headers.get("content-length") || 0);
+      let audioBlob: Blob;
+      if (audioResponse.body) {
+        const reader = audioResponse.body.getReader();
+        const chunks: ArrayBuffer[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            const safeChunk = new ArrayBuffer(value.byteLength);
+            new Uint8Array(safeChunk).set(value);
+            chunks.push(safeChunk);
+            received += value.byteLength;
+            const percent = contentLength > 0 ? Math.min(99, Math.round(received / contentLength * 100)) : 0;
+            setRestoreProgress(current => ({ ...current, audioPercent: percent, detail: contentLength > 0 ? "A descarregar o áudio… " + percent + "%" : "A receber o áudio… " + (received / 1024 / 1024).toFixed(1) + " MB" }));
+          }
+        }
+        audioBlob = new Blob(chunks, { type: audioResponse.headers.get("content-type") || String(project.audio_mime_type || "audio/mpeg") });
+      } else {
+        audioBlob = await audioResponse.blob();
+        setRestoreProgress(current => ({ ...current, audioPercent: 100 }));
+      }
+      setRestoreProgress(current => ({ ...current, audioPercent: 100, detail: "Áudio descarregado. A preparar a sincronização…" }));
       const audioFile = new File([audioBlob], String(project.audio_file_name || "narracao-audio"), { type: String(project.audio_mime_type || audioBlob.type || "audio/mpeg") });
       const savedWords = Array.isArray(project.words) ? project.words as WhiteboardWord[] : [];
       const imageMap = new Map((parsed.data.images || []).map(item => [item.scene_id, item.url]));
-      restoringProjectRef.current = true; videoIdRef.current = projectId;
+
+      restoringProjectRef.current = true;
+      videoIdRef.current = projectId;
       try { localStorage.setItem("hybrid-video:last-id", projectId); } catch {}
       setProjectTitle(String(project.title || "Meu Projeto de Vídeo"));
       setVideoFormat(project.format === "vertical" || project.format === "square" ? project.format : "horizontal");
@@ -1375,20 +1408,49 @@ export default function HybridVideoWorkspace({
       if (typeof settings.duckOnVoice === "boolean") setDuckOnVoice(settings.duckOnVoice);
       if (typeof settings.imageStyle === "string" && IMAGE_STYLES.some(item => item.id === settings.imageStyle)) setImageStyle(settings.imageStyle as ImageStyleId);
       if (typeof settings.autoYoutubePack === "boolean") setAutoYoutubePack(settings.autoYoutubePack);
+
+      setRestoreProgress(current => ({ ...current, stage: 3, detail: "A restaurar áudio, palavras e sincronização…" }));
       await loadAudio(audioFile, undefined, { durationSeconds: Number(project.audio_duration_seconds || 0), words: savedWords.map(word => ({ word: word.w, start: word.ini, end: word.fim })) });
+
       const savedScenes = Array.isArray(project.scenes) ? project.scenes as Scene[] : [];
       const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined, imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus }));
-      imageRefs.current = {}; preparedImageRefs.current = {}; scenesRef.current = restoredScenes; setScenes(restoredScenes);
-      await Promise.all(restoredScenes.filter(scene => scene.engine === "image" && scene.imageUrl).map(async scene => {
-        const img = new Image(); img.crossOrigin = "anonymous"; img.src = scene.imageUrl!;
-        try { await img.decode(); imageRefs.current[scene.id] = img; const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current); preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, dims.W, dims.H); }
-        catch { setScenes(list => list.map(item => item.id === scene.id ? {...item,imageStatus:"error"} : item)); }
+      imageRefs.current = {};
+      preparedImageRefs.current = {};
+      scenesRef.current = restoredScenes;
+      setScenes(restoredScenes);
+      const imageScenes = restoredScenes.filter(scene => scene.engine === "image" && scene.imageUrl);
+      setRestoreProgress({ stage: 4, detail: "A carregar imagens e a preparar o editor…", audioPercent: 100, imagesDone: 0, imagesTotal: imageScenes.length });
+      let imagesDone = 0;
+      await Promise.all(imageScenes.map(async scene => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = scene.imageUrl!;
+        try {
+          await img.decode();
+          imageRefs.current[scene.id] = img;
+          const dims = getVideoDimensions(project.format === "vertical" || project.format === "square" ? project.format : "horizontal", settings.quality === "480p" || settings.quality === "720p" || settings.quality === "1080p" ? settings.quality : "1080p");
+          preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, dims.W, dims.H);
+        } catch {
+          setScenes(list => list.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
+        } finally {
+          imagesDone++;
+          setRestoreProgress(current => ({ ...current, imagesDone, detail: "A preparar imagens… " + imagesDone + "/" + imageScenes.length }));
+        }
       }));
       setImageProgress({ done: restoredScenes.filter(scene => scene.imageStatus === "ready").length, total: restoredScenes.filter(scene => scene.engine === "image").length });
-      setProjectSaveState("saved"); setProjectListOpen(false); setStatus("Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
+      setRestoreProgress({ stage: 5, detail: "A finalizar a abertura do projeto…", audioPercent: 100, imagesDone: imageScenes.length, imagesTotal: imageScenes.length });
+      setProjectSaveState("saved");
+      setStatus("Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
       requestAnimationFrame(() => renderFrame(0));
-    } catch (e) { setError(e instanceof Error ? e.message : "Falha ao recuperar projeto."); setStatus(""); }
-    finally { restoringProjectRef.current = false; }
+      setProjectListOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha ao recuperar projeto.");
+      setStatus("");
+    } finally {
+      restoringProjectRef.current = false;
+      setRestoringProjectId(null);
+      setRestoreProgress({ stage: 0, detail: "", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
+    }
   }
 
   const loadAudio = useCallback(async (
@@ -2853,14 +2915,37 @@ export default function HybridVideoWorkspace({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-extrabold">Projetos guardados</h3><button type="button" onClick={() => void refreshSavedProjects()} disabled={projectsLoading} className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 disabled:opacity-50">{projectsLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{projectsLoading ? "A atualizar…" : "Atualizar"}</button></div>
           {projectsLoading ? <p className="text-xs text-slate-500">A carregar…</p> : savedProjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {savedProjects.map(project => <div key={project.id} className="flex min-w-0 items-stretch gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-              <button type="button" onClick={() => void restorePersistentProject(project.id)} disabled={Boolean(deletingProjectId)} className="min-w-0 flex-1 rounded-lg p-1 text-left transition hover:bg-slate-50 disabled:opacity-50 dark:hover:bg-slate-800">
-                <span className="block truncate text-sm font-bold">{project.title}</span><span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
-              </button>
-              <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId || restoringProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
-                {deletingProjectId === project.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-              </button>
-            </div>)}
+            {savedProjects.map(project => {
+              const isRestoring = restoringProjectId === project.id;
+              const steps = ["Consultar dados guardados", "Descarregar áudio original", "Restaurar sincronização", "Carregar cenas e imagens", "Preparar editor"];
+              const percent = isRestoring
+                ? restoreProgress.stage <= 1 ? 8 : restoreProgress.stage === 2 ? 12 + restoreProgress.audioPercent * 0.38 : restoreProgress.stage === 3 ? 55 : restoreProgress.stage === 4 ? 60 + (restoreProgress.imagesTotal ? restoreProgress.imagesDone / restoreProgress.imagesTotal * 32 : 32) : 96
+                : 0;
+              return <div key={project.id} className={`relative flex min-w-0 items-stretch gap-2 rounded-xl border p-2 transition-all ${isRestoring ? "border-indigo-400 bg-indigo-50/70 ring-2 ring-indigo-200 dark:border-indigo-500 dark:bg-indigo-950/30 dark:ring-indigo-900" : "border-slate-200 dark:border-slate-700"}`}>
+                <button type="button" onClick={() => void restorePersistentProject(project.id)} disabled={Boolean(deletingProjectId || restoringProjectId)} aria-busy={isRestoring} className="min-w-0 flex-1 rounded-lg p-1 text-left transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70 dark:hover:bg-slate-800">
+                  <span className="flex items-center gap-2">
+                    {isRestoring && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-600 dark:text-indigo-300" />}
+                    <span className="block min-w-0 truncate text-sm font-bold">{project.title}</span>
+                  </span>
+                  <span className="mt-1 block text-[11px] text-slate-500">{project.format} · {stamp(project.audio_duration_seconds || 0)} · {new Date(project.updated_at).toLocaleDateString()}</span>
+                  {isRestoring && <div className="mt-3 space-y-2" aria-live="polite">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300"><span>{restoreProgress.detail}</span><span>{Math.min(99, Math.round(percent))}%</span></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-indigo-100 dark:bg-slate-700"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-sky-400 transition-all duration-300" style={{ width: Math.min(99, percent) + "%" }} /></div>
+                    <div className="grid gap-1">
+                      {steps.map((label, index) => <div key={label} className="flex items-center gap-1.5 text-[10px]">
+                        {restoreProgress.stage > index + 1 ? <CheckCircle2 className="h-3 w-3 text-emerald-500" /> : restoreProgress.stage === index + 1 ? <Loader2 className="h-3 w-3 animate-spin text-indigo-500" /> : <span className="h-3 w-3 rounded-full border border-slate-300 dark:border-slate-600" />}
+                        <span className={restoreProgress.stage === index + 1 ? "font-bold text-indigo-700 dark:text-indigo-300" : "text-slate-500"}>{label}</span>
+                        {index === 1 && restoreProgress.stage === 2 && <span className="ml-auto text-slate-500">{restoreProgress.audioPercent}%</span>}
+                        {index === 3 && restoreProgress.stage === 4 && <span className="ml-auto text-slate-500">{restoreProgress.imagesDone}/{restoreProgress.imagesTotal}</span>}
+                      </div>)}
+                    </div>
+                  </div>}
+                </button>
+                <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId || restoringProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
+                  {deletingProjectId === project.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                </button>
+              </div>;
+            })}
           </div> : <p className="text-xs text-slate-500">Ainda não existem projetos guardados.</p>}
         </div>
       )}
