@@ -1805,15 +1805,22 @@ export default function HybridVideoWorkspace({
       setStatus("Direção visual: " + Number(jobParsed.data.completedChunks || 0) + " de " + totalChunks + " blocos concluídos.");
       let finished = false;
       let attempts = 0;
-      while (!finished && attempts < totalChunks * 3 + 5) {
+      while (!finished && attempts < totalChunks * 3 + 100) {
         attempts++;
-        const processResponse = await fetch("/api/hybrid/plan-jobs/" + jobId + "/process", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-          signal: AbortSignal.timeout(35000),
-        });
-        const processParsed = await parseApiJsonResponse<{ completedChunks?: number; totalChunks?: number; done?: boolean; status?: string }>(processResponse);
+        let processResponse: Response | null = null;
+        try {
+          processResponse = await fetch("/api/hybrid/plan-jobs/" + jobId + "/process", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+            signal: AbortSignal.timeout(35000),
+          });
+        } catch {
+          setStatus("A ligação foi interrompida durante um bloco. A verificar o estado guardado antes de continuar…");
+        }
+        const processParsed = processResponse
+          ? await parseApiJsonResponse<{ completedChunks?: number; totalChunks?: number; done?: boolean; status?: string }>(processResponse)
+          : { ok: false as const, errorMessage: "A ligação ao worker foi interrompida." };
         const statusResponse = await fetch("/api/hybrid/plan-jobs/" + jobId, { cache: "no-store" });
         const statusParsed = await parseApiJsonResponse<{ job?: { status?: string }; counts?: { completed?: number; processing?: number; pending?: number; failed?: number }; chunks?: Array<{ chunk_index: number; status: string }> }>(statusResponse);
         if (!statusParsed.ok || !statusParsed.data?.job) throw new Error(statusParsed.errorMessage || "Não foi possível consultar o progresso dos blocos.");
@@ -1823,7 +1830,8 @@ export default function HybridVideoWorkspace({
         setStatus("Direção visual: " + counts.completed + "/" + totalChunks + " blocos concluídos · " + counts.pending + " pendentes · " + counts.failed + " falhados.");
         if (statusParsed.data.job.status === "failed") throw new Error("Um bloco esgotou as tentativas. Os blocos concluídos foram preservados; podes tentar novamente.");
         finished = statusParsed.data.job.status === "completed" || counts.completed >= totalChunks;
-        if (!processResponse.ok && !processParsed.ok && counts.failed === 0 && counts.pending === 0) {
+        if (!finished && counts.processing > 0 && counts.pending === 0) await new Promise(resolve => window.setTimeout(resolve, 5000));
+        if (processResponse && !processResponse.ok && !processParsed.ok && counts.failed === 0 && counts.pending === 0 && counts.processing === 0) {
           throw new Error(processParsed.errorMessage || "Falha ao processar o próximo bloco.");
         }
       }
