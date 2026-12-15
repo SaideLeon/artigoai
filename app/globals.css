@@ -137,3 +137,36 @@ body {
   background-color: rgba(148, 163, 184, 0.55);
 }
 
+
+
+/* Feedback consistente de interação para os botões da aplicação. */
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, filter;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+button:not(:disabled):hover {
+  filter: brightness(0.97);
+}
+button:not(:disabled):active {
+  transform: scale(0.98);
+  filter: brightness(0.93);
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button:focus-visible {
+  outline: 2px solid rgb(99 102 241 / 0.8);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled) {
+    transition-duration: 0.01ms;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
