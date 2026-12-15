@@ -1824,7 +1824,7 @@ export default function HybridVideoWorkspace({
         const statusResponse = await fetch("/api/hybrid/plan-jobs/" + jobId, { cache: "no-store" });
         const statusParsed = await parseApiJsonResponse<{ job?: { status?: string }; counts?: { completed?: number; processing?: number; pending?: number; failed?: number }; chunks?: Array<{ chunk_index: number; status: string }> }>(statusResponse);
         if (!statusParsed.ok || !statusParsed.data?.job) throw new Error(statusParsed.errorMessage || "Não foi possível consultar o progresso dos blocos.");
-        const counts = statusParsed.data.counts || { completed: 0, processing: 0, pending: 0, failed: 0 };
+        const counts = { completed: statusParsed.data.counts?.completed ?? 0, processing: statusParsed.data.counts?.processing ?? 0, pending: statusParsed.data.counts?.pending ?? 0, failed: statusParsed.data.counts?.failed ?? 0 };
         const currentChunk = statusParsed.data.chunks?.find(chunk => chunk.status === "processing")?.chunk_index;
         setChunkProgress({ completed: counts.completed, total: totalChunks, current: typeof currentChunk === "number" ? currentChunk + 1 : 0 });
         setStatus("Direção visual: " + counts.completed + "/" + totalChunks + " blocos concluídos · " + counts.pending + " pendentes · " + counts.failed + " falhados.");
@@ -1842,6 +1842,7 @@ export default function HybridVideoWorkspace({
       });
       const planParsed = await parseApiJsonResponse<PlanResponse & { completed?: boolean }>(finalizeResponse);
       if (!planParsed.ok || !planParsed.data?.scenes?.length) throw new Error(planParsed.errorMessage || "Não foi possível combinar as cenas dos blocos.");
+      const activeDims = getVideoDimensions(videoFormatRef.current);
       const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image");
       setProcessingStage(imageScenes.length ? "images" : "finalizing");
       const imageIds = new Set(imageScenes.map(scene => scene.id));
