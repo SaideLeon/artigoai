@@ -25,6 +25,15 @@ export async function POST(request: Request) {
         .eq("id", project.active_plan_job_id).eq("user_id", user.id).maybeSingle();
       if (active && ["queued","processing"].includes(active.status))
         return NextResponse.json({ jobId: active.id, totalChunks: active.total_chunks, completedChunks: active.completed_chunks, resumed: true });
+      if (active && active.status === "failed") {
+        const { error: resetError } = await supabase.from("hybrid_video_plan_chunks").update({ status: "pending", attempt_count: 0, error: null, completed_at: null })
+          .eq("job_id", active.id).eq("user_id", user.id).eq("status", "failed");
+        if (resetError) throw resetError;
+        const { error: resumeError } = await supabase.from("hybrid_video_plan_jobs").update({ status: "queued", last_error: null, completed_at: null })
+          .eq("id", active.id).eq("user_id", user.id);
+        if (resumeError) throw resumeError;
+        return NextResponse.json({ jobId: active.id, totalChunks: active.total_chunks, completedChunks: active.completed_chunks, resumed: true });
+      }
     }
 
     const words = cleanTimedWords(body.words, duration);
