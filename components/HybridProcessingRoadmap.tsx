@@ -24,6 +24,7 @@ export type HybridProcessingStage =
 type Props = {
   stage: HybridProcessingStage;
   imageProgress: { done: number; total: number };
+  chunkProgress: { completed: number; total: number; current: number };
   busy: boolean;
   hasError: boolean;
   audioName: string;
@@ -54,6 +55,7 @@ const STAGE_INDEX: Record<HybridProcessingStage, number> = {
 export function HybridProcessingRoadmap({
   stage,
   imageProgress,
+  chunkProgress,
   busy,
   hasError,
   audioName,
@@ -154,6 +156,17 @@ export function HybridProcessingRoadmap({
                   </span>
                 </div>
                 <p className="mt-0.5 text-[10px] text-slate-400">{step.description}</p>
+                {number === 3 && chunkProgress.total > 0 && (
+                  <div className="mt-2 max-w-md">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                      <span>Blocos processados</span>
+                      <span className="font-mono text-slate-200">{chunkProgress.completed} / {chunkProgress.total}{chunkProgress.current ? " · atual: " + chunkProgress.current : ""}</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-indigo-400 to-sky-300 transition-[width] duration-500" style={{ width: chunkProgress.total ? (chunkProgress.completed / chunkProgress.total * 100) + "%" : "0%" }} />
+                    </div>
+                  </div>
+                )}
                 {number === 4 && (stage === "images" || imageCount > 0) && (
                   <div className="mt-2 max-w-md">
                     <div className="mb-1 flex items-center justify-between text-[10px] text-slate-400">
