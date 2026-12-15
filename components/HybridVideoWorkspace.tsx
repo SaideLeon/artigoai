@@ -608,7 +608,7 @@ export default function HybridVideoWorkspace({
 
   useEffect(() => {
     if (!error) return;
-    const timeout = window.setTimeout(() => setError(""), 8500);
+    const timeout = window.setTimeout(() => setError(""), 30000);
     return () => window.clearTimeout(timeout);
   }, [error]);
   const [provider, setProvider] = useState("");
@@ -3409,24 +3409,29 @@ export default function HybridVideoWorkspace({
             </>
           )}
 
-          {/* Notificações flutuantes com duração e progresso */}
+          {/* Notificações flutuantes com diagnóstico legível e copiável */}
           {(status || error) && (
             <div className="pointer-events-none fixed inset-x-0 top-20 z-[12000] flex justify-center px-4 sm:top-24 sm:justify-end sm:px-6">
-              <div className={`pointer-events-auto relative w-full max-w-md overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl animate-in slide-in-from-top-3 fade-in duration-200 ${error ? "border-rose-300 bg-white/95 text-rose-900 dark:border-rose-800 dark:bg-slate-950/95 dark:text-rose-100" : "border-emerald-300 bg-white/95 text-slate-900 dark:border-emerald-800 dark:bg-slate-950/95 dark:text-slate-100"}`}>
+              <div className={`pointer-events-auto relative w-full max-w-lg overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl animate-in slide-in-from-top-3 fade-in duration-200 ${error ? "border-rose-300 bg-white/95 text-rose-900 dark:border-rose-800 dark:bg-slate-950/95 dark:text-rose-100" : "border-emerald-300 bg-white/95 text-slate-900 dark:border-emerald-800 dark:bg-slate-950/95 dark:text-slate-100"}`}>
                 <div className="flex items-start gap-3 p-4 pr-3">
                   {error ? <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" /> : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold leading-relaxed" role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"}>
+                    <p className={`text-sm font-semibold leading-relaxed ${error ? "max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-xs" : ""}`} role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"}>
                       {error || status}
                       {!error && provider ? ` · Direção IA: ${provider}` : ""}
                     </p>
-                    <p className="mt-1 text-[11px] opacity-65">{error ? "Esta mensagem desaparecerá automaticamente." : "A notificação será fechada automaticamente."}</p>
+                    {error ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px]">
+                        <button type="button" onClick={() => void navigator.clipboard?.writeText(error)} className="font-bold underline underline-offset-2">Copiar diagnóstico completo</button>
+                        <span className="opacity-65">Esta mensagem ficará visível durante 30 segundos.</span>
+                      </div>
+                    ) : <p className="mt-1 text-[11px] opacity-65">A notificação será fechada automaticamente.</p>}
                   </div>
                   <button type="button" onClick={() => { setStatus(""); setError(""); }} aria-label="Fechar notificação" className="rounded-lg p-1 opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className={`h-1 w-full origin-left {error ? "animate-[toast-progress_8.5s_linear_forwards]" : "animate-[toast-progress_6.5s_linear_forwards]"} ${error ? "bg-rose-500" : "bg-emerald-500"}`} />
+                <div className={`h-1 w-full origin-left ${error ? "animate-[toast-progress_30s_linear_forwards] bg-rose-500" : "animate-[toast-progress_6.5s_linear_forwards] bg-emerald-500"}`} />
               </div>
             </div>
           )}
