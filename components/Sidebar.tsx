@@ -284,6 +284,7 @@ export default function Sidebar({
 
         {/* Bottom Plan Card + Support Links */}
         <div className="flex shrink-0 flex-col gap-4">
+          {activeTab !== "hybrid" && (
           <div className="rounded-2xl border border-white/10 bg-white/[0.06] p-4 text-center backdrop-blur-sm">
             <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-400/15 text-amber-400">
               <Crown className="h-5 w-5" />
@@ -336,6 +337,7 @@ export default function Sidebar({
                 : "Ver Planos"}
             </button>
           </div>
+          )}
 
           <div className="flex flex-col gap-1 border-t border-white/10 pt-3">
             <button
