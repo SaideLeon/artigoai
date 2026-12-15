@@ -1368,13 +1368,15 @@ export default function HybridVideoWorkspace({
       let audioBlob: Blob;
       if (audioResponse.body) {
         const reader = audioResponse.body.getReader();
-        const chunks: Uint8Array[] = [];
+        const chunks: ArrayBuffer[] = [];
         let received = 0;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           if (value) {
-            chunks.push(value);
+            const safeChunk = new ArrayBuffer(value.byteLength);
+            new Uint8Array(safeChunk).set(value);
+            chunks.push(safeChunk);
             received += value.byteLength;
             const percent = contentLength > 0 ? Math.min(99, Math.round(received / contentLength * 100)) : 0;
             setRestoreProgress(current => ({ ...current, audioPercent: percent, detail: contentLength > 0 ? "A descarregar o áudio… " + percent + "%" : "A receber o áudio… " + (received / 1024 / 1024).toFixed(1) + " MB" }));
