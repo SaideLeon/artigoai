@@ -1349,6 +1349,7 @@ export default function HybridVideoWorkspace({
     if (!restoringProjectRef.current) { videoIdRef.current = ""; try { localStorage.removeItem("hybrid-video:last-id"); } catch {} }
     setStatus("A preparar o áudio e as legendas…");
     setScenes([]);
+    setProcessingStage("idle");
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
