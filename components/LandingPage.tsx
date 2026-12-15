@@ -30,7 +30,6 @@ import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
 import {
   FREE_PLAN,
   SUBSCRIPTION_PLANS,
-  SUBSCRIPTION_FAQS,
   formatBrl,
   type BillingCycle,
 } from "@/lib/pricing";
@@ -49,19 +48,19 @@ const NAV_LINKS = [
 
 const VIDEO_FAQS = [
   {
-    q: "Como começo a criar um vídeo no Ohóna Vídeo?",
-    a: "Podes preparar a narração no Estúdio de Áudio e enviá-la diretamente para o Ohóna Vídeo, ou iniciar o fluxo de vídeo com um áudio e uma transcrição compatível.",
+    q: "Como começo a criar um vídeo no Ohona Vídeo?",
+    a: "Podes preparar a narração no Estúdio de Áudio e enviá-la diretamente para o Ohona Vídeo, ou iniciar o fluxo de vídeo com um áudio e uma transcrição compatível.",
   },
   {
     q: "Preciso de descarregar o áudio para o voltar a carregar?",
-    a: "Quando utilizas a transferência entre o Estúdio de Áudio e o Ohóna Vídeo, o áudio e os dados de legendas podem ser encaminhados diretamente dentro da plataforma.",
+    a: "Quando utilizas a transferência entre o Estúdio de Áudio e o Ohona Vídeo, o áudio e os dados de legendas podem ser encaminhados diretamente dentro da plataforma.",
   },
   {
     q: "O vídeo é feito apenas com texto animado?",
     a: "Não. A proposta visual mantém as cenas com imagens como elemento principal. A Kinetic Typography é utilizada para destacar ideias, frases de impacto e citações que merecem atenção.",
   },
   {
-    q: "Posso usar o Ohóna Vídeo para conteúdos de YouTube?",
+    q: "Posso usar o Ohona Vídeo para conteúdos de YouTube?",
     a: "Sim. O fluxo foi concebido para preparar vídeos e elementos de apoio à publicação no YouTube. A publicação final é feita por ti na plataforma de destino.",
   },
 ] as const;
@@ -132,7 +131,7 @@ export default function LandingPage() {
       : undefined;
 
   const allFaqs = useMemo(
-    () => [...VIDEO_FAQS, ...LANDING_FAQS, ...SUBSCRIPTION_FAQS],
+    () => [...VIDEO_FAQS, ...LANDING_FAQS],
     []
   );
 
@@ -156,8 +155,8 @@ export default function LandingPage() {
       <header className="sticky top-0 z-50 backdrop-blur bg-[#F4F6FB]/85 dark:bg-[#0B0E1F]/85 border-b border-slate-200 dark:border-white/10">
         <div className="max-w-6xl maximize-container mx-auto px-5 h-[68px] flex items-center justify-between">
           <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg">
-            <BrandLogo className="size-8 text-[#5B4AF4]" ariaLabel="Ohóna Vídeo" />
-            Ohóna Vídeo
+            <BrandLogo className="size-8 text-[#5B4AF4]" ariaLabel="Ohona Vídeo" />
+            Ohona Vídeo
           </Link>
 
           <nav className="hidden md:flex gap-7 text-sm font-semibold">
@@ -232,7 +231,7 @@ export default function LandingPage() {
         <div className="max-w-6xl maximize-container mx-auto px-5 grid lg:grid-cols-[1.02fr_0.98fr] gap-12 items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">
-              <Sparkles className="size-3.5" /> Ohóna Vídeo · criação audiovisual com IA
+              <Sparkles className="size-3.5" /> Ohona Vídeo · criação audiovisual com IA
             </span>
             <h1 className="mt-5 text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-tight leading-[1.08]">
               A tua próxima ideia merece ser um <span className="text-[#5B4AF4]">vídeo.</span>
@@ -263,7 +262,7 @@ export default function LandingPage() {
                   <span className="size-2.5 rounded-full bg-rose-400" />
                   <span className="size-2.5 rounded-full bg-amber-300" />
                   <span className="size-2.5 rounded-full bg-emerald-400" />
-                  <span className="ml-2 text-xs text-slate-300">Demonstração real · Ohóna Vídeo</span>
+                  <span className="ml-2 text-xs text-slate-300">Demonstração real · Ohona Vídeo</span>
                 </div>
                 <span className="text-[10px] uppercase tracking-widest text-violet-200">60 segundos</span>
               </div>
@@ -276,13 +275,13 @@ export default function LandingPage() {
                   controls
                   playsInline
                   preload="auto"
-                  aria-label="Demonstração de um vídeo criado com o Ohóna Vídeo"
+                  aria-label="Demonstração de um vídeo criado com o Ohona Vídeo"
                 >
                   <source src="https://sbgclkuakmddsspyarir.supabase.co/storage/v1/object/public/video/ohona-demonstracao-60s.mp4" type="video/mp4" />
                   O teu navegador não suporta a reprodução de vídeo.
                 </video>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-300">
-                  <span>Um exemplo criado com o próprio Ohóna Vídeo.</span>
+                  <span>Um exemplo criado com o próprio Ohona Vídeo.</span>
                   <span className="font-semibold text-violet-200">Full HD convertido para 720p · 16:9</span>
                 </div>
               </div>
@@ -308,7 +307,7 @@ export default function LandingPage() {
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que podes criar</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Mais do que juntar imagens: construir uma narrativa visual.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">O Ohóna Vídeo organiza a narração em cenas e combina recursos visuais para que o vídeo acompanhe a mensagem, em vez de apresentar apenas uma sequência genérica de imagens.</p>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">O Ohona Vídeo organiza a narração em cenas e combina recursos visuais para que o vídeo acompanhe a mensagem, em vez de apresentar apenas uma sequência genérica de imagens.</p>
           </div>
           <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
@@ -506,7 +505,7 @@ export default function LandingPage() {
               href="/studio?tab=hybrid"
               className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition"
             >
-              Abrir o Ohóna Vídeo <ArrowRight className="size-4" />
+              Abrir o Ohona Vídeo <ArrowRight className="size-4" />
             </Link>
           </div>
         </div>
@@ -518,8 +517,8 @@ export default function LandingPage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
             <div>
               <Link href="#inicio" className="flex items-center gap-2.5 font-extrabold text-lg text-white">
-                <BrandLogo className="size-8" ariaLabel="Ohóna Vídeo" />
-                Ohóna Vídeo
+                <BrandLogo className="size-8" ariaLabel="Ohona Vídeo" />
+                Ohona Vídeo
               </Link>
               <p className="mt-3.5 text-sm max-w-xs">
                 Vídeos cinematográficos para YouTube a partir das tuas ideias. O estúdio de artigos continua disponível como ferramenta complementar, incluindo os fluxos de publicação já existentes.
@@ -549,7 +548,7 @@ export default function LandingPage() {
           </div>
 
           <div className="border-t border-white/10 pt-6 flex flex-wrap justify-between gap-3 text-xs">
-            <span>© 2026 Ohóna Vídeo</span>
+            <span>© 2026 Ohona Vídeo</span>
             <div className="flex items-center gap-3">
               <PWAInstallButton />
               <CookieSettingsButton />
