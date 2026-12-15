@@ -8,6 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
+import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
@@ -594,6 +595,7 @@ export default function HybridVideoWorkspace({
   const [settingsOpen, setSettingsOpen] = useState(true);
   const [editorTab, setEditorTab] = useState<"video" | "audio" | "captions" | "kinetic" | "images" | "themes">("video");
   const [busy, setBusy] = useState(false);
+  const [processingStage, setProcessingStage] = useState<HybridProcessingStage>("idle");
   const [exporting, setExporting] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -1709,6 +1711,7 @@ export default function HybridVideoWorkspace({
     stopSoundtrackPreview();
     setBusy(true);
     setError("");
+    setProcessingStage("saving");
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
@@ -1725,6 +1728,7 @@ export default function HybridVideoWorkspace({
       if (!videoIdRef.current) {
         throw new Error("Não foi possível confirmar o projeto guardado. Verifica a ligação e tenta novamente.");
       }
+      setProcessingStage("planning");
       setStatus("A IA está a dividir a narração entre imagens necessárias e cenas de impacto tipográfico…");
       const activeDims = getVideoDimensions(videoFormat);
       const planResponse = await fetch("/api/hybrid/plan", {
@@ -1738,6 +1742,7 @@ export default function HybridVideoWorkspace({
         throw new Error(planParsed.errorMessage || "Não foi possível criar a direção visual.");
       }
       const imageScenes = planParsed.data.scenes.filter(scene => scene.engine === "image");
+      setProcessingStage(imageScenes.length ? "images" : "finalizing");
       const imageIds = new Set(imageScenes.map(scene => scene.id));
       const plannedScenes = planParsed.data.scenes.map(scene =>
         imageIds.has(scene.id) ? { ...scene, imageStatus: "queued" as const } :
@@ -1804,6 +1809,7 @@ export default function HybridVideoWorkspace({
         });
         await Promise.all(workers);
       }
+      setProcessingStage("finalizing");
       setCurrent(0);
       if (autoYoutubePackRef.current) {
         setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
@@ -1811,6 +1817,7 @@ export default function HybridVideoWorkspace({
       } else {
         setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. Vídeo pronto para pré-visualização.`);
       }
+      setProcessingStage("completed");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao criar o vídeo no Ohóna vídeo.");
       setStatus("");
@@ -3050,7 +3057,20 @@ export default function HybridVideoWorkspace({
                     }
                   />
 
-                  {scenes.length === 0 && (
+                  {scenes.length === 0 && (audio && words.length > 0 ? (
+                    <HybridProcessingRoadmap
+                      stage={processingStage}
+                      imageProgress={imageProgress}
+                      busy={busy}
+                      hasError={Boolean(error)}
+                      audioName={audio.name}
+                      durationLabel={stamp(duration)}
+                      formatLabel={canvasDims.aspectLabel}
+                      exportQuality={exportQuality}
+                      onStart={() => void createVideo()}
+                      onRestore={() => void restoreSavedImages()}
+                    />
+                  ) : (
                     <div
                       className={`relative w-full overflow-hidden bg-gradient-to-br from-indigo-950 via-slate-900 to-amber-900 ${
                         videoFormat === "vertical"
@@ -3170,7 +3190,7 @@ export default function HybridVideoWorkspace({
                         </div>
                       </div>
                     </div>
-                  )}
+                  ))}
                 </div>
 
                 {/* Barra de reprodução integrada no fundo do leitor */}
