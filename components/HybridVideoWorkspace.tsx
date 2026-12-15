@@ -1215,10 +1215,55 @@ export default function HybridVideoWorkspace({
       const projectId = parsed.data.project.id;
       try {
         const supabase = createSupabaseBrowserClient();
-        const { error: uploadError } = await supabase.storage
-          .from("hybrid-video-assets")
-          .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
-        if (uploadError) throw new Error("Falha ao enviar o áudio original para o armazenamento: " + uploadError.message);
+        try {
+          const { error: uploadError } = await supabase.storage
+            .from("hybrid-video-assets")
+            .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
+          if (uploadError) {
+            const storageError = new Error(uploadError.message);
+            storageError.name = uploadError.name || "SupabaseStorageError";
+            throw storageError;
+          }
+        } catch (uploadFailure) {
+          const failure = uploadFailure instanceof Error
+            ? uploadFailure
+            : new Error(String(uploadFailure || "Erro desconhecido"));
+          let storageHost = "não identificado";
+          try {
+            const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+            if (configuredUrl) storageHost = new URL(configuredUrl).host;
+          } catch {
+            storageHost = "URL Supabase inválida";
+          }
+          const diagnosticId = crypto.randomUUID();
+          const networkFailure =
+            failure instanceof TypeError ||
+            /failed to fetch|networkerror|load failed|fetch failed/i.test(failure.message);
+          const diagnostic = {
+            diagnosticId,
+            stage: "audio_storage_upload",
+            projectId,
+            bucket: "hybrid-video-assets",
+            storageHost,
+            origin: window.location.origin,
+            online: navigator.onLine,
+            fileSizeBytes: file.size,
+            fileSizeMB: Number((file.size / (1024 * 1024)).toFixed(2)),
+            mimeType: audioMime,
+            fileExtension: file.name.split(".").pop()?.toLowerCase() || "unknown",
+            errorName: failure.name,
+            errorMessage: failure.message,
+            likelyNetworkOrCorsFailure: networkFailure,
+            timestamp: new Date().toISOString(),
+          };
+          console.error("[Ohóna Vídeo] Falha no upload do áudio original", diagnostic, uploadFailure);
+          const explanation = networkFailure
+            ? "O navegador não conseguiu obter uma resposta do Supabase Storage. Verifique a URL pública do Supabase, a ligação de rede e se o domínio da aplicação está autorizado nas configurações de CORS do Storage."
+            : failure.message;
+          throw new Error(
+            `Falha ao enviar o áudio original para o armazenamento. ${explanation} Diagnóstico: ${diagnosticId}.`
+          );
+        }
         videoIdRef.current = projectId;
         try { localStorage.setItem("hybrid-video:last-id", projectId); } catch {}
         setProjectSaveState("saved");
