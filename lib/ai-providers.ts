@@ -171,7 +171,7 @@ export function formatGeminiError(error: unknown, isUserKey = false): Error {
 
   if (isProviderTimeoutError(error)) {
     const formatted = new Error("O modelo demorou além do tempo limite para responder. Tente novamente em instantes.") as Error & { diagnosticCause?: string };
-    formatted.diagnosticCause = raw.slice(0, 1200) || error.name;
+    formatted.diagnosticCause = raw.slice(0, 1200) || String(error);
     return formatted;
   }
 
