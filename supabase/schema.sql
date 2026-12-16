@@ -30,4 +30,5 @@
 --   23. 23_user_api_keys.sql             -> Chaves de API próprias opcionais (Gemini, Claude, OpenAI, NVIDIA, OpenRouter, Groq, Custom)
 --   24. 24_hybrid_video_images.sql       -> Imagens geradas por cena no Ohóna Vídeo
 --   25. 25_user_api_keys_gemini_models.sql -> Modelos Gemini por capacidade e escopo de imagens (Sistema vs Gemini)
+--   26. 29_replicate_image_provider.sql -> Provedor Replicate como primário de imagens (BYOK)
 -- =============================================================================
