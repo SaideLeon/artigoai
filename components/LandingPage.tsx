@@ -10,7 +10,6 @@ import {
   FileText,
   Globe,
   Image as ImageIcon,
-  LogIn,
   Mail,
   Menu,
   Mic,
@@ -25,54 +24,33 @@ import CookieSettingsButton from "@/components/CookieSettingsButton";
 import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import { useTheme } from "@/components/ThemeProvider";
-import { useAuth } from "@/components/AuthProvider";
 import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
-import {
-  FREE_PLAN,
-  SUBSCRIPTION_PLANS,
-  formatBrl,
-  type BillingCycle,
-} from "@/lib/pricing";
-import { LANDING_FAQS } from "@/lib/seo";
 
 // ---------- dados estáticos da landing ----------
 
 const NAV_LINKS = [
   { href: "#inicio", label: "Início" },
-  { href: "#recursos", label: "Recursos de vídeo" },
-  { href: "#resultado", label: "O que vais criar" },
-  { href: "#planos", label: "Planos" },
+  { href: "#demonstracao", label: "Demonstração" },
+  { href: "#incluido", label: "O que está incluído" },
+  { href: "#processo", label: "Como funciona" },
+  { href: "#precos", label: "Preços" },
   { href: "#faq", label: "FAQ" },
-  { href: "#contato", label: "Contato" },
 ] as const;
 
 const VIDEO_FAQS = [
-  {
-    q: "Como começo a criar um vídeo no Ohona Vídeo?",
-    a: "Podes preparar a narração no Estúdio de Áudio e enviá-la diretamente para o Ohona Vídeo, ou iniciar o fluxo de vídeo com um áudio e uma transcrição compatível.",
-  },
-  {
-    q: "Preciso de descarregar o áudio para o voltar a carregar?",
-    a: "Quando utilizas a transferência entre o Estúdio de Áudio e o Ohona Vídeo, o áudio e os dados de legendas podem ser encaminhados diretamente dentro da plataforma.",
-  },
-  {
-    q: "O vídeo é feito apenas com texto animado?",
-    a: "Não. A proposta visual mantém as cenas com imagens como elemento principal. A Kinetic Typography é utilizada para destacar ideias, frases de impacto e citações que merecem atenção.",
-  },
-  {
-    q: "Posso usar o Ohona Vídeo para conteúdos de YouTube?",
-    a: "Sim. O fluxo foi concebido para preparar vídeos e elementos de apoio à publicação no YouTube. A publicação final é feita por ti na plataforma de destino.",
-  },
+  { q: "O que recebo no final?", a: "Recebes um vídeo finalizado em MP4, com roteiro, narração, imagens, trilha sonora, legendas sincronizadas, transições e montagem audiovisual." },
+  { q: "Qual é a duração do vídeo?", a: "O formato padrão é de aproximadamente 12 minutos. A duração e os limites específicos são confirmados nas condições do pacote antes da produção." },
+  { q: "Preciso de escrever o roteiro ou gravar a minha voz?", a: "Não. Envia o tema e as orientações. A produção inclui desenvolvimento do roteiro e narração artificial, sem precisares de gravar a tua voz." },
+  { q: "Os preços incluem o consumo das APIs?", a: "Os preços apresentados nesta fase correspondem à produção com credenciais de API fornecidas pelo cliente. O consumo é faturado diretamente pelo fornecedor na conta do próprio cliente. A modalidade com custos de APIs incluídos será apresentada separadamente quando estiver disponível." },
+  { q: "Posso escolher o formato do vídeo?", a: "Sim. Podes indicar se pretendes formato horizontal ou vertical no pedido. A disponibilidade e as especificações são confirmadas para o pacote escolhido." },
+  { q: "O vídeo é entregue pronto para publicar?", a: "Sim. Após a produção e o controlo de qualidade, entregamos o ficheiro MP4 para descarregares e publicares no teu canal." },
 ] as const;
 
 // ---------- componente ----------
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
-  const { user, signInWithGoogle } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [styleShowcaseUrls, setStyleShowcaseUrls] = useState<
     Partial<Record<EstiloImagemId, string>>
@@ -130,25 +108,13 @@ export default function LandingPage() {
       ? styleShowcaseUrls[previewStyleId]
       : undefined;
 
-  const allFaqs = useMemo(
-    () => [...VIDEO_FAQS, ...LANDING_FAQS],
-    []
-  );
-
-  async function handleLogin() {
-    setSigningIn(true);
-    try {
-      await signInWithGoogle();
-    } finally {
-      setSigningIn(false);
-    }
-  }
+  const allFaqs = useMemo(() => VIDEO_FAQS, []);
 
   return (
     <div className="min-h-screen bg-[#F4F6FB] text-[#1E2448] dark:bg-[#0B0E1F] dark:text-slate-100 font-[family-name:var(--font-jakarta,'Plus_Jakarta_Sans')]">
       {/* ANNOUNCEMENT */}
       <div className="bg-[#1E2448] text-white text-center text-xs sm:text-sm py-2 px-4">
-        🎬 Cria vídeos para o teu canal sem passar horas a editar.
+        🎬 Produção audiovisual completa · Do tema ao vídeo finalizado
       </div>
 
       {/* NAV */}
@@ -180,30 +146,12 @@ export default function LandingPage() {
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
 
-            {user ? (
-              <Link
-                href="/studio"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
-              >
-                Abrir Estúdio <ArrowRight className="size-4" />
-              </Link>
-            ) : (
-              <>
-                <button
-                  onClick={handleLogin}
-                  disabled={signingIn}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm font-bold px-3.5 py-2.5 hover:border-[#5B4AF4] transition"
-                >
-                  <LogIn className="size-4" /> Entrar
-                </button>
-                <Link
-                  href="/studio"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
-                >
-                  Começar grátis
-                </Link>
-              </>
-            )}
+            <a
+              href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
+            >
+              Encomendar vídeo <ArrowRight className="size-4" />
+            </a>
 
             <button
               className="md:hidden size-9 inline-flex items-center justify-center"
@@ -231,30 +179,30 @@ export default function LandingPage() {
         <div className="max-w-6xl maximize-container mx-auto px-5 grid lg:grid-cols-[1.02fr_0.98fr] gap-12 items-center">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">
-              <Sparkles className="size-3.5" /> Ohona Vídeo · criação audiovisual com IA
+              <Sparkles className="size-3.5" /> Serviço de produção audiovisual
             </span>
             <h1 className="mt-5 text-4xl sm:text-5xl lg:text-[58px] font-extrabold tracking-tight leading-[1.08]">
               A tua próxima ideia merece ser um <span className="text-[#5B4AF4]">vídeo.</span>
             </h1>
             <p className="mt-5 text-lg text-slate-600 dark:text-slate-300 max-w-xl">
-              Cria vídeos completos para o YouTube a partir das tuas ideias e narrações. Recebe uma sequência visual organizada, com imagens, movimentos cinematográficos, música e textos animados — sem precisares de editar cena por cena.
+              Transformamos o teu tema num vídeo completo, com roteiro original, narração, imagens, música, legendas e edição. Tu apresentas a ideia. Nós tratamos de toda a produção e entregamos o ficheiro final em MP4, pronto para publicar.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
-                Criar o meu vídeo <ArrowRight className="size-4" />
-              </Link>
-              <a href="#como-funciona" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
-                Ver o que podes criar
+              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+                Encomendar o meu vídeo <ArrowRight className="size-4" />
+              </a>
+              <a href="#demonstracao" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
+                Ver uma demonstração
               </a>
             </div>
             <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600 dark:text-slate-400">
-              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Cenas visuais com IA</span>
-              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Legendas sincronizadas</span>
-              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Preparação para YouTube</span>
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Roteiro e narração incluídos</span>
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Edição e legendas sincronizadas</span>
+              <span className="inline-flex items-center gap-2"><Check className="size-4 text-[#5B4AF4]" /> Entrega em MP4</span>
             </div>
           </div>
 
-          <div className="relative">
+          <div id="demonstracao" className="relative scroll-mt-24">
             <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-[#5B4AF4]/20 via-violet-400/10 to-transparent blur-2xl" />
             <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-[#11152d] shadow-[0_24px_80px_rgba(30,36,72,0.22)] text-white">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -293,30 +241,30 @@ export default function LandingPage() {
       {/* VIDEO VALUE STRIP */}
       <div className="border-y border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5 py-5 flex flex-wrap items-center justify-around gap-5 text-sm font-bold">
-          <div className="flex items-center gap-2"><Mic className="size-5 text-[#5B4AF4]" /> Áudio ou texto como ponto de partida</div>
-          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Cenas visuais geradas por IA</div>
+          <div className="flex items-center gap-2"><Mic className="size-5 text-[#5B4AF4]" /> Roteiro criado a partir do teu tema</div>
+          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Imagens pensadas para cada cena</div>
           <div className="flex items-center gap-2"><FileText className="size-5 text-[#5B4AF4]" /> Legendas sincronizadas</div>
-          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> Destaques em Kinetic Typography</div>
+          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> Ritmo visual, efeitos e transições</div>
         </div>
       </div>
 
       {/* VIDEO FEATURES */}
 
-      <section id="recursos" className="py-20">
+      <section id="incluido" className="py-20">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
-            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que podes criar</span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Mais do que juntar imagens: construir uma narrativa visual.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">O Ohona Vídeo organiza a narração em cenas e combina recursos visuais para que o vídeo acompanhe a mensagem, em vez de apresentar apenas uma sequência genérica de imagens.</p>
+            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O que está incluído</span>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Recebe o vídeo completo. Não apenas ficheiros separados.</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">Cada encomenda percorre um processo de produção audiovisual para transformar o tema numa narrativa coerente, com som e imagem sincronizados.</p>
           </div>
           <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
-              {icon: Mic,title:"Parte da tua narração",desc:"Usa o áudio preparado no Estúdio de Áudio ou fornece um áudio e respetivas legendas para iniciar o projeto."},
-              {icon: ImageIcon,title:"Cenas cinematográficas",desc:"O motor visual planeia cenas e gera imagens para acompanhar mudanças de assunto, contexto e emoção."},
-              {icon: FileText,title:"Legendas alinhadas",desc:"A transcrição e os timestamps ajudam a manter as palavras sincronizadas com a linha temporal do vídeo."},
-              {icon: Sparkles,title:"Kinetic Typography",desc:"Dá destaque visual a ideias-chave, frases de impacto e citações literais, sem transformar o vídeo inteiro em slides de texto."},
-              {icon: Palette,title:"Ritmo e identidade visual",desc:"Combina imagens, tipografia e trilha sonora para criar uma experiência audiovisual coerente."},
-              {icon: Globe,title:"Preparado para publicar",desc:"Organiza o resultado e os elementos de apoio para facilitar a publicação no YouTube e a adaptação a redes sociais."},
+              {icon: FileText,title:"Roteiro original",desc:"Desenvolvemos uma estrutura narrativa a partir do tema, objetivo e orientações que enviares."},
+              {icon: Mic,title:"Narração completa",desc:"Produzimos a narração em voz artificial, sem precisares de gravar a tua própria voz."},
+              {icon: ImageIcon,title:"Até 80 imagens",desc:"Criamos imagens para ilustrar as cenas e acompanhar o conteúdo de forma visualmente coerente."},
+              {icon: Palette,title:"Trilha sonora e efeitos",desc:"Adicionamos música de fundo, transições e efeitos para dar ritmo à narrativa."},
+              {icon: Sparkles,title:"Legendas sincronizadas",desc:"As legendas acompanham a narração e ajudam o público a seguir o conteúdo."},
+              {icon: Globe,title:"Montagem e entrega MP4",desc:"Organizamos as cenas, renderizamos o vídeo e verificamos o ficheiro antes da entrega."},
             ].map(({icon:Icon,title,desc})=>(
               <article key={title} className="rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-6 transition hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(30,36,72,0.08)]">
                 <div className="size-11 rounded-xl bg-[#5B4AF4]/10 text-[#5B4AF4] flex items-center justify-center mb-4"><Icon className="size-5"/></div>
@@ -335,10 +283,10 @@ export default function LandingPage() {
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-white/10 text-white text-xs font-bold px-3 py-1.5">
-              <Palette className="size-3.5 mr-1.5" /> 6 estilos visuais
+              <Palette className="size-3.5 mr-1.5" /> Possibilidades visuais
             </span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Explore os estilos visuais disponíveis</h2>
-            <p className="mt-3 text-slate-300">Veja exemplos de estilos de imagem disponíveis no ecossistema de criação.</p>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolhe a linguagem visual da tua história</h2>
+            <p className="mt-3 text-slate-300">Estes exemplos ilustram algumas das direções visuais disponíveis. O vídeo demonstrativo acima mostra como os elementos são reunidos numa peça audiovisual.</p>
           </div>
 
           <div className="mt-11 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -432,30 +380,60 @@ export default function LandingPage() {
       </section>
 
       {/* OFERTA — FOCO NO RESULTADO */}
-      <section id="resultado" className="py-20 bg-white dark:bg-white/[0.02]">
+      <section id="processo" className="py-20 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-10 items-center">
             <div>
-              <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">O teu canal merece consistência</span>
-              <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Publica vídeos com aspeto profissional. Sem passar horas na edição.</h2>
-              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Transforma uma narração numa experiência visual completa: cenas ilustradas, ritmo cinematográfico, música e palavras que ganham vida no ecrã.</p>
+              <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
+              <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Tu explicas o que imaginas. Nós cuidamos de cada etapa.</h2>
+              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Um processo simples, desde a escolha do tema até à entrega do vídeo finalizado.</p>
               <div className="mt-7 grid sm:grid-cols-2 gap-3 text-sm">
                 {[
-                  "Vídeos para canais de YouTube",
-                  "Histórias, reflexões e meditações",
-                  "Conteúdo motivacional e educativo",
-                  "Narrativas com imagens e texto animado",
+                  "1. Escolhe o pacote e o formato",
+                  "2. Envia o tema e as tuas orientações",
+                  "3. Produzimos e revemos o vídeo",
+                  "4. Recebe o MP4 pronto para publicar",
                 ].map((item) => <div key={item} className="flex items-center gap-2 rounded-xl bg-[#F4F6FB] dark:bg-white/[0.04] p-3"><Check className="size-4 shrink-0 text-[#5B4AF4]" />{item}</div>)}
               </div>
             </div>
             <div className="rounded-3xl border border-[#5B4AF4]/20 bg-gradient-to-br from-[#5B4AF4]/10 to-violet-400/5 p-7 sm:p-9">
-              <p className="text-sm font-bold text-[#5B4AF4] uppercase tracking-wider">Oferta de lançamento</p>
-              <div className="mt-3 flex items-end gap-2"><span className="text-5xl sm:text-6xl font-extrabold tracking-tight">R$ 5</span><span className="pb-2 text-slate-500 dark:text-slate-400 font-semibold">/ mês</span></div>
-              <p className="mt-3 text-slate-600 dark:text-slate-300">Acede ao estúdio que transforma as tuas ideias em vídeos. Utiliza as tuas próprias chaves de IA e escolhe os modelos que preferires, conforme a compatibilidade disponível.</p>
-              <Link href="/studio?tab=hybrid" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Quero criar os meus vídeos <ArrowRight className="size-4" /></Link>
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">As chamadas às APIs externas são feitas com as tuas próprias credenciais e podem estar sujeitas aos limites ou custos dos respetivos fornecedores.</p>
+              <p className="text-sm font-bold text-[#5B4AF4] uppercase tracking-wider">Formato padrão</p>
+              <div className="mt-3 text-4xl sm:text-5xl font-extrabold tracking-tight">≈ 12 min</div>
+              <p className="mt-2 text-sm font-semibold text-slate-500 dark:text-slate-400">Até 80 imagens · Entrega em MP4</p>
+              <p className="mt-4 text-slate-600 dark:text-slate-300">O pacote padrão combina roteiro, voz, imagens, trilha sonora, legendas e edição. A duração, o formato e os limites são confirmados no momento da encomenda.</p>
+              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Solicitar uma encomenda <ArrowRight className="size-4" /></a>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Os preços atuais aplicam-se à produção com credenciais de API fornecidas pelo cliente. O consumo é pago diretamente pelo cliente ao fornecedor.</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="precos" className="py-20 bg-[#F4F6FB] dark:bg-[#0B0E1F]">
+        <div className="max-w-6xl maximize-container mx-auto px-5">
+          <div className="text-center max-w-2xl mx-auto">
+            <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Preços por encomenda</span>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolhe quantos vídeos precisas.</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">Sem mensalidades obrigatórias. Pagas apenas pelos vídeos que encomendas.</p>
+          </div>
+          <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[
+              {name:"Individual",count:"1 vídeo",price:"US$ 5",note:"Para experimentar",featured:false},
+              {name:"Criador",count:"5 vídeos",price:"US$ 22",note:"US$ 4,40 por vídeo",featured:false},
+              {name:"Profissional",count:"10 vídeos",price:"US$ 40",note:"US$ 4 por vídeo",featured:true},
+              {name:"Agência",count:"25 vídeos",price:"US$ 90",note:"US$ 3,60 por vídeo",featured:false},
+            ].map((plan) => (
+              <article key={plan.name} className={`relative flex flex-col rounded-2xl bg-white dark:bg-white/[0.04] border p-6 ${plan.featured ? "border-2 border-[#5B4AF4] shadow-[0_16px_40px_rgba(91,74,244,0.15)]" : "border-slate-200 dark:border-white/10"}`}>
+                {plan.featured && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#5B4AF4] px-3 py-1 text-xs font-bold text-white">Mais escolhido</span>}
+                <h3 className="font-bold text-lg">{plan.name}</h3>
+                <p className="mt-1 text-sm text-slate-500">{plan.count}</p>
+                <p className="mt-5 text-3xl font-extrabold">{plan.price}</p>
+                <p className="mt-1 text-xs font-semibold text-[#5B4AF4]">{plan.note}</p>
+                <p className="mt-4 flex-1 text-sm text-slate-600 dark:text-slate-300">Produção completa com roteiro, narração, imagens, música, legendas, edição e entrega em MP4.</p>
+                <a href={`mailto:contato@artificializar.site?subject=${encodeURIComponent("Encomenda de "+plan.count)}`} className={`mt-6 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition ${plan.featured ? "bg-[#5B4AF4] text-white hover:bg-[#4535d9]" : "border border-slate-200 dark:border-white/10 hover:border-[#5B4AF4]"}`}>Encomendar <ArrowRight className="size-4" /></a>
+              </article>
+            ))}
+          </div>
+          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">Preços experimentais para a modalidade com APIs do cliente. O consumo das APIs é cobrado separadamente pelo fornecedor. A modalidade com APIs incluídas terá preços próprios.</p>
         </div>
       </section>
 
@@ -497,16 +475,11 @@ export default function LandingPage() {
       <section className="py-16">
         <div className="max-w-5xl maximize-container mx-auto px-5">
           <div className="rounded-3xl bg-gradient-to-br from-[#5B4AF4] to-[#7a68ff] text-white text-center p-12 shadow-[0_24px_60px_rgba(91,74,244,0.3)]">
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">A tua próxima ideia pode ser o teu próximo vídeo.</h2>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">A tua próxima ideia merece ser um vídeo.</h2>
             <p className="mt-4 text-[#e7e4ff] max-w-xl mx-auto">
-              Entra no estúdio, prepara a tua narração e começa a construir um vídeo com cenas visuais, legendas e destaques. Consulta os limites disponíveis na plataforma.
+              Tu trazes a ideia. Nós desenvolvemos o roteiro, produzimos a narração, criamos as cenas, montamos e revemos o vídeo antes da entrega.
             </p>
-            <Link
-              href="/studio?tab=hybrid"
-              className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition"
-            >
-              Abrir o Ohona Vídeo <ArrowRight className="size-4" />
-            </Link>
+            <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition">Quero encomendar um vídeo <ArrowRight className="size-4" /></a>
           </div>
         </div>
       </section>
@@ -521,13 +494,14 @@ export default function LandingPage() {
                 Ohona Vídeo
               </Link>
               <p className="mt-3.5 text-sm max-w-xs">
-                Vídeos cinematográficos para YouTube a partir das tuas ideias. O estúdio de artigos continua disponível como ferramenta complementar, incluindo os fluxos de publicação já existentes.
+                Produzimos vídeos completos a partir das tuas ideias, com roteiro, narração, imagens, música, legendas e edição. Tu trazes o tema. Nós entregamos o vídeo.
               </p>
             </div>
             <FooterCol title="Produto" links={[
-              { href: "#recursos", label: "Recursos de vídeo" },
-              { href: "#resultado", label: "Como criar vídeos" },
-              { href: "#planos", label: "Planos" },
+              { href: "#incluido", label: "O que está incluído" },
+              { href: "#processo", label: "Como funciona" },
+              { href: "#precos", label: "Preços" },
+              { href: "#demonstracao", label: "Demonstração" },
               { href: "#faq", label: "FAQ" },
             ]} />
             <FooterCol title="Empresa" links={[
@@ -548,7 +522,7 @@ export default function LandingPage() {
           </div>
 
           <div className="border-t border-white/10 pt-6 flex flex-wrap justify-between gap-3 text-xs">
-            <span>© 2026 Ohona Vídeo</span>
+            <span>© 2026 Ohona · Produção audiovisual</span>
             <div className="flex items-center gap-3">
               <PWAInstallButton />
               <CookieSettingsButton />
@@ -605,71 +579,6 @@ export default function LandingPage() {
 }
 
 // ---------- subcomponentes ----------
-
-function PlanCard({
-  nome,
-  desc,
-  preco,
-  periodo,
-  rodape,
-  recursos,
-  ctaLabel,
-  ctaHref,
-  destaque,
-}: {
-  nome: string;
-  desc: string;
-  preco: string;
-  periodo: string;
-  rodape: string;
-  recursos: readonly string[];
-  ctaLabel: string;
-  ctaHref: string;
-  destaque?: boolean;
-}) {
-  return (
-    <div
-      className={`relative flex flex-col rounded-2xl p-6 bg-white dark:bg-white/[0.04] border transition ${
-        destaque
-          ? "border-2 border-[#5B4AF4] shadow-[0_20px_50px_rgba(91,74,244,0.18)]"
-          : "border-slate-200 dark:border-white/10"
-      }`}
-    >
-      {destaque && (
-        <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#5B4AF4] text-white text-xs font-bold px-4 py-1 rounded-full whitespace-nowrap">
-          Mais popular
-        </span>
-      )}
-      <h3 className="text-lg font-bold">{nome}</h3>
-      <p className="text-xs text-slate-500 mt-1 min-h-[2.5rem]">{desc}</p>
-      <div className="mt-3">
-        <span className="text-3xl font-extrabold">{preco}</span>
-        <span className="text-sm text-slate-500 font-semibold">{periodo}</span>
-      </div>
-      <div className="text-xs font-semibold text-[#5B4AF4] min-h-[1.1rem]">{rodape}</div>
-
-      <ul className="mt-5 space-y-2 flex-1">
-        {recursos.map((r) => (
-          <li key={r} className="text-sm text-slate-600 dark:text-slate-300 pl-6 relative">
-            <Check className="size-4 text-[#5B4AF4] absolute left-0 top-0.5" />
-            {r}
-          </li>
-        ))}
-      </ul>
-
-      <Link
-        href={ctaHref}
-        className={`mt-6 inline-flex items-center justify-center gap-2 rounded-xl font-bold py-3 transition ${
-          destaque
-            ? "bg-[#5B4AF4] hover:bg-[#4535d9] text-white"
-            : "bg-white dark:bg-white/[0.06] border border-slate-200 dark:border-white/10 hover:border-[#5B4AF4]"
-        }`}
-      >
-        {ctaLabel}
-      </Link>
-    </div>
-  );
-}
 
 function FooterCol({
   title,
