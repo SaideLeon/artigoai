@@ -421,6 +421,9 @@ export default function UserApiKeysSettingsPanel({
           transcribeModelOverride: draft.transcribeModelOverride.trim(),
           baseUrl: draft.baseUrl.trim(),
           isActive: draft.isActive,
+          ...(provider === "replicate" && draft.isActive
+            ? { preferences: { preferredImageProvider: "replicate" } }
+            : {}),
         }),
       });
       const parsed = await parseApiJsonResponse<UserApiKeysStateResponse>(res);
@@ -1057,7 +1060,7 @@ export default function UserApiKeysSettingsPanel({
                     {openAiSaved?.hasKey ? " (Configurada)" : ""}
                   </option>
                   <option value="replicate">
-                    Replicate (FLUX 1.1 Pro)
+                    Replicate (FLUX 1.1 Pro / Schnell)
                     {savedByProvider.get("replicate")?.hasKey ? " (Configurada)" : ""}
                   </option>
                 </select>
@@ -1944,6 +1947,7 @@ export default function UserApiKeysSettingsPanel({
                           </div>
                         ) : (
                           <div className="space-y-3">
+                            {entry.capabilities.includes("text") && (
                             <div>
                               <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                                 Modelo preferido de Texto (opcional)
@@ -1995,6 +1999,7 @@ export default function UserApiKeysSettingsPanel({
                                 </div>
                               )}
                             </div>
+                            )}
 
                             {supportsCustomImageModel && (
                               <div>
@@ -2059,7 +2064,9 @@ export default function UserApiKeysSettingsPanel({
 
                         <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                           <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                            Manter este provedor ativo ao guardar
+                            {entry.id === "replicate"
+                              ? "Ativar Replicate e defini-la como provedora principal de imagens ao guardar"
+                              : "Manter este provedor ativo ao guardar"}
                           </span>
                           <button
                             type="button"
