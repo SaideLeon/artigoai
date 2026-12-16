@@ -58,6 +58,67 @@ function makePng(
 }
 
 describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas", () => {
+  test("usa Replicate como primeira tentativa e não recorre a outro provedor", async () => {
+    const realPng = makePng(128, 128, (x, y) => [20 + (x % 180), 80 + (y % 120), 190]);
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push(url);
+      if (url.includes("api.replicate.com/v1/models/black-forest-labs/flux-1.1-pro/predictions")) {
+        return new Response(JSON.stringify({ status: "succeeded", output: "https://replicate.delivery/test.webp" }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://replicate.delivery/test.webp") {
+        const imageBytes = new Uint8Array(realPng.length);
+        imageBytes.set(realPng);
+        return new Response(imageBytes.buffer, { status: 200, headers: { "Content-Type": "image/png" } });
+      }
+      throw new Error(`Provedor inesperado chamado: ${url}`);
+    }) as typeof fetch;
+
+    try {
+      const out = await generateImageWithProvider("Cena cinematográfica", {
+        provider: "replicate", apiKey: "r8_test_token",
+        model: "black-forest-labs/flux-1.1-pro",
+        imageModel: "black-forest-labs/flux-1.1-pro",
+        baseUrl: "https://api.replicate.com/v1",
+      });
+      assert.equal(out.provedor, "replicate");
+      assert.equal(out.usedOwnKey, true);
+      assert.equal(out.modelo, "black-forest-labs/flux-1.1-pro");
+      assert.equal(calls.length, 2);
+      assert.match(calls[0], /api\.replicate\.com/);
+      assert.match(calls[1], /replicate\.delivery/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("não faz fallback quando o provedor Replicate selecionado falha", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push(url);
+      return new Response(JSON.stringify({ detail: "invalid token" }), { status: 401, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+
+    try {
+      await assert.rejects(
+        () => generateImageWithProvider("Cena", {
+          provider: "replicate", apiKey: "r8_invalid_token",
+          model: "black-forest-labs/flux-1.1-pro",
+          imageModel: "black-forest-labs/flux-1.1-pro",
+          baseUrl: "https://api.replicate.com/v1",
+        }),
+        /Replicate retornou HTTP 401/
+      );
+      assert.equal(calls.length, 1);
+      assert.match(calls[0], /api\.replicate\.com/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
   test("detecta PNG totalmente preto (#000000) e rejeita payload", () => {
     const blackPng = makePng(128, 128, () => [0, 0, 0]);
     const check = isSolidBlackOrBlankImageBuffer(blackPng);

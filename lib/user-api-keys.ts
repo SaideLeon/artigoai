@@ -861,7 +861,7 @@ export async function resolveUserRuntimeKeysForUser(
       true
     );
 
-  if (prefsError || keysError || !keysData || keysData.length === 0) {
+  if (prefsError || keysError || !keysData || (!keysData.length && !prefsData)) {
     return null;
   }
 
@@ -971,10 +971,6 @@ export async function resolveUserRuntimeKeysForUser(
     }
   }
 
-  if (Object.keys(activeProviders).length === 0) {
-    return null;
-  }
-
   return {
     userId,
     preferences,
@@ -1007,7 +1003,11 @@ export function pickUserTextProvider(
 ): ResolvedUserProviderCredential | null {
   if (!runtime) return null;
   const pref = runtime.preferences.preferredTextProvider;
-  if (pref !== "auto" && runtime.activeProviders[pref]) {
+  if (
+    pref !== "auto" &&
+    USER_API_PROVIDER_MAP[pref]?.capabilities.includes("text") &&
+    runtime.activeProviders[pref]
+  ) {
     return runtime.activeProviders[pref] ?? null;
   }
   for (const id of TEXT_AUTO_PRIORITY) {
@@ -1495,6 +1495,19 @@ export async function testProviderApiKeyConnection(params: {
   }
 
   try {
+    if (params.provider === "replicate") {
+      const res = await fetch("https://api.replicate.com/v1/account", {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        return { ok: false, error: `Replicate retornou HTTP ${res.status}: ${body.slice(0, 180) || "verifique o token."}` };
+      }
+      return { ok: true, message: "Token Replicate validado com sucesso. FLUX 1.1 Pro está disponível para geração de imagens." };
+    }
+
     if (params.provider === "gemini") {
       const cleanModel = model || catalog.defaultModel;
       const isSpecializedModel =
