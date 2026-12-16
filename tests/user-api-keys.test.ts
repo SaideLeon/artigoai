@@ -35,9 +35,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
       "nvidia",
       "openrouter",
       "groq",
+      "replicate",
       "custom",
     ]);
-    assert.equal(USER_API_PROVIDER_CATALOG.length, 7);
+    assert.equal(USER_API_PROVIDER_CATALOG.length, 8);
 
     assert.equal(isValidUserApiProviderId("gemini"), true);
     assert.equal(isValidUserApiProviderId("anthropic"), true);
@@ -45,6 +46,7 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(isValidUserApiProviderId("nvidia"), true);
     assert.equal(isValidUserApiProviderId("openrouter"), true);
     assert.equal(isValidUserApiProviderId("groq"), true);
+    assert.equal(isValidUserApiProviderId("replicate"), true);
     assert.equal(isValidUserApiProviderId("custom"), true);
     assert.equal(isValidUserApiProviderId("invalid"), false);
 
@@ -58,6 +60,7 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(isValidPreferredImageProvider("gemini"), true);
     assert.equal(isValidPreferredImageProvider("nvidia"), true);
     assert.equal(isValidPreferredImageProvider("openai"), true);
+    assert.equal(isValidPreferredImageProvider("replicate"), true);
     assert.equal(isValidPreferredImageProvider("groq"), false);
 
     assert.equal(isValidPreferredAudioProvider("auto"), true);
@@ -254,6 +257,18 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(pickUserResearchProvider(autoRuntime)?.provider, "groq");
     assert.equal(pickUserAudioProvider(autoRuntime)?.provider, "groq");
     assert.equal(pickUserTextProvider(null), null);
+
+    const replicateRuntime: UserRuntimeApiKeys = {
+      userId: "user-replicate",
+      preferences: { useCustomKeys: true, preferredTextProvider: "auto", preferredImageProvider: "replicate" },
+      activeProviders: { replicate: {
+        provider: "replicate", apiKey: "replicate-test-key", model: "black-forest-labs/flux-1.1-pro",
+        imageModel: "black-forest-labs/flux-1.1-pro", baseUrl: "https://api.replicate.com/v1",
+      } },
+    };
+    assert.equal(pickUserImageProvider(replicateRuntime)?.provider, "replicate");
+    assert.equal(pickUserImageProvider(replicateRuntime)?.model, "black-forest-labs/flux-1.1-pro");
+    assert.equal(pickUserTextProvider(replicateRuntime), null);
 
     const openAiOnlyRuntime: UserRuntimeApiKeys = {
       userId: "user-openai-only",
