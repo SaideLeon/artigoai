@@ -241,10 +241,10 @@ export default function LandingPage() {
       {/* VIDEO VALUE STRIP */}
       <div className="border-y border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02]">
         <div className="max-w-6xl maximize-container mx-auto px-5 py-5 flex flex-wrap items-center justify-around gap-5 text-sm font-bold">
-          <div className="flex items-center gap-2"><Mic className="size-5 text-[#5B4AF4]" /> Áudio ou texto como ponto de partida</div>
-          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Cenas visuais geradas por IA</div>
+          <div className="flex items-center gap-2"><Mic className="size-5 text-[#5B4AF4]" /> Roteiro criado a partir do teu tema</div>
+          <div className="flex items-center gap-2"><ImageIcon className="size-5 text-[#5B4AF4]" /> Imagens pensadas para cada cena</div>
           <div className="flex items-center gap-2"><FileText className="size-5 text-[#5B4AF4]" /> Legendas sincronizadas</div>
-          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> Destaques em Kinetic Typography</div>
+          <div className="flex items-center gap-2"><Sparkles className="size-5 text-[#5B4AF4]" /> Ritmo visual, efeitos e transições</div>
         </div>
       </div>
 
