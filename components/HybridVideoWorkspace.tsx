@@ -1425,9 +1425,16 @@ export default function HybridVideoWorkspace({
       await loadAudio(audioFile, undefined, { durationSeconds: Number(project.audio_duration_seconds || 0), words: savedWords.map(word => ({ word: word.w, start: word.ini, end: word.fim })) });
 
       const savedScenes = Array.isArray(project.scenes) ? project.scenes as Scene[] : [];
-      const restoredPause = savedScenes.some(scene => scene.imagePauseReason === "insufficient_credit");
+      const restoredPause = savedScenes.some(scene =>
+        scene.imagePauseReason === "insufficient_credit" && !imageMap.has(scene.id)
+      );
       setImageGenerationPaused(restoredPause);
-      const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined, imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus }));
+      const restoredScenes = savedScenes.map(scene => ({
+        ...scene,
+        imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined,
+        imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus,
+        imagePauseReason: imageMap.has(scene.id) ? undefined : scene.imagePauseReason,
+      }));
       imageRefs.current = {};
       preparedImageRefs.current = {};
       scenesRef.current = restoredScenes;
