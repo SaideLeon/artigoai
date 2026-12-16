@@ -1454,18 +1454,59 @@ export async function generateGeminiImageDetailed(
   }
 }
 
+async function generateReplicateImageDetailed(
+  prompt: string,
+  options: { apiKey: string; model?: string; width?: number; height?: number }
+): Promise<NvidiaImageOutput> {
+  const apiKey = options.apiKey.trim();
+  if (!apiKey) throw new Error("Informe a sua chave Replicate para gerar imagens.");
+  const model = options.model?.trim() || "black-forest-labs/flux-1.1-pro";
+  if (model !== "black-forest-labs/flux-1.1-pro") throw new Error("Modelo Replicate não suportado. Use black-forest-labs/flux-1.1-pro.");
+  const width = options.width ?? NVIDIA_IMAGE_WIDTH;
+  const height = options.height ?? NVIDIA_IMAGE_HEIGHT;
+  const ratio = width / Math.max(1, height);
+  const aspectRatio = ratio > 1.35 ? "16:9" : ratio < 0.74 ? "9:16" : "1:1";
+  const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-1.1-pro/predictions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Prefer: "wait=45" },
+    body: JSON.stringify({ input: { prompt: prompt.slice(0, 4000), aspect_ratio: aspectRatio, output_format: "webp", output_quality: 80, safety_tolerance: 2, prompt_upsampling: true } }),
+    signal: AbortSignal.timeout(50_000),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { status?: string; output?: string | string[]; error?: string };
+  if (!response.ok) throw new Error(`Replicate retornou HTTP ${response.status}: ${payload.error || "não foi possível criar a previsão."}`);
+  if (payload.status !== "succeeded") throw new Error(`Geração Replicate terminou com estado "${payload.status || "desconhecido"}". ${payload.error || "Verifique a conta e tente novamente."}`);
+  const outputUrl = Array.isArray(payload.output) ? payload.output[0] : payload.output;
+  if (typeof outputUrl !== "string" || !/^https:\/\//i.test(outputUrl)) throw new Error("Replicate não devolveu um endereço de imagem válido.");
+  const imageResponse = await fetch(outputUrl, { signal: AbortSignal.timeout(15_000) });
+  if (!imageResponse.ok) throw new Error(`Falha ao descarregar imagem Replicate (HTTP ${imageResponse.status}).`);
+  const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+  if (!imageBuffer.length || imageBuffer.length > 20 * 1024 * 1024) throw new Error("Imagem Replicate vazia ou superior a 20 MB.");
+  const mime = (imageResponse.headers.get("content-type") || "image/webp").split(";")[0].trim();
+  if (!mime.startsWith("image/")) throw new Error("Replicate devolveu um ficheiro que não é uma imagem.");
+  const uri = `data:${mime};base64,${imageBuffer.toString("base64")}`;
+  const check = inspectImageDataUri(uri);
+  if (!check.valid) throw new Error(check.reason || "A imagem Replicate é inválida.");
+  return { url: uri, modelo: model, width, height };
+}
+
 export async function generateImageWithProvider(
   prompt: string,
   userImageProvider?: ResolvedUserProviderCredential | null,
   options?: { width?: number; height?: number }
 ): Promise<{
   url: string;
-  provedor: "pollinations" | "nvidia" | "openai" | "gemini";
+  provedor: "pollinations" | "nvidia" | "openai" | "gemini" | "replicate";
   modelo: string;
   width: number;
   height: number;
   usedOwnKey: boolean;
 }> {
+  if (userImageProvider?.provider === "replicate") {
+    // Seleção explícita: primeira e única tentativa, sem fallback para outro provedor.
+    const out = await generateReplicateImageDetailed(prompt, { apiKey: userImageProvider.apiKey, model: userImageProvider.imageModel || userImageProvider.model, width: options?.width, height: options?.height });
+    return { url: out.url, provedor: "replicate", modelo: out.modelo, width: out.width, height: out.height, usedOwnKey: true };
+  }
+
   if (userImageProvider?.provider === "gemini") {
     const out = await generateGeminiImageDetailed(prompt, {
       apiKey: userImageProvider.apiKey,
