@@ -330,6 +330,10 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
       path.join(process.cwd(), "supabase", "25_user_api_keys_gemini_models.sql"),
       "utf8"
     );
+    const sqlReplicate = readFileSync(
+      path.join(process.cwd(), "supabase", "29_replicate_image_provider.sql"),
+      "utf8"
+    );
     const schemaIdx = readFileSync(
       path.join(process.cwd(), "supabase", "schema.sql"),
       "utf8"
@@ -352,6 +356,9 @@ describe("Chaves de API Próprias do Utilizador (Opcional · BYOK)", () => {
     assert.equal(/create policy/i.test(sql), false);
     assert.ok(sqlV2.includes("image_model_override"));
     assert.ok(sqlV2.includes("preferred_audio_provider"));
+    assert.ok(sqlReplicate.includes("'replicate'"));
+    assert.ok(sqlReplicate.includes("preferred_image_provider"));
+    assert.ok(schemaIdx.includes("29_replicate_image_provider.sql"));
     assert.ok(schemaIdx.includes("23_user_api_keys.sql"));
     assert.ok(schemaIdx.includes("25_user_api_keys_gemini_models.sql"));
   });
