@@ -94,6 +94,29 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
     }
   });
 
+  test("preserva o detalhe HTTP 402 de crédito insuficiente da Replicate", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      title: "Insufficient credit",
+      detail: "You have insufficient credit to run this model.",
+      status: 402,
+    }), { status: 402, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+
+    try {
+      await assert.rejects(
+        () => generateImageWithProvider("Cena", {
+          provider: "replicate", apiKey: "r8_test_token",
+          model: "black-forest-labs/flux-1.1-pro",
+          imageModel: "black-forest-labs/flux-1.1-pro",
+          baseUrl: "https://api.replicate.com/v1",
+        }),
+        /Replicate retornou HTTP 402: You have insufficient credit/
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test("não faz fallback quando o provedor Replicate selecionado falha", async () => {
     const originalFetch = globalThis.fetch;
     const calls: string[] = [];
