@@ -5,6 +5,7 @@ export const USER_API_PROVIDER_IDS = [
   "nvidia",
   "openrouter",
   "groq",
+  "replicate",
   "custom",
 ] as const;
 
@@ -16,7 +17,8 @@ export type PreferredImageProvider =
   | "system"
   | "gemini"
   | "nvidia"
-  | "openai";
+  | "openai"
+  | "replicate";
 export type PreferredAudioProvider =
   | "auto"
   | "system"
@@ -888,6 +890,21 @@ export const USER_API_PROVIDER_CATALOG: UserApiProviderCatalogEntry[] = [
     docsUrl: "https://console.groq.com/keys",
   },
   {
+    id: "replicate",
+    label: "Replicate (FLUX 1.1 Pro)",
+    shortLabel: "Replicate",
+    description: "Geração de imagens com FLUX 1.1 Pro através da sua própria chave Replicate. Quando selecionado, é o provedor primário de imagens.",
+    capabilities: ["image"],
+    keyPlaceholder: "r8_...",
+    defaultModel: "black-forest-labs/flux-1.1-pro",
+    defaultImageModel: "black-forest-labs/flux-1.1-pro",
+    suggestedModels: [],
+    suggestedImageModels: ["black-forest-labs/flux-1.1-pro"],
+    defaultBaseUrl: "https://api.replicate.com/v1",
+    supportsCustomBaseUrl: false,
+    docsUrl: "https://replicate.com/account/api-tokens",
+  },
+  {
     id: "custom",
     label: "Outro Provedor (Compatível OpenAI)",
     shortLabel: "Outro",
@@ -933,7 +950,8 @@ export function isValidPreferredImageProvider(
     value === "system" ||
     value === "gemini" ||
     value === "nvidia" ||
-    value === "openai"
+    value === "openai" ||
+    value === "replicate"
   );
 }
 
