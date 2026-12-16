@@ -79,8 +79,15 @@ export async function POST(request: Request) {
       method: "POST", headers, body: JSON.stringify({ prompt, plano: body.plano, width: imgWidth, height: imgHeight }),
       cache: "no-store", signal: AbortSignal.timeout(55000),
     });
-    const generated = await generatedResponse.json().catch(() => null) as { url?: unknown; erro?: string; provedor?: string; modelo?: string } | null;
-    if (!generatedResponse.ok || !generated?.url) return NextResponse.json({ erro: generated?.erro || "Falha na geração da imagem." }, { status: generatedResponse.status || 502 });
+    const generated = await generatedResponse.json().catch(() => null) as { url?: unknown; erro?: string; code?: string; provider?: string; provedor?: string; modelo?: string; retryable?: boolean } | null;
+    if (!generatedResponse.ok || !generated?.url) {
+      return NextResponse.json({
+        erro: generated?.erro || "Falha na geração da imagem.",
+        ...(generated?.code ? { code: generated.code } : {}),
+        ...(generated?.provider ? { provider: generated.provider } : {}),
+        ...(generated?.retryable ? { retryable: true } : {}),
+      }, { status: generatedResponse.status || 502 });
+    }
 
     const image = await resolveImage(generated.url);
     const path = user.id + "/hybrid-video/" + videoId + "/" + sceneId + "." + image.ext;

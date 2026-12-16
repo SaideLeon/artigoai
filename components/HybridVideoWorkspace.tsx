@@ -43,12 +43,23 @@ type Scene = {
   environmentIntensity?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
+  imagePauseReason?: "insufficient_credit";
   transition: "cut" | "fade" | "wipe";
   reason: string;
 };
 type Transcription = { words?: WhiteboardWord[]; duration?: number; srtText?: string; provider?: string };
 type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: string; model?: string; diagnostics?: Record<string, unknown> };
-type ImageResponse = { url?: string; erro?: string; provedor?: string; modelo?: string };
+type ImageResponse = { url?: string; erro?: string; code?: string; provider?: string; provedor?: string; modelo?: string };
+
+const IMAGE_CREDIT_PAUSE_MESSAGE =
+  "A geração de imagens foi pausada porque a Replicate informou que não há crédito suficiente na conta para continuar com o FLUX 1.1 Pro. O projeto e as imagens já concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois escolha “Continuar pendentes” para retomar.";
+
+class InsufficientImageCreditError extends Error {
+  constructor() {
+    super(IMAGE_CREDIT_PAUSE_MESSAGE);
+    this.name = "InsufficientImageCreditError";
+  }
+}
 type DirectedScenePart = { id: string; startTime: number; endTime: number; description: string; imagePrompt?: string; cameraMotion?: Scene["cameraMotion"]; cameraDirection?: Scene["cameraDirection"]; cameraIntensity?: number; environmentEffect?: Scene["environmentEffect"]; environmentIntensity?: number; reason?: string };
 type YouTubeMetadata = { title: string; description: string; tags: string[]; provider?: string; model?: string };
 type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
@@ -584,6 +595,7 @@ export default function HybridVideoWorkspace({
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
+  const [imageGenerationPaused, setImageGenerationPaused] = useState(false);
   const [deletingSavedImages, setDeletingSavedImages] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
   const [directorSceneId, setDirectorSceneId] = useState<string | null>(null);
@@ -1413,7 +1425,16 @@ export default function HybridVideoWorkspace({
       await loadAudio(audioFile, undefined, { durationSeconds: Number(project.audio_duration_seconds || 0), words: savedWords.map(word => ({ word: word.w, start: word.ini, end: word.fim })) });
 
       const savedScenes = Array.isArray(project.scenes) ? project.scenes as Scene[] : [];
-      const restoredScenes = savedScenes.map(scene => ({ ...scene, imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined, imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus }));
+      const restoredPause = savedScenes.some(scene =>
+        scene.imagePauseReason === "insufficient_credit" && !imageMap.has(scene.id)
+      );
+      setImageGenerationPaused(restoredPause);
+      const restoredScenes = savedScenes.map(scene => ({
+        ...scene,
+        imageUrl: scene.engine === "image" ? imageMap.get(scene.id) : undefined,
+        imageStatus: scene.engine === "image" ? (imageMap.has(scene.id) ? "ready" as const : "queued" as const) : scene.imageStatus,
+        imagePauseReason: imageMap.has(scene.id) ? undefined : scene.imagePauseReason,
+      }));
       imageRefs.current = {};
       preparedImageRefs.current = {};
       scenesRef.current = restoredScenes;
@@ -1440,7 +1461,13 @@ export default function HybridVideoWorkspace({
       setImageProgress({ done: restoredScenes.filter(scene => scene.imageStatus === "ready").length, total: restoredScenes.filter(scene => scene.engine === "image").length });
       setRestoreProgress({ stage: 5, detail: "A finalizar a abertura do projeto…", audioPercent: 100, imagesDone: imageScenes.length, imagesTotal: imageScenes.length });
       setProjectSaveState("saved");
-      setStatus("Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
+      setStatus(restoredPause
+        ? IMAGE_CREDIT_PAUSE_MESSAGE
+        : "Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
+      if (restoredPause) {
+        setVisualTab("library");
+        setEditorTab("images");
+      }
       requestAnimationFrame(() => renderFrame(0));
       setProjectListOpen(false);
     } catch (e) {
@@ -1831,11 +1858,13 @@ export default function HybridVideoWorkspace({
     stopSoundtrackPreview();
     setBusy(true);
     setError("");
+    setImageGenerationPaused(false);
     setProcessingStage("saving");
     imageRefs.current = {};
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
     setStatus("A confirmar a persistência do projeto antes de iniciar a geração…");
+    let imageGenerationPausedThisRun = false;
     try {
       // Importações do gerador de áudio/legendas e ficheiros ZIP podem chegar
       // antes de a criação do projeto terminar. Garante-a aqui, sem pedir novo upload.
@@ -1920,68 +1949,46 @@ export default function HybridVideoWorkspace({
 
       if (imageScenes.length) {
         setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (até 3 em simultâneo)…`);
-        let completed = 0;
         let cursor = 0;
+        let pausedForCredit = false;
         const workers = Array.from({ length: Math.min(3, imageScenes.length) }, async () => {
-          while (cursor < imageScenes.length) {
+          while (cursor < imageScenes.length && !pausedForCredit) {
             const scene = imageScenes[cursor++];
-            setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "generating" } : item));
-            try {
-              const response = await fetch("/api/hybrid/images", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  prompt: `${scene.imagePrompt || scene.visualGoal}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. Estilo visual: ${getImageStyle(imageStyle).description}. ${notes}`,
-                  plano: planoGeracao,
-                  videoId: videoIdRef.current,
-                  sceneId: scene.id,
-                  startTime: scene.startTime,
-                  endTime: scene.endTime,
-                  format: videoFormat,
-                }),
-                signal: AbortSignal.timeout(90000),
-              });
-              const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
-              if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
-              const imageSource = parsed.data.url;
-              const img = new Image();
-              img.crossOrigin = "anonymous";
-              img.src = imageSource;
-              await new Promise<void>((resolve, reject) => {
-                img.onload = () => resolve();
-                img.onerror = () => reject(new Error("Não foi possível carregar a imagem gerada."));
-              });
-              if (isRenderedImageSolidBlack(img)) {
-                throw new Error("A imagem devolvida está totalmente preta.");
-              }
-              imageRefs.current[scene.id] = img;
-              const currentDims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
-              preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, currentDims.W, currentDims.H);
-              if (!dustBySceneRef.current["global"]) {
-                dustBySceneRef.current["global"] = buildSceneDustParticles("global", currentDims.W, currentDims.H);
-              }
-              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageUrl: imageSource, imageStatus: "ready" } : item));
-              requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
-            } catch (imageError) {
-              setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "kinetic", imageStatus: "error" } : item));
-              setError(imageError instanceof Error ? imageError.message : "Falha ao gerar uma imagem.");
-            } finally {
-              completed++;
-              setImageProgress({ done: completed, total: imageScenes.length });
+            setStatus(`A gerar imagem ${Math.min(cursor, imageScenes.length)}/${imageScenes.length} — cena ${scene.id}.`);
+            const result = await generateOneSceneImage(scene);
+            if (result === "paused") {
+              pausedForCredit = true;
+              break;
             }
+            setImageProgress({
+              done: imageScenes.filter(item => scenesRef.current.find(current => current.id === item.id)?.imageStatus === "ready").length,
+              total: imageScenes.length,
+            });
           }
         });
         await Promise.all(workers);
+        if (pausedForCredit) {
+          imageGenerationPausedThisRun = true;
+          await persistImageGenerationPause();
+          setProcessingStage("images");
+          setError("");
+          setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+        }
       }
-      setProcessingStage("finalizing");
-      setCurrent(0);
-      if (autoYoutubePackRef.current) {
-        setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
-        void generateYoutubeAssets();
-      } else {
-        setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. Vídeo pronto para pré-visualização.`);
+
+      if (!imageGenerationPausedThisRun) {
+        setProcessingStage("finalizing");
+        setCurrent(0);
+        if (autoYoutubePackRef.current) {
+          setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. A preparar o pacote de publicação do YouTube…`);
+          void generateYoutubeAssets();
+        } else if (!imageScenes.length) {
+          setStatus("Preparação concluída. Vídeo pronto para pré-visualização.");
+        } else {
+          setStatus(`Preparação concluída: ${imageScenes.length} imagens solicitadas. Vídeo pronto para pré-visualização.`);
+        }
+        setProcessingStage("completed");
       }
-      setProcessingStage("completed");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao criar o vídeo no Ohóna vídeo.");
       setStatus("");
@@ -1990,9 +1997,15 @@ export default function HybridVideoWorkspace({
     }
   }
 
-  async function generateOneSceneImage(scene: Scene) {
+  async function generateOneSceneImage(scene: Scene): Promise<"ready" | "failed" | "paused"> {
     const activeDims = getVideoDimensions(videoFormatRef.current);
-    setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageStatus: "generating" } : item));
+    setScenes(currentList => {
+      const next = currentList.map(item => item.id === scene.id
+        ? { ...item, engine: "image" as const, imageStatus: "generating" as const, imagePauseReason: undefined }
+        : item);
+      scenesRef.current = next;
+      return next;
+    });
     try {
       const response = await fetch("/api/hybrid/images", {
         method: "POST",
@@ -2009,6 +2022,9 @@ export default function HybridVideoWorkspace({
         signal: AbortSignal.timeout(90000),
       });
       const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
+      if (parsed.status === 402 || parsed.code === "PROVIDER_INSUFFICIENT_CREDIT") {
+        throw new InsufficientImageCreditError();
+      }
       if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
       const imageSource = parsed.data.url;
       const img = new Image();
@@ -2022,14 +2038,65 @@ export default function HybridVideoWorkspace({
       imageRefs.current[scene.id] = img;
       preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
       if (!dustBySceneRef.current["global"]) dustBySceneRef.current["global"] = buildSceneDustParticles("global", activeDims.W, activeDims.H);
-      setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageUrl: imageSource, imageStatus: "ready" } : item));
+      setScenes(currentList => {
+        const next = currentList.map(item => item.id === scene.id
+          ? { ...item, engine: "image" as const, imageUrl: imageSource, imageStatus: "ready" as const, imagePauseReason: undefined }
+          : item);
+        scenesRef.current = next;
+        return next;
+      });
       requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
-      return true;
+      return "ready";
     } catch (imageError) {
-      setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, engine: "image", imageStatus: "error" } : item));
+      if (imageError instanceof InsufficientImageCreditError) {
+        setScenes(currentList => {
+          const next = currentList.map(item => item.id === scene.id
+            ? { ...item, engine: "image" as const, imageStatus: "queued" as const, imagePauseReason: "insufficient_credit" as const }
+            : item);
+          scenesRef.current = next;
+          return next;
+        });
+        setImageGenerationPaused(true);
+        setError("");
+        setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+        return "paused";
+      }
+      setScenes(currentList => {
+        const next = currentList.map(item => item.id === scene.id
+          ? { ...item, engine: "image" as const, imageStatus: "error" as const, imagePauseReason: undefined }
+          : item);
+        scenesRef.current = next;
+        return next;
+      });
       setError(`Cena ${scene.id}: ${imageError instanceof Error ? imageError.message : "Falha ao gerar imagem."}`);
-      return false;
+      return "failed";
     }
+  }
+
+  async function persistImageGenerationPause() {
+    const projectId = videoIdRef.current;
+    if (!projectId) throw new Error("Não foi possível identificar o projeto para guardar o ponto de pausa.");
+    const pausedScenes = scenesRef.current.map(scene =>
+      scene.engine === "image" && !scene.imageUrl
+        ? { ...scene, imageStatus: "queued" as const, imagePauseReason: "insufficient_credit" as const }
+        : scene
+    );
+    scenesRef.current = pausedScenes;
+    setScenes(pausedScenes);
+    const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenes: pausedScenes }),
+    });
+    const parsed = await parseApiJsonResponse<{ saved?: boolean }>(response);
+    if (!parsed.ok || !parsed.data?.saved) {
+      setProjectSaveState("error");
+      throw new Error(parsed.errorMessage || "A geração foi pausada, mas não foi possível confirmar a gravação do ponto de retoma no banco de dados.");
+    }
+    setProjectSaveState("saved");
+    setImageGenerationPaused(true);
+    setVisualTab("library");
+    setEditorTab("images");
   }
 
 
@@ -2087,10 +2154,15 @@ export default function HybridVideoWorkspace({
     setStatus(`A gerar novamente a imagem da cena ${scene.id}…`);
     try {
       const latestScene = scenesRef.current.find(item => item.id === scene.id) || scene;
-      const succeeded = await generateOneSceneImage(latestScene);
-      setStatus(succeeded
-        ? `Imagem da cena ${scene.id} regenerada e atualizada na biblioteca.`
-        : `Não foi possível regenerar a imagem da cena ${scene.id}. Pode tentar novamente.`);
+      const result = await generateOneSceneImage(latestScene);
+      if (result === "paused") {
+        await persistImageGenerationPause();
+        setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+      } else {
+        setStatus(result === "ready"
+          ? `Imagem da cena ${scene.id} regenerada e atualizada na biblioteca.`
+          : `Não foi possível regenerar a imagem da cena ${scene.id}. Pode tentar novamente.`);
+      }
     } finally {
       setImageQueueBusy(false);
     }
@@ -2117,25 +2189,41 @@ export default function HybridVideoWorkspace({
     }
     setImageQueueBusy(true);
     setError("");
-    setImageProgress({ done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: scenes.filter(s => s.engine === "image").length });
+    setImageGenerationPaused(false);
+    const resumedScenes = scenesRef.current.map(scene => ({ ...scene, imagePauseReason: undefined }));
+    scenesRef.current = resumedScenes;
+    setScenes(resumedScenes);
+    setImageProgress({ done: resumedScenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: resumedScenes.filter(s => s.engine === "image").length });
     let succeeded = 0;
     let cursor = 0;
     let failed = 0;
+    let pausedForCredit = false;
     try {
       const workers = Array.from({ length: Math.min(3, pending.length) }, async () => {
-        while (cursor < pending.length) {
+        while (cursor < pending.length && !pausedForCredit) {
           const scene = pending[cursor++];
-          setStatus(`A retomar geração: ${Math.min(cursor, pending.length)}/${pending.length} — cena ${scene.id}. Até 3 imagens em simultâneo.`);
-          if (await generateOneSceneImage(scene)) succeeded++;
+          setStatus(`A retomar geração: ${Math.min(cursor, pending.length)}/${pending.length} — cena ${scene.id}.`);
+          const result = await generateOneSceneImage(scene);
+          if (result === "paused") {
+            pausedForCredit = true;
+            break;
+          }
+          if (result === "ready") succeeded++;
           else failed++;
           setImageProgress({
-            done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length + succeeded,
-            total: scenes.filter(s => s.engine === "image").length,
+            done: scenesRef.current.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
+            total: scenesRef.current.filter(item => item.engine === "image").length,
           });
         }
       });
       await Promise.all(workers);
-      setStatus(`Retoma concluída: ${succeeded} imagem(ns) gerada(s), ${failed} com falha. Nenhuma cena foi descartada; pode tentar novamente as falhadas.`);
+      if (pausedForCredit) {
+        await persistImageGenerationPause();
+        setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+      } else {
+        setImageGenerationPaused(false);
+        setStatus(`Retoma concluída: ${succeeded} imagem(ns) gerada(s), ${failed} com falha. Nenhuma cena foi descartada; pode tentar novamente as falhadas.`);
+      }
     } finally {
       setImageQueueBusy(false);
     }
@@ -2511,37 +2599,52 @@ export default function HybridVideoWorkspace({
       setError("Os intervalos das imagens precisam cobrir a cena inteira, sem lacunas ou sobreposições.");
       return;
     }
+    const runId = Date.now();
+    const directedScenes: Scene[] = parts.map((part, index) => {
+      const partWords = wordsRef.current.filter(word => word.ini < part.endTime && word.fim > part.startTime);
+      return {
+        ...original,
+        id: `${original.id}-directed-${runId}-${index + 1}`,
+        startTime: part.startTime,
+        endTime: part.endTime,
+        engine: "image" as const,
+        narration: partWords.map(word => word.w).join(" ").trim() || (index === 0 ? original.narration : ""),
+        visualGoal: part.description,
+        kineticText: "",
+        imagePrompt: part.imagePrompt || part.description,
+        cameraMotion: part.cameraMotion || "pan",
+        cameraDirection: part.cameraDirection || "right",
+        cameraIntensity: part.cameraIntensity ?? 0.3,
+        environmentEffect: part.environmentEffect || "none",
+        environmentIntensity: part.environmentIntensity ?? 0,
+        imageStatus: "queued" as const,
+        imagePauseReason: undefined,
+        reason: part.reason || "Direção cinematográfica personalizada pelo Diretor Visual.",
+      };
+    });
     const generated: Array<{ scene: Scene; img: HTMLImageElement; prepared: PreparedSceneImage }> = [];
     try {
       for (let index = 0; index < parts.length; index++) {
         const part = parts[index];
-        const childId = `${original.id}-directed-${Date.now()}-${index + 1}`;
+        const targetScene = directedScenes[index];
         const response = await fetch("/api/hybrid/images", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt: `${part.imagePrompt || part.description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. Estilo visual: ${getImageStyle(imageStyle).description}. ${notes}`,
-            plano: planoGeracao, videoId: savedVideoId, sceneId: childId,
+            plano: planoGeracao, videoId: savedVideoId, sceneId: targetScene.id,
             startTime: part.startTime, endTime: part.endTime, format: videoFormatRef.current,
           }), signal: AbortSignal.timeout(90000),
         });
         const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
+        if (parsed.status === 402 || parsed.code === "PROVIDER_INSUFFICIENT_CREDIT") {
+          throw new InsufficientImageCreditError();
+        }
         if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || `Falha ao gerar a imagem ${index + 1}.`);
         const img = new Image(); img.crossOrigin = "anonymous"; img.src = parsed.data.url;
         await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error(`Não foi possível carregar a imagem ${index + 1}.`)); });
         if (isRenderedImageSolidBlack(img)) throw new Error(`A imagem ${index + 1} foi devolvida totalmente preta.`);
         const prepared = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-        const partWords = wordsRef.current.filter(word => word.ini < part.endTime && word.fim > part.startTime);
-        generated.push({
-          scene: {
-            ...original, id: childId, startTime: part.startTime, endTime: part.endTime, engine: "image",
-            narration: partWords.map(word => word.w).join(" ").trim() || (index === 0 ? original.narration : ""),
-            visualGoal: part.description, kineticText: "", imagePrompt: part.imagePrompt || part.description,
-            cameraMotion: part.cameraMotion || "pan", cameraDirection: part.cameraDirection || "right",
-            cameraIntensity: part.cameraIntensity ?? 0.3, environmentEffect: part.environmentEffect || "none",
-            environmentIntensity: part.environmentIntensity ?? 0, imageUrl: parsed.data.url, imageStatus: "ready",
-            reason: part.reason || "Direção cinematográfica personalizada pelo Diretor Visual.",
-          }, img, prepared,
-        });
+        generated.push({ scene: { ...targetScene, imageUrl: parsed.data.url, imageStatus: "ready" }, img, prepared });
         setImageProgress({ done: index + 1, total: parts.length });
       }
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
@@ -2549,16 +2652,52 @@ export default function HybridVideoWorkspace({
       setScenes(currentList => {
         const index = currentList.findIndex(item => item.id === original.id);
         if (index < 0) return currentList;
-        const next = [...currentList]; next.splice(index, 1, ...generated.map(item => item.scene)); return next;
+        const next = [...currentList]; next.splice(index, 1, ...generated.map(item => item.scene));
+        scenesRef.current = next;
+        return next;
       });
       delete imageRefs.current[original.id]; delete preparedImageRefs.current[original.id];
       setDirectorSceneId(null); setDirectorPrepared(false);
       setStatus(`Concluído: a cena original foi substituída por ${generated.length} imagens. O restante vídeo foi preservado.`);
       requestAnimationFrame(() => renderFrame(original.startTime));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao gerar as imagens da cena selecionada.");
-      setStatus("A cena original foi preservada; nenhuma substituição parcial foi aplicada.");
-      for (const item of generated) { delete imageRefs.current[item.scene.id]; delete preparedImageRefs.current[item.scene.id]; }
+      if (e instanceof InsufficientImageCreditError) {
+        const completedById = new Map(generated.map(item => [item.scene.id, item]));
+        for (const item of generated) {
+          imageRefs.current[item.scene.id] = item.img;
+          preparedImageRefs.current[item.scene.id] = item.prepared;
+        }
+        const resumableParts = directedScenes.map(scene => {
+          const completedPart = completedById.get(scene.id);
+          return completedPart
+            ? completedPart.scene
+            : { ...scene, imageStatus: "queued" as const, imagePauseReason: "insufficient_credit" as const };
+        });
+        const currentList = scenesRef.current;
+        const originalIndex = currentList.findIndex(item => item.id === original.id);
+        if (originalIndex >= 0) {
+          const next = [...currentList];
+          next.splice(originalIndex, 1, ...resumableParts);
+          scenesRef.current = next;
+          setScenes(next);
+        }
+        setImageProgress({ done: generated.length, total: parts.length });
+        try {
+          await persistImageGenerationPause();
+        } catch (persistError) {
+          setError(persistError instanceof Error ? persistError.message : "Não foi possível guardar o ponto de retoma no projeto.");
+          return;
+        }
+        setDirectorSceneId(null);
+        setDirectorPrepared(false);
+        setError("");
+        setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+        requestAnimationFrame(() => renderFrame(original.startTime));
+      } else {
+        setError(e instanceof Error ? e.message : "Falha ao gerar as imagens da cena selecionada.");
+        setStatus("A cena original foi preservada; nenhuma substituição parcial foi aplicada.");
+        for (const item of generated) { delete imageRefs.current[item.scene.id]; delete preparedImageRefs.current[item.scene.id]; }
+      }
     } finally { setDirectorBusy(false); }
   }
 
@@ -3007,6 +3146,20 @@ export default function HybridVideoWorkspace({
 
           {visualTab === "library" && editorTab === "images" ? (
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              {imageGenerationPaused && (
+                <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-extrabold">Geração pausada por falta de crédito</p>
+                      <p className="mt-1 leading-relaxed">A Replicate informou que não há crédito suficiente para continuar com o FLUX 1.1 Pro. O projeto e as imagens concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois retome as imagens pendentes.</p>
+                    </div>
+                    <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="shrink-0 rounded-lg bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950">
+                      {imageQueueBusy ? "A retomar…" : "Retomar"}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
