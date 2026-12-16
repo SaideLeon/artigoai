@@ -861,7 +861,7 @@ export async function resolveUserRuntimeKeysForUser(
       true
     );
 
-  if (prefsError || keysError || !keysData || keysData.length === 0) {
+  if (prefsError || keysError || !keysData || (!keysData.length && !prefsData)) {
     return null;
   }
 
@@ -969,10 +969,6 @@ export async function resolveUserRuntimeKeysForUser(
     } catch {
       // Ignora linha corrompida/não decifrável sem quebrar outras chaves
     }
-  }
-
-  if (Object.keys(activeProviders).length === 0) {
-    return null;
   }
 
   return {
