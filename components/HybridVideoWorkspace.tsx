@@ -52,7 +52,7 @@ type PlanResponse = { scenes?: Scene[]; durationSeconds?: number; provider?: str
 type ImageResponse = { url?: string; erro?: string; code?: string; provider?: string; provedor?: string; modelo?: string };
 
 const IMAGE_CREDIT_PAUSE_MESSAGE =
-  "A geração de imagens foi pausada porque a Replicate informou que não há crédito suficiente na conta para continuar com o FLUX 1.1 Pro. O projeto e as imagens já concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois escolha “Continuar pendentes” para retomar.";
+  "A geração de imagens foi pausada porque a Replicate informou que não há crédito suficiente na conta para continuar com o modelo selecionado. O projeto e as imagens já concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois escolha “Continuar pendentes” para retomar.";
 
 class InsufficientImageCreditError extends Error {
   constructor() {
@@ -3152,7 +3152,7 @@ export default function HybridVideoWorkspace({
                     <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="font-extrabold">Geração pausada por falta de crédito</p>
-                      <p className="mt-1 leading-relaxed">A Replicate informou que não há crédito suficiente para continuar com o FLUX 1.1 Pro. O projeto e as imagens concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois retome as imagens pendentes.</p>
+                      <p className="mt-1 leading-relaxed">A Replicate informou que não há crédito suficiente para continuar com o modelo selecionado. O projeto e as imagens concluídas foram guardados. Adicione crédito à conta Replicate ou aguarde a renovação da quota, se aplicável, e depois retome as imagens pendentes.</p>
                     </div>
                     <button type="button" onClick={() => void continueImageGeneration()} disabled={imageQueueBusy || busy} className="shrink-0 rounded-lg bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950">
                       {imageQueueBusy ? "A retomar…" : "Retomar"}
