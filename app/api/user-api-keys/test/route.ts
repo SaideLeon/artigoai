@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
       provider?: unknown;
       apiKey?: unknown;
       modelOverride?: unknown;
+      imageModelOverride?: unknown;
       baseUrl?: unknown;
     } | null;
 
@@ -66,7 +67,11 @@ export async function POST(req: NextRequest) {
       provider: body.provider,
       apiKey,
       model:
-        typeof body.modelOverride === "string" ? body.modelOverride : undefined,
+        typeof body.imageModelOverride === "string"
+          ? body.imageModelOverride
+          : typeof body.modelOverride === "string"
+          ? body.modelOverride
+          : undefined,
       baseUrl,
     });
 
