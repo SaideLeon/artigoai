@@ -114,7 +114,7 @@ export async function POST(req: Request) {
     if (insufficientReplicateCredit) {
       return NextResponse.json(
         {
-          erro: "A conta Replicate não tem crédito suficiente para continuar a geração com FLUX 1.1 Pro.",
+          erro: "A conta Replicate não tem crédito suficiente para continuar a geração com o modelo selecionado.",
           code: "PROVIDER_INSUFFICIENT_CREDIT",
           provider: "replicate",
           retryable: true,
