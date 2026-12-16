@@ -2592,37 +2592,52 @@ export default function HybridVideoWorkspace({
       setError("Os intervalos das imagens precisam cobrir a cena inteira, sem lacunas ou sobreposições.");
       return;
     }
+    const runId = Date.now();
+    const directedScenes: Scene[] = parts.map((part, index) => {
+      const partWords = wordsRef.current.filter(word => word.ini < part.endTime && word.fim > part.startTime);
+      return {
+        ...original,
+        id: `${original.id}-directed-${runId}-${index + 1}`,
+        startTime: part.startTime,
+        endTime: part.endTime,
+        engine: "image",
+        narration: partWords.map(word => word.w).join(" ").trim() || (index === 0 ? original.narration : ""),
+        visualGoal: part.description,
+        kineticText: "",
+        imagePrompt: part.imagePrompt || part.description,
+        cameraMotion: part.cameraMotion || "pan",
+        cameraDirection: part.cameraDirection || "right",
+        cameraIntensity: part.cameraIntensity ?? 0.3,
+        environmentEffect: part.environmentEffect || "none",
+        environmentIntensity: part.environmentIntensity ?? 0,
+        imageStatus: "queued",
+        imagePauseReason: undefined,
+        reason: part.reason || "Direção cinematográfica personalizada pelo Diretor Visual.",
+      };
+    });
     const generated: Array<{ scene: Scene; img: HTMLImageElement; prepared: PreparedSceneImage }> = [];
     try {
       for (let index = 0; index < parts.length; index++) {
         const part = parts[index];
-        const childId = `${original.id}-directed-${Date.now()}-${index + 1}`;
+        const targetScene = directedScenes[index];
         const response = await fetch("/api/hybrid/images", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt: `${part.imagePrompt || part.description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. Estilo visual: ${getImageStyle(imageStyle).description}. ${notes}`,
-            plano: planoGeracao, videoId: savedVideoId, sceneId: childId,
+            plano: planoGeracao, videoId: savedVideoId, sceneId: targetScene.id,
             startTime: part.startTime, endTime: part.endTime, format: videoFormatRef.current,
           }), signal: AbortSignal.timeout(90000),
         });
         const parsed = await parseApiJsonResponse<ImageResponse & { storagePath?: string }>(response);
+        if (parsed.status === 402 || parsed.code === "PROVIDER_INSUFFICIENT_CREDIT") {
+          throw new InsufficientImageCreditError();
+        }
         if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || `Falha ao gerar a imagem ${index + 1}.`);
         const img = new Image(); img.crossOrigin = "anonymous"; img.src = parsed.data.url;
         await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = () => reject(new Error(`Não foi possível carregar a imagem ${index + 1}.`)); });
         if (isRenderedImageSolidBlack(img)) throw new Error(`A imagem ${index + 1} foi devolvida totalmente preta.`);
         const prepared = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-        const partWords = wordsRef.current.filter(word => word.ini < part.endTime && word.fim > part.startTime);
-        generated.push({
-          scene: {
-            ...original, id: childId, startTime: part.startTime, endTime: part.endTime, engine: "image",
-            narration: partWords.map(word => word.w).join(" ").trim() || (index === 0 ? original.narration : ""),
-            visualGoal: part.description, kineticText: "", imagePrompt: part.imagePrompt || part.description,
-            cameraMotion: part.cameraMotion || "pan", cameraDirection: part.cameraDirection || "right",
-            cameraIntensity: part.cameraIntensity ?? 0.3, environmentEffect: part.environmentEffect || "none",
-            environmentIntensity: part.environmentIntensity ?? 0, imageUrl: parsed.data.url, imageStatus: "ready",
-            reason: part.reason || "Direção cinematográfica personalizada pelo Diretor Visual.",
-          }, img, prepared,
-        });
+        generated.push({ scene: { ...targetScene, imageUrl: parsed.data.url, imageStatus: "ready" }, img, prepared });
         setImageProgress({ done: index + 1, total: parts.length });
       }
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
@@ -2630,17 +2645,48 @@ export default function HybridVideoWorkspace({
       setScenes(currentList => {
         const index = currentList.findIndex(item => item.id === original.id);
         if (index < 0) return currentList;
-        const next = [...currentList]; next.splice(index, 1, ...generated.map(item => item.scene)); return next;
+        const next = [...currentList]; next.splice(index, 1, ...generated.map(item => item.scene));
+        scenesRef.current = next;
+        return next;
       });
       delete imageRefs.current[original.id]; delete preparedImageRefs.current[original.id];
       setDirectorSceneId(null); setDirectorPrepared(false);
       setStatus(`Concluído: a cena original foi substituída por ${generated.length} imagens. O restante vídeo foi preservado.`);
       requestAnimationFrame(() => renderFrame(original.startTime));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao gerar as imagens da cena selecionada.");
-      setStatus("A cena original foi preservada; nenhuma substituição parcial foi aplicada.");
-      for (const item of generated) { delete imageRefs.current[item.scene.id]; delete preparedImageRefs.current[item.scene.id]; }
-    } finally { setDirectorBusy(false); }
+      if (e instanceof InsufficientImageCreditError) {
+        const completedById = new Map(generated.map(item => [item.scene.id, item]));
+        for (const item of generated) {
+          imageRefs.current[item.scene.id] = item.img;
+          preparedImageRefs.current[item.scene.id] = item.prepared;
+        }
+        const resumableParts = directedScenes.map(scene => {
+          const completedPart = completedById.get(scene.id);
+          return completedPart
+            ? completedPart.scene
+            : { ...scene, imageStatus: "queued" as const, imagePauseReason: "insufficient_credit" as const };
+        });
+        const currentList = scenesRef.current;
+        const originalIndex = currentList.findIndex(item => item.id === original.id);
+        if (originalIndex >= 0) {
+          const next = [...currentList];
+          next.splice(originalIndex, 1, ...resumableParts);
+          scenesRef.current = next;
+          setScenes(next);
+        }
+        setImageProgress({ done: generated.length, total: parts.length });
+        await persistImageGenerationPause();
+        setDirectorSceneId(null);
+        setDirectorPrepared(false);
+        setError("");
+        setStatus(IMAGE_CREDIT_PAUSE_MESSAGE);
+        requestAnimationFrame(() => renderFrame(original.startTime));
+      } else {
+        setError(e instanceof Error ? e.message : "Falha ao gerar as imagens da cena selecionada.");
+        setStatus("A cena original foi preservada; nenhuma substituição parcial foi aplicada.");
+        for (const item of generated) { delete imageRefs.current[item.scene.id]; delete preparedImageRefs.current[item.scene.id]; }
+      }
+    }    } finally { setDirectorBusy(false); }
   }
 
   function updateScene(index: number, patch: Partial<Scene>) {
