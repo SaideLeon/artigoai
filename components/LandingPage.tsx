@@ -417,10 +417,10 @@ export default function LandingPage() {
           </div>
           <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
-              {name:"Individual",count:"1 vídeo",price:"US$ 5",note:"Para experimentar"},
-              {name:"Criador",count:"5 vídeos",price:"US$ 22",note:"US$ 4,40 por vídeo"},
+              {name:"Individual",count:"1 vídeo",price:"US$ 5",note:"Para experimentar",featured:false},
+              {name:"Criador",count:"5 vídeos",price:"US$ 22",note:"US$ 4,40 por vídeo",featured:false},
               {name:"Profissional",count:"10 vídeos",price:"US$ 40",note:"US$ 4 por vídeo",featured:true},
-              {name:"Agência",count:"25 vídeos",price:"US$ 90",note:"US$ 3,60 por vídeo"},
+              {name:"Agência",count:"25 vídeos",price:"US$ 90",note:"US$ 3,60 por vídeo",featured:false},
             ].map((plan) => (
               <article key={plan.name} className={`relative flex flex-col rounded-2xl bg-white dark:bg-white/[0.04] border p-6 ${plan.featured ? "border-2 border-[#5B4AF4] shadow-[0_16px_40px_rgba(91,74,244,0.15)]" : "border-slate-200 dark:border-white/10"}`}>
                 {plan.featured && <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[#5B4AF4] px-3 py-1 text-xs font-bold text-white">Mais escolhido</span>}
