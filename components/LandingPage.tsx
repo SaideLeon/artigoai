@@ -10,7 +10,6 @@ import {
   FileText,
   Globe,
   Image as ImageIcon,
-  LogIn,
   Mail,
   Menu,
   Mic,
@@ -25,7 +24,6 @@ import CookieSettingsButton from "@/components/CookieSettingsButton";
 import FullscreenToggleButton from "@/components/FullscreenToggleButton";
 import PWAInstallButton from "@/components/PWAInstallButton";
 import { useTheme } from "@/components/ThemeProvider";
-import { useAuth } from "@/components/AuthProvider";
 import { ESTILOS_IMAGEM, type EstiloImagemId } from "@/lib/types";
 
 // ---------- dados estáticos da landing ----------
@@ -52,9 +50,7 @@ const VIDEO_FAQS = [
 
 export default function LandingPage() {
   const { theme, toggleTheme } = useTheme();
-  const { user, signInWithGoogle } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [styleShowcaseUrls, setStyleShowcaseUrls] = useState<
     Partial<Record<EstiloImagemId, string>>
@@ -114,15 +110,6 @@ export default function LandingPage() {
 
   const allFaqs = useMemo(() => VIDEO_FAQS, []);
 
-  async function handleLogin() {
-    setSigningIn(true);
-    try {
-      await signInWithGoogle();
-    } finally {
-      setSigningIn(false);
-    }
-  }
-
   return (
     <div className="min-h-screen bg-[#F4F6FB] text-[#1E2448] dark:bg-[#0B0E1F] dark:text-slate-100 font-[family-name:var(--font-jakarta,'Plus_Jakarta_Sans')]">
       {/* ANNOUNCEMENT */}
@@ -159,30 +146,12 @@ export default function LandingPage() {
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
 
-            {user ? (
-              <Link
-                href="/studio"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
-              >
-                Abrir Estúdio <ArrowRight className="size-4" />
-              </Link>
-            ) : (
-              <>
-                <button
-                  onClick={handleLogin}
-                  disabled={signingIn}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-sm font-bold px-3.5 py-2.5 hover:border-[#5B4AF4] transition"
-                >
-                  <LogIn className="size-4" /> Entrar
-                </button>
-                <Link
-                  href="/studio"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
-                >
-                  Começar grátis
-                </Link>
-              </>
-            )}
+            <a
+              href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
+            >
+              Encomendar vídeo <ArrowRight className="size-4" />
+            </a>
 
             <button
               className="md:hidden size-9 inline-flex items-center justify-center"
@@ -219,10 +188,10 @@ export default function LandingPage() {
               Transformamos o teu tema num vídeo completo, com roteiro original, narração, imagens, música, legendas e edição. Tu apresentas a ideia. Nós tratamos de toda a produção e entregamos o ficheiro final em MP4, pronto para publicar.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
                 Encomendar o meu vídeo <ArrowRight className="size-4" />
-              </Link>
-              <a href="#como-funciona" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
+              </a>
+              <a href="#processo" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
                 Ver uma demonstração
               </a>
             </div>
@@ -233,7 +202,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="relative">
+          <div id="demonstracao" className="relative scroll-mt-24">
             <div className="absolute -inset-5 rounded-[2rem] bg-gradient-to-br from-[#5B4AF4]/20 via-violet-400/10 to-transparent blur-2xl" />
             <div className="relative overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-[#11152d] shadow-[0_24px_80px_rgba(30,36,72,0.22)] text-white">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -310,14 +279,14 @@ export default function LandingPage() {
       {/* VISUAL STYLES BAND */}
 
       {/* VISUAL EXAMPLES — existing image style gallery */}
-      <section id="demonstracao" className="py-20 bg-[#1E2448] text-white">
+      <section id="estilos" className="py-20 bg-[#1E2448] text-white">
         <div className="max-w-6xl maximize-container mx-auto px-5">
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-white/10 text-white text-xs font-bold px-3 py-1.5">
-              <Palette className="size-3.5 mr-1.5" /> Demonstração de produção
+              <Palette className="size-3.5 mr-1.5" /> Possibilidades visuais
             </span>
-            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Veja o resultado de uma produção</h2>
-            <p className="mt-3 text-slate-300">Assista a uma demonstração real. O objetivo é entregar uma peça audiovisual montada, não uma coleção de imagens soltas.</p>
+            <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolhe a linguagem visual da tua história</h2>
+            <p className="mt-3 text-slate-300">Estes exemplos ilustram algumas das direções visuais disponíveis. O vídeo demonstrativo acima mostra como os elementos são reunidos numa peça audiovisual.</p>
           </div>
 
           <div className="mt-11 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -532,6 +501,7 @@ export default function LandingPage() {
               { href: "#incluido", label: "O que está incluído" },
               { href: "#processo", label: "Como funciona" },
               { href: "#precos", label: "Preços" },
+              { href: "#demonstracao", label: "Demonstração" },
               { href: "#faq", label: "FAQ" },
             ]} />
             <FooterCol title="Empresa" links={[
