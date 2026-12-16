@@ -1938,7 +1938,6 @@ export default function HybridVideoWorkspace({
 
       if (imageScenes.length) {
         setStatus(`Direção pronta. A preparar ${imageScenes.length} imagens (até 3 em simultâneo)…`);
-        let completed = 0;
         let cursor = 0;
         let pausedForCredit = false;
         const workers = Array.from({ length: Math.min(3, imageScenes.length) }, async () => {
@@ -1950,7 +1949,6 @@ export default function HybridVideoWorkspace({
               pausedForCredit = true;
               break;
             }
-            completed++;
             setImageProgress({
               done: imageScenes.filter(item => scenesRef.current.find(current => current.id === item.id)?.imageStatus === "ready").length,
               total: imageScenes.length,
@@ -2178,7 +2176,10 @@ export default function HybridVideoWorkspace({
     setImageQueueBusy(true);
     setError("");
     setImageGenerationPaused(false);
-    setImageProgress({ done: scenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: scenes.filter(s => s.engine === "image").length });
+    const resumedScenes = scenesRef.current.map(scene => ({ ...scene, imagePauseReason: undefined }));
+    scenesRef.current = resumedScenes;
+    setScenes(resumedScenes);
+    setImageProgress({ done: resumedScenes.filter(s => s.engine === "image" && s.imageStatus === "ready").length, total: resumedScenes.filter(s => s.engine === "image").length });
     let succeeded = 0;
     let cursor = 0;
     let failed = 0;
