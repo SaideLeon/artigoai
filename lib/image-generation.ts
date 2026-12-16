@@ -1468,16 +1468,16 @@ async function generateReplicateImageDetailed(
   const aspectRatio = ratio > 1.35 ? "16:9" : ratio < 0.74 ? "9:16" : "1:1";
   const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-1.1-pro/predictions", {
     method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Prefer: "wait=45" },
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Prefer: "wait=40" },
     body: JSON.stringify({ input: { prompt: prompt.slice(0, 4000), aspect_ratio: aspectRatio, output_format: "webp", output_quality: 80, safety_tolerance: 2, prompt_upsampling: true } }),
-    signal: AbortSignal.timeout(50_000),
+    signal: AbortSignal.timeout(45_000),
   });
   const payload = (await response.json().catch(() => ({}))) as { status?: string; output?: string | string[]; error?: string };
   if (!response.ok) throw new Error(`Replicate retornou HTTP ${response.status}: ${payload.error || "não foi possível criar a previsão."}`);
   if (payload.status !== "succeeded") throw new Error(`Geração Replicate terminou com estado "${payload.status || "desconhecido"}". ${payload.error || "Verifique a conta e tente novamente."}`);
   const outputUrl = Array.isArray(payload.output) ? payload.output[0] : payload.output;
   if (typeof outputUrl !== "string" || !/^https:\/\//i.test(outputUrl)) throw new Error("Replicate não devolveu um endereço de imagem válido.");
-  const imageResponse = await fetch(outputUrl, { signal: AbortSignal.timeout(15_000) });
+  const imageResponse = await fetch(outputUrl, { signal: AbortSignal.timeout(12_000) });
   if (!imageResponse.ok) throw new Error(`Falha ao descarregar imagem Replicate (HTTP ${imageResponse.status}).`);
   const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
   if (!imageBuffer.length || imageBuffer.length > 20 * 1024 * 1024) throw new Error("Imagem Replicate vazia ou superior a 20 MB.");
