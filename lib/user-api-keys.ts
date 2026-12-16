@@ -1505,7 +1505,10 @@ export async function testProviderApiKeyConnection(params: {
         const body = await res.text().catch(() => "");
         return { ok: false, error: `Replicate retornou HTTP ${res.status}: ${body.slice(0, 180) || "verifique o token."}` };
       }
-      return { ok: true, message: "Token Replicate validado com sucesso. FLUX 1.1 Pro está disponível para geração de imagens." };
+      return {
+        ok: true,
+        message: `Token Replicate validado. Modelo selecionado nas configurações: ${model}. A disponibilidade específica do modelo será confirmada quando a primeira imagem for gerada.`,
+      };
     }
 
     if (params.provider === "gemini") {
