@@ -1857,6 +1857,7 @@ export default function HybridVideoWorkspace({
     preparedImageRefs.current = {};
     setImageProgress({ done: 0, total: 0 });
     setStatus("A confirmar a persistência do projeto antes de iniciar a geração…");
+    let imageGenerationPausedThisRun = false;
     try {
       // Importações do gerador de áudio/legendas e ficheiros ZIP podem chegar
       // antes de a criação do projeto terminar. Garante-a aqui, sem pedir novo upload.
@@ -1960,6 +1961,7 @@ export default function HybridVideoWorkspace({
         });
         await Promise.all(workers);
         if (pausedForCredit) {
+          imageGenerationPausedThisRun = true;
           await persistImageGenerationPause();
           setProcessingStage("images");
           setError("");
@@ -1967,7 +1969,7 @@ export default function HybridVideoWorkspace({
         }
       }
 
-      if (!imageGenerationPaused && !scenesRef.current.some(scene => scene.imagePauseReason === "insufficient_credit")) {
+      if (!imageGenerationPausedThisRun) {
         setProcessingStage("finalizing");
         setCurrent(0);
         if (autoYoutubePackRef.current) {
