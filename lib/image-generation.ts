@@ -1461,15 +1461,42 @@ async function generateReplicateImageDetailed(
   const apiKey = options.apiKey.trim();
   if (!apiKey) throw new Error("Informe a sua chave Replicate para gerar imagens.");
   const model = options.model?.trim() || "black-forest-labs/flux-1.1-pro";
-  if (model !== "black-forest-labs/flux-1.1-pro") throw new Error("Modelo Replicate não suportado. Use black-forest-labs/flux-1.1-pro.");
+  const supportedModels = new Set([
+    "black-forest-labs/flux-1.1-pro",
+    "black-forest-labs/flux-schnell",
+  ]);
+  if (!supportedModels.has(model)) {
+    throw new Error("Modelo Replicate não suportado. Use black-forest-labs/flux-1.1-pro ou black-forest-labs/flux-schnell.");
+  }
   const width = options.width ?? NVIDIA_IMAGE_WIDTH;
   const height = options.height ?? NVIDIA_IMAGE_HEIGHT;
   const ratio = width / Math.max(1, height);
   const aspectRatio = ratio > 1.35 ? "16:9" : ratio < 0.74 ? "9:16" : "1:1";
-  const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-1.1-pro/predictions", {
+  const isSchnell = model === "black-forest-labs/flux-schnell";
+  const endpoint = `https://api.replicate.com/v1/models/${model}/predictions`;
+  const input = isSchnell
+    ? {
+        prompt: prompt.slice(0, 4000),
+        go_fast: true,
+        megapixels: "1",
+        num_outputs: 1,
+        aspect_ratio: aspectRatio,
+        output_format: "webp",
+        output_quality: 80,
+        num_inference_steps: 4,
+      }
+    : {
+        prompt: prompt.slice(0, 4000),
+        aspect_ratio: aspectRatio,
+        output_format: "webp",
+        output_quality: 80,
+        safety_tolerance: 2,
+        prompt_upsampling: true,
+      };
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Prefer: "wait=40" },
-    body: JSON.stringify({ input: { prompt: prompt.slice(0, 4000), aspect_ratio: aspectRatio, output_format: "webp", output_quality: 80, safety_tolerance: 2, prompt_upsampling: true } }),
+    body: JSON.stringify({ input }),
     signal: AbortSignal.timeout(45_000),
   });
   const payload = (await response.json().catch(() => ({}))) as { status?: string; output?: string | string[]; error?: string; detail?: string; title?: string };
