@@ -43,6 +43,12 @@ export async function POST(req: Request) {
 
     const userRuntime = await resolveUserRuntimeKeysForRequest();
     const userImageProvider = pickUserImageProvider(userRuntime);
+    if (userRuntime?.preferences.preferredImageProvider === "replicate" && !userImageProvider) {
+      return NextResponse.json(
+        { erro: "Replicate está selecionado como provedor primário, mas a chave de API não está configurada ou ativa. Adicione e ative o seu token Replicate nas configurações." },
+        { status: 400 }
+      );
+    }
 
     const quotaDecision = userImageProvider
       ? null
