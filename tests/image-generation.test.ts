@@ -69,7 +69,9 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
         return new Response(JSON.stringify({ status: "succeeded", output: "https://replicate.delivery/test.webp" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url === "https://replicate.delivery/test.webp") {
-        return new Response(realPng, { status: 200, headers: { "Content-Type": "image/png" } });
+        const imageBytes = new Uint8Array(realPng.length);
+        imageBytes.set(realPng);
+        return new Response(imageBytes.buffer, { status: 200, headers: { "Content-Type": "image/png" } });
       }
       throw new Error(`Provedor inesperado chamado: ${url}`);
     }) as typeof fetch;
