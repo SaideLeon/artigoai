@@ -116,7 +116,7 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
         model: "black-forest-labs/flux-schnell",
         imageModel: "black-forest-labs/flux-schnell",
         baseUrl: "https://api.replicate.com/v1",
-      });
+      }, { width: 1920, height: 1080 });
       assert.equal(out.modelo, "black-forest-labs/flux-schnell");
       assert.equal(calls.length, 2);
       const input = JSON.parse(calls[0].body || "{}").input;
