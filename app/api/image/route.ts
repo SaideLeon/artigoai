@@ -107,6 +107,21 @@ export async function POST(req: Request) {
         : undefined
     );
   } catch (e) {
-    return NextResponse.json({ erro: (e as Error).message }, { status: 500 });
+    const message = e instanceof Error ? e.message : "Falha ao gerar imagem.";
+    const insufficientReplicateCredit =
+      /Replicate retornou HTTP 402/i.test(message) &&
+      /insufficient credit|insufficient balance|credit/i.test(message);
+    if (insufficientReplicateCredit) {
+      return NextResponse.json(
+        {
+          erro: "A conta Replicate não tem crédito suficiente para continuar a geração com FLUX 1.1 Pro.",
+          code: "PROVIDER_INSUFFICIENT_CREDIT",
+          provider: "replicate",
+          retryable: true,
+        },
+        { status: 402 }
+      );
+    }
+    return NextResponse.json({ erro: message }, { status: 500 });
   }
 }
