@@ -41,7 +41,9 @@ const VIDEO_FAQS = [
   { q: "O que recebo no final?", a: "Recebes um vídeo finalizado em MP4, com roteiro, narração, imagens, trilha sonora, legendas sincronizadas, transições e montagem audiovisual." },
   { q: "Qual é a duração do vídeo?", a: "O formato padrão é de aproximadamente 12 minutos. A duração e os limites específicos são confirmados nas condições do pacote antes da produção." },
   { q: "Preciso de escrever o roteiro ou gravar a minha voz?", a: "Não. Envia o tema e as orientações. A produção inclui desenvolvimento do roteiro e narração artificial, sem precisares de gravar a tua voz." },
-  { q: "Os preços incluem o consumo das APIs?", a: "Os preços apresentados nesta fase correspondem à produção com credenciais de API fornecidas pelo cliente. O consumo é faturado diretamente pelo fornecedor na conta do próprio cliente. A modalidade com custos de APIs incluídos será apresentada separadamente quando estiver disponível." },
+  { q: "Como funcionam os pacotes?", a: "Cada pacote disponibiliza uma quantidade definida de vídeos na tua conta. Podes iniciar uma produção no Studio enquanto tiveres saldo disponível. Uma unidade é reservada para cada vídeo iniciado; quando o saldo terminar, basta adquirir outro pacote." },
+  { q: "Como é feito o pagamento?", a: "Os pagamentos dos pacotes serão processados pela Cakto. Após a confirmação, o saldo correspondente será associado à tua conta." },
+  { q: "Preciso de criar uma conta?", a: "Sim. Entra no Studio com a tua conta para acompanhar o saldo de vídeos e iniciar as produções." },
   { q: "Posso escolher o formato do vídeo?", a: "Sim. Podes indicar se pretendes formato horizontal ou vertical no pedido. A disponibilidade e as especificações são confirmadas para o pacote escolhido." },
   { q: "O vídeo é entregue pronto para publicar?", a: "Sim. Após a produção e o controlo de qualidade, entregamos o ficheiro MP4 para descarregares e publicares no teu canal." },
 ] as const;
@@ -147,10 +149,10 @@ export default function LandingPage() {
             </button>
 
             <a
-              href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo"
+              href="/studio?tab=hybrid"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white text-sm font-bold px-4 py-2.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition"
             >
-              Encomendar vídeo <ArrowRight className="size-4" />
+              Ir para o Studio <ArrowRight className="size-4" />
             </a>
 
             <button
@@ -188,8 +190,8 @@ export default function LandingPage() {
               Transformamos o teu tema num vídeo completo, com roteiro original, narração, imagens, música, legendas e edição. Tu apresentas a ideia. Nós tratamos de toda a produção e entregamos o ficheiro final em MP4, pronto para publicar.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
-                Encomendar o meu vídeo <ArrowRight className="size-4" />
+              <a href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+                Ir para o Studio <ArrowRight className="size-4" />
               </a>
               <a href="#demonstracao" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
                 Ver uma demonstração
@@ -386,13 +388,13 @@ export default function LandingPage() {
             <div>
               <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
               <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Tu explicas o que imaginas. Nós cuidamos de cada etapa.</h2>
-              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Um processo simples, desde a escolha do tema até à entrega do vídeo finalizado.</p>
+              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Adquire a quantidade de vídeos de que precisas e utiliza o teu saldo diretamente no Studio.</p>
               <div className="mt-7 grid sm:grid-cols-2 gap-3 text-sm">
                 {[
-                  "1. Escolhe o pacote e o formato",
-                  "2. Envia o tema e as tuas orientações",
-                  "3. Produzimos e revemos o vídeo",
-                  "4. Recebe o MP4 pronto para publicar",
+                  "1. Escolhe o pacote de vídeos",
+                  "2. Entra no Studio e inicia uma produção",
+                  "3. Acompanha a criação do teu vídeo",
+                  "4. Descarrega o MP4 finalizado",
                 ].map((item) => <div key={item} className="flex items-center gap-2 rounded-xl bg-[#F4F6FB] dark:bg-white/[0.04] p-3"><Check className="size-4 shrink-0 text-[#5B4AF4]" />{item}</div>)}
               </div>
             </div>
@@ -400,9 +402,9 @@ export default function LandingPage() {
               <p className="text-sm font-bold text-[#5B4AF4] uppercase tracking-wider">Formato padrão</p>
               <div className="mt-3 text-4xl sm:text-5xl font-extrabold tracking-tight">≈ 12 min</div>
               <p className="mt-2 text-sm font-semibold text-slate-500 dark:text-slate-400">Até 80 imagens · Entrega em MP4</p>
-              <p className="mt-4 text-slate-600 dark:text-slate-300">O pacote padrão combina roteiro, voz, imagens, trilha sonora, legendas e edição. A duração, o formato e os limites são confirmados no momento da encomenda.</p>
-              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Solicitar uma encomenda <ArrowRight className="size-4" /></a>
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Os preços atuais aplicam-se à produção com credenciais de API fornecidas pelo cliente. O consumo é pago diretamente pelo cliente ao fornecedor.</p>
+              <p className="mt-4 text-slate-600 dark:text-slate-300">Cada vídeo iniciado utiliza uma unidade do teu pacote. O formato padrão inclui roteiro, narração, imagens, trilha sonora, legendas e edição.</p>
+              <a href="/studio?tab=hybrid" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Ir para o Studio <ArrowRight className="size-4" /></a>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">O pacote inclui os recursos de produção descritos nesta página. Não precisas de fornecer chaves de API.</p>
             </div>
           </div>
         </div>
@@ -413,7 +415,7 @@ export default function LandingPage() {
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Preços por encomenda</span>
             <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Escolhe quantos vídeos precisas.</h2>
-            <p className="mt-3 text-slate-600 dark:text-slate-300">Sem mensalidades obrigatórias. Pagas apenas pelos vídeos que encomendas.</p>
+            <p className="mt-3 text-slate-600 dark:text-slate-300">Compra uma quantidade definida de vídeos. Sem acesso ilimitado: cada produção utiliza uma unidade do teu saldo.</p>
           </div>
           <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
@@ -429,11 +431,11 @@ export default function LandingPage() {
                 <p className="mt-5 text-3xl font-extrabold">{plan.price}</p>
                 <p className="mt-1 text-xs font-semibold text-[#5B4AF4]">{plan.note}</p>
                 <p className="mt-4 flex-1 text-sm text-slate-600 dark:text-slate-300">Produção completa com roteiro, narração, imagens, música, legendas, edição e entrega em MP4.</p>
-                <a href={`mailto:contato@artificializar.site?subject=${encodeURIComponent("Encomenda de "+plan.count)}`} className={`mt-6 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition ${plan.featured ? "bg-[#5B4AF4] text-white hover:bg-[#4535d9]" : "border border-slate-200 dark:border-white/10 hover:border-[#5B4AF4]"}`}>Encomendar <ArrowRight className="size-4" /></a>
+                <a href="/studio?tab=hybrid" className={`mt-6 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold transition ${plan.featured ? "bg-[#5B4AF4] text-white hover:bg-[#4535d9]" : "border border-slate-200 dark:border-white/10 hover:border-[#5B4AF4]"}`}>Ir para o Studio <ArrowRight className="size-4" /></a>
               </article>
             ))}
           </div>
-          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">Preços experimentais para a modalidade com APIs do cliente. O consumo das APIs é cobrado separadamente pelo fornecedor. A modalidade com APIs incluídas terá preços próprios.</p>
+          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">Os pagamentos dos pacotes serão processados pela Cakto. A confirmação do pagamento deverá ativar a quantidade de vídeos correspondente na tua conta.</p>
         </div>
       </section>
 
@@ -477,9 +479,9 @@ export default function LandingPage() {
           <div className="rounded-3xl bg-gradient-to-br from-[#5B4AF4] to-[#7a68ff] text-white text-center p-12 shadow-[0_24px_60px_rgba(91,74,244,0.3)]">
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">A tua próxima ideia merece ser um vídeo.</h2>
             <p className="mt-4 text-[#e7e4ff] max-w-xl mx-auto">
-              Tu trazes a ideia. Nós desenvolvemos o roteiro, produzimos a narração, criamos as cenas, montamos e revemos o vídeo antes da entrega.
+              Compra o teu pacote, entra no Studio e começa a transformar as tuas ideias em vídeos completos. Nós tratamos do roteiro, narração, imagens, música, legendas e montagem.
             </p>
-            <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition">Quero encomendar um vídeo <ArrowRight className="size-4" /></a>
+            <a href="/studio?tab=hybrid" className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition">Ir para o Studio <ArrowRight className="size-4" /></a>
           </div>
         </div>
       </section>
