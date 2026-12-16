@@ -191,7 +191,7 @@ export default function LandingPage() {
               <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
                 Encomendar o meu vídeo <ArrowRight className="size-4" />
               </a>
-              <a href="#processo" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
+              <a href="#demonstracao" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
                 Ver uma demonstração
               </a>
             </div>
