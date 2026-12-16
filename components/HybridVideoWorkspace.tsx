@@ -2600,7 +2600,7 @@ export default function HybridVideoWorkspace({
         id: `${original.id}-directed-${runId}-${index + 1}`,
         startTime: part.startTime,
         endTime: part.endTime,
-        engine: "image",
+        engine: "image" as const,
         narration: partWords.map(word => word.w).join(" ").trim() || (index === 0 ? original.narration : ""),
         visualGoal: part.description,
         kineticText: "",
@@ -2610,7 +2610,7 @@ export default function HybridVideoWorkspace({
         cameraIntensity: part.cameraIntensity ?? 0.3,
         environmentEffect: part.environmentEffect || "none",
         environmentIntensity: part.environmentIntensity ?? 0,
-        imageStatus: "queued",
+        imageStatus: "queued" as const,
         imagePauseReason: undefined,
         reason: part.reason || "Direção cinematográfica personalizada pelo Diretor Visual.",
       };
@@ -2675,7 +2675,12 @@ export default function HybridVideoWorkspace({
           setScenes(next);
         }
         setImageProgress({ done: generated.length, total: parts.length });
-        await persistImageGenerationPause();
+        try {
+          await persistImageGenerationPause();
+        } catch (persistError) {
+          setError(persistError instanceof Error ? persistError.message : "Não foi possível guardar o ponto de retoma no projeto.");
+          return;
+        }
         setDirectorSceneId(null);
         setDirectorPrepared(false);
         setError("");
@@ -2686,7 +2691,7 @@ export default function HybridVideoWorkspace({
         setStatus("A cena original foi preservada; nenhuma substituição parcial foi aplicada.");
         for (const item of generated) { delete imageRefs.current[item.scene.id]; delete preparedImageRefs.current[item.scene.id]; }
       }
-    }    } finally { setDirectorBusy(false); }
+    } finally { setDirectorBusy(false); }
   }
 
   function updateScene(index: number, patch: Partial<Scene>) {
