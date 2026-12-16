@@ -1472,8 +1472,11 @@ async function generateReplicateImageDetailed(
     body: JSON.stringify({ input: { prompt: prompt.slice(0, 4000), aspect_ratio: aspectRatio, output_format: "webp", output_quality: 80, safety_tolerance: 2, prompt_upsampling: true } }),
     signal: AbortSignal.timeout(45_000),
   });
-  const payload = (await response.json().catch(() => ({}))) as { status?: string; output?: string | string[]; error?: string };
-  if (!response.ok) throw new Error(`Replicate retornou HTTP ${response.status}: ${payload.error || "não foi possível criar a previsão."}`);
+  const payload = (await response.json().catch(() => ({}))) as { status?: string; output?: string | string[]; error?: string; detail?: string; title?: string };
+  if (!response.ok) {
+    const providerMessage = payload.detail || payload.error || payload.title || "não foi possível criar a previsão.";
+    throw new Error(`Replicate retornou HTTP ${response.status}: ${providerMessage}`);
+  }
   if (payload.status !== "succeeded") throw new Error(`Geração Replicate terminou com estado "${payload.status || "desconhecido"}". ${payload.error || "Verifique a conta e tente novamente."}`);
   const outputUrl = Array.isArray(payload.output) ? payload.output[0] : payload.output;
   if (typeof outputUrl !== "string" || !/^https:\/\//i.test(outputUrl)) throw new Error("Replicate não devolveu um endereço de imagem válido.");
