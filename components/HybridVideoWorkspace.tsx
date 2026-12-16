@@ -1457,7 +1457,10 @@ export default function HybridVideoWorkspace({
       setStatus(restoredPause
         ? IMAGE_CREDIT_PAUSE_MESSAGE
         : "Projeto recuperado: áudio, sincronização, cenas, imagens e configurações restaurados.");
-      if (restoredPause) setVisualTab("library");
+      if (restoredPause) {
+        setVisualTab("library");
+        setEditorTab("images");
+      }
       requestAnimationFrame(() => renderFrame(0));
       setProjectListOpen(false);
     } catch (e) {
@@ -2083,6 +2086,8 @@ export default function HybridVideoWorkspace({
     }
     setProjectSaveState("saved");
     setImageGenerationPaused(true);
+    setVisualTab("library");
+    setEditorTab("images");
   }
 
 
