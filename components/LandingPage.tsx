@@ -42,7 +42,7 @@ const VIDEO_FAQS = [
   { q: "Qual é a duração do vídeo?", a: "O formato padrão é de aproximadamente 12 minutos. A duração e os limites específicos são confirmados nas condições do pacote antes da produção." },
   { q: "Preciso de escrever o roteiro ou gravar a minha voz?", a: "Não. Envia o tema e as orientações. A produção inclui desenvolvimento do roteiro e narração artificial, sem precisares de gravar a tua voz." },
   { q: "Como funcionam os pacotes?", a: "Cada pacote disponibiliza uma quantidade definida de vídeos na tua conta. Podes iniciar uma produção no Studio enquanto tiveres saldo disponível. Uma unidade é reservada para cada vídeo iniciado; quando o saldo terminar, basta adquirir outro pacote." },
-  { q: "Como é feito o pagamento?", a: "O Ohona utiliza a Cakto como plataforma de processamento de pagamentos. A confirmação do pagamento é o que deve autorizar a atribuição do saldo de vídeos à tua conta." },
+  { q: "Como é feito o pagamento?", a: "Os pagamentos dos pacotes serão processados pela Cakto. Após a confirmação, o saldo correspondente será associado à tua conta." },
   { q: "Preciso de criar uma conta?", a: "Sim. Entra no Studio com a tua conta para acompanhar o saldo de vídeos e iniciar as produções." },
   { q: "Posso escolher o formato do vídeo?", a: "Sim. Podes indicar se pretendes formato horizontal ou vertical no pedido. A disponibilidade e as especificações são confirmadas para o pacote escolhido." },
   { q: "O vídeo é entregue pronto para publicar?", a: "Sim. Após a produção e o controlo de qualidade, entregamos o ficheiro MP4 para descarregares e publicares no teu canal." },
@@ -190,7 +190,7 @@ export default function LandingPage() {
               Transformamos o teu tema num vídeo completo, com roteiro original, narração, imagens, música, legendas e edição. Tu apresentas a ideia. Nós tratamos de toda a produção e entregamos o ficheiro final em MP4, pronto para publicar.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
+              <a href="/studio?tab=hybrid" className="inline-flex items-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.35)] transition">
                 Ir para o Studio <ArrowRight className="size-4" />
               </a>
               <a href="#demonstracao" className="inline-flex items-center gap-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold px-6 py-3.5 hover:border-[#5B4AF4] transition">
@@ -388,7 +388,7 @@ export default function LandingPage() {
             <div>
               <span className="inline-flex items-center rounded-full bg-[#5B4AF4]/10 text-[#5B4AF4] text-xs font-bold px-3 py-1.5">Como funciona</span>
               <h2 className="mt-4 text-3xl sm:text-[40px] font-extrabold tracking-tight">Tu explicas o que imaginas. Nós cuidamos de cada etapa.</h2>
-              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Um processo simples, desde a escolha do tema até à entrega do vídeo finalizado.</p>
+              <p className="mt-4 text-slate-600 dark:text-slate-300 text-lg">Adquire a quantidade de vídeos de que precisas e utiliza o teu saldo diretamente no Studio.</p>
               <div className="mt-7 grid sm:grid-cols-2 gap-3 text-sm">
                 {[
                   "1. Escolhe o pacote de vídeos",
@@ -403,8 +403,8 @@ export default function LandingPage() {
               <div className="mt-3 text-4xl sm:text-5xl font-extrabold tracking-tight">≈ 12 min</div>
               <p className="mt-2 text-sm font-semibold text-slate-500 dark:text-slate-400">Até 80 imagens · Entrega em MP4</p>
               <p className="mt-4 text-slate-600 dark:text-slate-300">Cada vídeo iniciado utiliza uma unidade do teu pacote. O formato padrão inclui roteiro, narração, imagens, trilha sonora, legendas e edição.</p>
-              <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Ir para o Studio <ArrowRight className="size-4" /></a>
-              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Os preços atuais aplicam-se à produção com credenciais de API fornecidas pelo cliente. O consumo é pago diretamente pelo cliente ao fornecedor.</p>
+              <a href="/studio?tab=hybrid" className="mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B4AF4] hover:bg-[#4535d9] text-white font-bold px-6 py-3.5 shadow-[0_8px_24px_rgba(91,74,244,0.25)] transition">Ir para o Studio <ArrowRight className="size-4" /></a>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">O pacote inclui os recursos de produção descritos nesta página. Não precisas de fornecer chaves de API.</p>
             </div>
           </div>
         </div>
@@ -435,7 +435,7 @@ export default function LandingPage() {
               </article>
             ))}
           </div>
-          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">O pagamento dos pacotes é processado pela Cakto. Após a confirmação, a quantidade comprada deve ser creditada no saldo da tua conta. Consulta as condições do pacote antes de iniciar uma produção.</p>
+          <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">Os pagamentos dos pacotes serão processados pela Cakto. A confirmação do pagamento deverá ativar a quantidade de vídeos correspondente na tua conta.</p>
         </div>
       </section>
 
@@ -481,7 +481,7 @@ export default function LandingPage() {
             <p className="mt-4 text-[#e7e4ff] max-w-xl mx-auto">
               Compra o teu pacote, entra no Studio e começa a transformar as tuas ideias em vídeos completos. Nós tratamos do roteiro, narração, imagens, música, legendas e montagem.
             </p>
-            <a href="mailto:contato@artificializar.site?subject=Pedido%20de%20produ%C3%A7%C3%A3o%20de%20v%C3%ADdeo" className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition">Ir para o Studio <ArrowRight className="size-4" /></a>
+            <a href="/studio?tab=hybrid" className="inline-flex mt-7 items-center gap-2 rounded-xl bg-white text-[#5B4AF4] hover:bg-[#f0eeff] font-bold px-7 py-3.5 transition">Ir para o Studio <ArrowRight className="size-4" /></a>
           </div>
         </div>
       </section>
