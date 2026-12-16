@@ -94,6 +94,41 @@ describe("Geração e Validação de Imagens — Prevenção de Imagens Pretas",
     }
   });
 
+  test("suporta FLUX Schnell como modelo Replicate selecionável", async () => {
+    const realPng = makePng(128, 128, (x, y) => [30 + (x % 170), 70 + (y % 150), 160]);
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body?: string }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined });
+      if (url.includes("/models/black-forest-labs/flux-schnell/predictions")) {
+        return new Response(JSON.stringify({ status: "succeeded", output: ["https://replicate.delivery/schnell.webp"] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url === "https://replicate.delivery/schnell.webp") {
+        return new Response(new Uint8Array(realPng), { status: 200, headers: { "Content-Type": "image/png" } });
+      }
+      throw new Error(`Provedor inesperado chamado: ${url}`);
+    }) as typeof fetch;
+
+    try {
+      const out = await generateImageWithProvider("Cena rápida", {
+        provider: "replicate", apiKey: "r8_test_token",
+        model: "black-forest-labs/flux-schnell",
+        imageModel: "black-forest-labs/flux-schnell",
+        baseUrl: "https://api.replicate.com/v1",
+      });
+      assert.equal(out.modelo, "black-forest-labs/flux-schnell");
+      assert.equal(calls.length, 2);
+      const input = JSON.parse(calls[0].body || "{}").input;
+      assert.equal(input.go_fast, true);
+      assert.equal(input.num_inference_steps, 4);
+      assert.equal(input.aspect_ratio, "16:9");
+      assert.equal("safety_tolerance" in input, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test("preserva o detalhe HTTP 402 de crédito insuficiente da Replicate", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => new Response(JSON.stringify({
