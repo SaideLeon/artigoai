@@ -42,6 +42,10 @@ type Scene = {
   cameraIntensity?: number;
   environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
+  cameraMotionOverride?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep" | "auto";
+  cameraIntensityOverride?: number;
+  environmentEffectOverride?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke" | "auto";
+  environmentIntensityOverride?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
   imagePauseReason?: "insufficient_credit";
@@ -1011,9 +1015,11 @@ export default function HybridVideoWorkspace({
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
         if (ENABLE_CAMERA_FX) {
-        const motion = scene.cameraMotion || "zoom";
+        const motion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+          ? scene.cameraMotionOverride
+          : scene.cameraMotion || "zoom";
         const direction = scene.cameraDirection || "right";
-        const intensity = clamp(scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+        const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
         const eased = progress * progress * (3 - 2 * progress);
         const pulse = Math.sin(progress * Math.PI);
         let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.12;
@@ -1076,8 +1082,10 @@ export default function HybridVideoWorkspace({
                 shade,
               };
             }
-            const effect = scene.environmentEffect || "none";
-            const strength = clamp(scene.environmentIntensity ?? 0, 0, 0.5);
+            const effect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+              ? scene.environmentEffectOverride
+              : scene.environmentEffect || "none";
+            const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
             if (effect !== "none" && strength > 0.01) {
               const assets = mistAssetsRef.current;
               let particles = dustBySceneRef.current[scene.id];
@@ -2723,7 +2731,20 @@ export default function HybridVideoWorkspace({
   }
 
   function updateScene(index: number, patch: Partial<Scene>) {
-    setScenes(currentList => currentList.map((scene, i) => i === index ? { ...scene, ...patch } : scene));
+    setScenes(currentList => {
+      const next = currentList.map((scene, i) => i === index ? { ...scene, ...patch } : scene);
+      scenesRef.current = next;
+      return next;
+    });
+  }
+
+  function updateSceneById(sceneId: string, patch: Partial<Scene>) {
+    setScenes(currentList => {
+      const next = currentList.map(scene => scene.id === sceneId ? { ...scene, ...patch } : scene);
+      scenesRef.current = next;
+      return next;
+    });
+    requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
   }
 
   async function togglePlayback() {
@@ -3301,6 +3322,72 @@ export default function HybridVideoWorkspace({
                                 </span>
                               )}
                             </div>
+                          </div>
+                          <div className="space-y-2 rounded-lg border border-slate-200 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-900/70">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">Movimento da imagem</p>
+                              <span className="text-[9px] text-slate-500 dark:text-slate-400">Diretor automático por padrão</span>
+                            </div>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Efeito de câmara
+                              <select
+                                value={scene.cameraMotionOverride || "auto"}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  cameraMotionOverride: event.target.value as Scene["cameraMotionOverride"],
+                                  cameraIntensityOverride: event.target.value === "auto" ? undefined : scene.cameraIntensityOverride,
+                                })}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              >
+                                <option value="auto">Automático — decisão do diretor</option>
+                                <option value="zoom">Zoom cinematográfico</option>
+                                <option value="pan">Panorâmica lateral</option>
+                                <option value="tilt">Tilt — inclinação vertical</option>
+                                <option value="tracking">Tracking — aproximação dinâmica</option>
+                                <option value="diagonal">Movimento diagonal</option>
+                                <option value="parallax">Parallax — profundidade simulada</option>
+                                <option value="rack-focus">Rack focus — foco/desfoque</option>
+                                <option value="light-sweep">Light sweep — passagem de luz</option>
+                              </select>
+                            </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Intensidade do movimento
+                              <input
+                                type="range"
+                                min="0.15"
+                                max="0.65"
+                                step="0.05"
+                                value={scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  cameraIntensityOverride: Number(event.target.value),
+                                })}
+                                className="mt-1 w-full accent-indigo-600"
+                              />
+                              <span className="mt-0.5 block text-right font-mono text-[10px] text-slate-500">
+                                {Math.round((scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3) * 100)}%
+                              </span>
+                            </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Efeito ambiental
+                              <select
+                                value={scene.environmentEffectOverride || "auto"}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  environmentEffectOverride: event.target.value as Scene["environmentEffectOverride"],
+                                  environmentIntensityOverride: event.target.value === "auto" ? undefined : event.target.value === "none" ? 0 : (scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0.2),
+                                })}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              >
+                                <option value="auto">Automático — decisão do diretor</option>
+                                <option value="none">Sem efeito ambiental</option>
+                                <option value="dust">Partículas de poeira</option>
+                                <option value="fog">Névoa</option>
+                                <option value="rain">Chuva</option>
+                                <option value="snow">Neve</option>
+                                <option value="smoke">Fumo</option>
+                              </select>
+                            </label>
+                            <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400">
+                              A escolha manual substitui apenas o efeito desta cena. Seleciona “Automático” para recuperar a decisão original do diretor.
+                            </p>
                           </div>
                           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                             Prompt da cena
