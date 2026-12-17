@@ -37,14 +37,14 @@ type Scene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
-  cameraMotion?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep";
+  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
-  environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
+  environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep" | "auto";
+  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "auto";
   cameraIntensityOverride?: number;
-  environmentEffectOverride?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke" | "auto";
+  environmentEffectOverride?: "none" | "rain" | "snow" | "smoke" | "auto";
   environmentIntensityOverride?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
@@ -142,14 +142,13 @@ const ENABLE_CAMERA_FX = true;
 const TEXT_GLOW_INTENSITY = 0.3;
 // Reduz o custo por frame dos efeitos ambientais para evitar quedas de frames
 // durante o movimento contínuo da câmara, sobretudo em dispositivos móveis.
-const DUST_COUNT = 48;
-const DUST_MIN_COUNT = 24;
-const FOG_OPACITY = 0.28;
+const AMBIENT_PARTICLE_COUNT = 48;
+const MIN_AMBIENT_PARTICLES = 24;
 const ZOOM_MAX_SCALE = 1.12;
 
 type PreparedSceneImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
-type DustParticle = {
+type AmbientParticle = {
   x0: number;
   y0: number;
   radius: number;
@@ -161,13 +160,7 @@ type DustParticle = {
   foreground: boolean;
 };
 
-type MistFxAssets = {
-  layerA: HTMLCanvasElement;
-  layerB: HTMLCanvasElement;
-  dustSpriteSharp: HTMLCanvasElement;
-  dustSpriteBlur: HTMLCanvasElement;
-  shade: CanvasGradient;
-};
+type MistFxAssets = { shade: CanvasGradient };
 
 function hashSeed(input: string): number {
   let h = 2166136261;
@@ -188,10 +181,10 @@ function createSeededRng(seed: number): () => number {
   };
 }
 
-function buildSceneDustParticles(sceneId: string, width: number, height: number): DustParticle[] {
-  const count = Math.max(DUST_MIN_COUNT, DUST_COUNT);
+function buildSceneAmbientParticles(sceneId: string, width: number, height: number): AmbientParticle[] {
+  const count = Math.max(MIN_AMBIENT_PARTICLES, AMBIENT_PARTICLE_COUNT);
   const rng = createSeededRng(hashSeed(sceneId));
-  const particles: DustParticle[] = new Array(count);
+  const particles: AmbientParticle[] = new Array(count);
   for (let i = 0; i < count; i++) {
     const foreground = i >= Math.floor(count * 0.6);
     const tier = rng();
@@ -215,59 +208,6 @@ function buildSceneDustParticles(sceneId: string, width: number, height: number)
     };
   }
   return particles;
-}
-
-function createMistTextureCanvas(
-  width: number,
-  height: number,
-  seed: number,
-  blobs: number
-): HTMLCanvasElement {
-  const off = document.createElement("canvas");
-  off.width = width;
-  off.height = height;
-  const ctx = off.getContext("2d");
-  if (!ctx) return off;
-  const rng = createSeededRng(seed);
-  for (let i = 0; i < blobs; i++) {
-    const cx = rng() * width;
-    const cy = height * (0.12 + rng() * 0.8);
-    const r = 240 + rng() * 340;
-    const peak = 0.34 + rng() * 0.34;
-    for (let dx = -width; dx <= width; dx += width) {
-      const grad = ctx.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, r);
-      grad.addColorStop(0, `rgba(235,244,255,${peak})`);
-      grad.addColorStop(0.52, `rgba(220,235,255,${peak * 0.42})`);
-      grad.addColorStop(1, "rgba(220,235,255,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(cx + dx - r, cy - r, r * 2, r * 2);
-    }
-  }
-  return off;
-}
-
-function createDustSpriteCanvas(softBlur: boolean): HTMLCanvasElement {
-  const size = softBlur ? 48 : 32;
-  const half = size / 2;
-  const sprite = document.createElement("canvas");
-  sprite.width = size;
-  sprite.height = size;
-  const ctx = sprite.getContext("2d");
-  if (!ctx) return sprite;
-  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  if (softBlur) {
-    grad.addColorStop(0, "rgba(255,252,240,0.92)");
-    grad.addColorStop(0.28, "rgba(255,250,235,0.52)");
-    grad.addColorStop(0.65, "rgba(255,250,235,0.16)");
-    grad.addColorStop(1, "rgba(255,250,235,0)");
-  } else {
-    grad.addColorStop(0, "rgba(255,252,240,1)");
-    grad.addColorStop(0.45, "rgba(255,250,235,0.55)");
-    grad.addColorStop(1, "rgba(255,250,235,0)");
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  return sprite;
 }
 
 async function prepareOptimizedSceneImage(
@@ -562,8 +502,8 @@ export default function HybridVideoWorkspace({
   const durationRef = useRef(0);
   const playingRef = useRef(false);
   const mistAssetsRef = useRef<MistFxAssets | null>(null);
-  const dustBySceneRef = useRef<Record<string, DustParticle[]>>({});
-  const dustCountRef = useRef<number>(Math.max(DUST_MIN_COUNT, DUST_COUNT));
+  const ambientParticlesBySceneRef = useRef<Record<string, AmbientParticle[]>>({});
+  const ambientParticleCountRef = useRef<number>(Math.max(MIN_AMBIENT_PARTICLES, AMBIENT_PARTICLE_COUNT));
 
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const [projectTitle, setProjectTitle] = useState("Meu Projeto de Vídeo");
@@ -1015,9 +955,10 @@ export default function HybridVideoWorkspace({
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
         if (ENABLE_CAMERA_FX) {
-        const motion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+        const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : scene.cameraMotion || "zoom";
+        const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
         const eased = progress * progress * (3 - 2 * progress);
@@ -1028,7 +969,7 @@ export default function HybridVideoWorkspace({
         // mas continuam limitados para evitar cortar o sujeito da composição.
         const travelX = W * intensity * 0.28;
         const travelY = H * intensity * 0.24;
-        if (motion === "pan" || motion === "tracking" || motion === "parallax") {
+        if (motion === "tracking" || motion === "parallax") {
           offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
         }
         if (motion === "tilt") offsetY = (eased - 0.5) * travelY * (direction === "up" ? -1 : 1);
@@ -1039,7 +980,6 @@ export default function HybridVideoWorkspace({
         if (motion === "parallax") offsetY += pulse * travelY * 0.72;
         if (motion === "tilt") rotation = pulse * intensity * 0.035;
         if (motion === "tracking") zoom += pulse * intensity * 0.08;
-        if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * (2.5 + intensity * 9)) + "px)";
         ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
@@ -1074,41 +1014,24 @@ export default function HybridVideoWorkspace({
               const shade = ctx.createLinearGradient(0, 0, 0, H);
               shade.addColorStop(0, "rgba(0,0,0,.06)");
               shade.addColorStop(1, "rgba(0,0,0,.18)");
-              mistAssetsRef.current = {
-                layerA: createMistTextureCanvas(W, H, 104729, 14),
-                layerB: createMistTextureCanvas(W, H, 224737, 14),
-                dustSpriteSharp: createDustSpriteCanvas(false),
-                dustSpriteBlur: createDustSpriteCanvas(true),
-                shade,
-              };
+              mistAssetsRef.current = { shade };
             }
-            const effect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+            const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
               ? scene.environmentEffectOverride
               : scene.environmentEffect || "none";
+            const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
             const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
             if (effect !== "none" && strength > 0.01) {
-              const assets = mistAssetsRef.current;
-              let particles = dustBySceneRef.current[scene.id];
+              let particles = ambientParticlesBySceneRef.current[scene.id];
               if (!particles) {
-                particles = buildSceneDustParticles(scene.id, W, H);
-                dustBySceneRef.current[scene.id] = particles;
+                particles = buildSceneAmbientParticles(scene.id, W, H);
+                ambientParticlesBySceneRef.current[scene.id] = particles;
               }
               const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
               ctx.save();
               ctx.imageSmoothingEnabled = true;
               ctx.imageSmoothingQuality = "high";
-              if (effect === "fog") {
-                const alpha = Math.min(0.62, strength * 1.8);
-                const x1 = ((t * 12) % W + W) % W;
-                const x2 = ((-t * 8) % W + W) % W;
-                ctx.globalAlpha = alpha;
-                ctx.drawImage(assets.layerA, x1 - W, 0, W, H);
-                ctx.drawImage(assets.layerA, x1, 0, W, H);
-                ctx.globalAlpha = Math.min(0.48, alpha * 0.82);
-                ctx.drawImage(assets.layerB, x2 - W, 0, W, H);
-                ctx.drawImage(assets.layerB, x2, 0, W, H);
-              } else {
-                for (let i = 0; i < count; i++) {
+              for (let i = 0; i < count; i++) {
                   const particle = particles[i];
                   const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : effect === "smoke" ? 0.045 : 0.22) + particle.y0 / H) % 1 + 1) % 1;
                   const x = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
@@ -1126,11 +1049,7 @@ export default function HybridVideoWorkspace({
                   } else if (effect === "smoke") {
                     ctx.fillStyle = "rgba(205,205,205,.62)";
                     ctx.beginPath(); ctx.arc(x, y, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
-                  } else if (effect === "dust") {
-                    const size = particle.radius * 2;
-                    ctx.drawImage(particle.foreground ? assets.dustSpriteBlur : assets.dustSpriteSharp, x - particle.radius, y - particle.radius, size, size);
                   }
-                }
               }
               ctx.restore();
             }
@@ -2067,7 +1986,7 @@ export default function HybridVideoWorkspace({
       if (isRenderedImageSolidBlack(img)) throw new Error("A imagem devolvida está totalmente preta.");
       imageRefs.current[scene.id] = img;
       preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-      if (!dustBySceneRef.current["global"]) dustBySceneRef.current["global"] = buildSceneDustParticles("global", activeDims.W, activeDims.H);
+      if (!ambientParticlesBySceneRef.current["global"]) ambientParticlesBySceneRef.current["global"] = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
         const next = currentList.map(item => item.id === scene.id
           ? { ...item, engine: "image" as const, imageUrl: imageSource, imageStatus: "ready" as const, imagePauseReason: undefined }
@@ -2319,8 +2238,8 @@ export default function HybridVideoWorkspace({
           imageRefs.current[scene.id] = img;
           const currentDims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
           preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, currentDims.W, currentDims.H);
-          if (!dustBySceneRef.current["global"]) {
-            dustBySceneRef.current["global"] = buildSceneDustParticles("global", currentDims.W, currentDims.H);
+          if (!ambientParticlesBySceneRef.current["global"]) {
+            ambientParticlesBySceneRef.current["global"] = buildSceneAmbientParticles("global", currentDims.W, currentDims.H);
           }
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
@@ -2337,7 +2256,7 @@ export default function HybridVideoWorkspace({
     videoFormatRef.current = videoFormat;
     exportQualityRef.current = exportQuality;
     mistAssetsRef.current = null;
-    dustBySceneRef.current = {};
+    ambientParticlesBySceneRef.current = {};
     const dims = getVideoDimensions(videoFormat, exportQuality);
     const entries = Object.entries(imageRefs.current);
     let cancelled = false;
@@ -2412,11 +2331,11 @@ export default function HybridVideoWorkspace({
         if (
           avgFrameMs > 18 &&
           nowMs - lastReduceCheckMs >= 400 &&
-          dustCountRef.current > DUST_MIN_COUNT
+          ambientParticleCountRef.current > MIN_AMBIENT_PARTICLES
         ) {
-          dustCountRef.current = Math.max(
-            DUST_MIN_COUNT,
-            Math.floor(dustCountRef.current * 0.75)
+          ambientParticleCountRef.current = Math.max(
+            MIN_AMBIENT_PARTICLES,
+            Math.floor(ambientParticleCountRef.current * 0.75)
           );
           lastReduceCheckMs = nowMs;
         }
@@ -2641,7 +2560,7 @@ export default function HybridVideoWorkspace({
         visualGoal: part.description,
         kineticText: "",
         imagePrompt: part.imagePrompt || part.description,
-        cameraMotion: part.cameraMotion || "pan",
+        cameraMotion: part.cameraMotion || "zoom",
         cameraDirection: part.cameraDirection || "right",
         cameraIntensity: part.cameraIntensity ?? 0.3,
         environmentEffect: part.environmentEffect || "none",
@@ -2677,7 +2596,7 @@ export default function HybridVideoWorkspace({
         setImageProgress({ done: index + 1, total: parts.length });
       }
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
-      if (!dustBySceneRef.current.global) dustBySceneRef.current.global = buildSceneDustParticles("global", activeDims.W, activeDims.H);
+      if (!ambientParticlesBySceneRef.current.global) ambientParticlesBySceneRef.current.global = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
         const index = currentList.findIndex(item => item.id === original.id);
         if (index < 0) return currentList;
@@ -3314,9 +3233,9 @@ export default function HybridVideoWorkspace({
                             </p>
                             <div className="flex gap-1">
                               <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">
-                                {scene.cameraMotion || "zoom"}
+                                {(scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom"}
                               </span>
-                              {scene.environmentEffect && scene.environmentEffect !== "none" && (
+                              {scene.environmentEffect && scene.environmentEffect !== "none" && (scene.environmentEffect as string) !== "dust" && (scene.environmentEffect as string) !== "fog" && (
                                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                                   {scene.environmentEffect}
                                 </span>
@@ -3340,12 +3259,10 @@ export default function HybridVideoWorkspace({
                               >
                                 <option value="auto">Automático — decisão do diretor</option>
                                 <option value="zoom">Zoom cinematográfico</option>
-                                <option value="pan">Panorâmica lateral</option>
                                 <option value="tilt">Tilt — inclinação vertical</option>
                                 <option value="tracking">Tracking — aproximação dinâmica</option>
                                 <option value="diagonal">Movimento diagonal</option>
                                 <option value="parallax">Parallax — profundidade simulada</option>
-                                <option value="rack-focus">Rack focus — foco/desfoque</option>
                                 <option value="light-sweep">Light sweep — passagem de luz</option>
                               </select>
                             </label>
@@ -3378,8 +3295,6 @@ export default function HybridVideoWorkspace({
                               >
                                 <option value="auto">Automático — decisão do diretor</option>
                                 <option value="none">Sem efeito ambiental</option>
-                                <option value="dust">Partículas de poeira</option>
-                                <option value="fog">Névoa</option>
                                 <option value="rain">Chuva</option>
                                 <option value="snow">Neve</option>
                                 <option value="smoke">Fumo</option>
