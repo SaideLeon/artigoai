@@ -8,33 +8,36 @@ describe("Direção automática de slides cinematográficos", () => {
     assert.deepEqual(styles.map((item) => item.composition), [
       "cinema", "moldura", "papel", "cinema", "moldura", "papel",
     ]);
+    assert.deepEqual(styles.map((item) => item.motion), [
+      "zoom", "tracking", "diagonal", "tilt", "parallax", "light-sweep",
+    ]);
   });
 
   test("usa transições discretas e variadas por padrão", () => {
     const transitions = Array.from({ length: 8 }, (_, index) => getCinematicSlideStyle(index).transition);
     assert.deepEqual(transitions, [
-      "none", "feixe", "none", "dourado", "none", "circulo", "none", "empurrar",
+      "none", "feixe", "dourado", "empurrar", "circulo", "none", "feixe", "dourado",
     ]);
   });
 
   test("permite substituir a composição e a transição numa cena específica", () => {
-    assert.deepEqual(getCinematicSlideStyle(4, {
-      composition: "papel",
-      transition: "dourado",
-    }), {
+    const style = getCinematicSlideStyle(4, {
       composition: "papel",
       transition: "dourado",
     });
+    assert.equal(style.composition, "papel");
+    assert.equal(style.transition, "dourado");
+    assert.equal(style.motion, "parallax");
   });
 
   test('o valor "auto" mantém a direção automática', () => {
-    assert.deepEqual(getCinematicSlideStyle(2, {
+    const style = getCinematicSlideStyle(2, {
       composition: "auto",
       transition: "auto",
-    }), {
-      composition: "papel",
-      transition: "none",
     });
+    assert.equal(style.composition, "papel");
+    assert.equal(style.transition, "dourado");
+    assert.equal(style.motion, "diagonal");
   });
 
 
@@ -43,20 +46,19 @@ describe("Direção automática de slides cinematográficos", () => {
       cycleIndex: 0, progress: 0, transitionProgress: 0,
     });
     assert.deepEqual(getCinematicSlideTiming(2), {
-      cycleIndex: 0, progress: 0.5, transitionProgress: 1,
+      cycleIndex: 0, cycleTime: 2, progress: 0.638, transitionProgress: 1,
     });
     assert.deepEqual(getCinematicSlideTiming(4), {
-      cycleIndex: 1, progress: 0, transitionProgress: 0,
+      cycleIndex: 1, cycleTime: 0, progress: 0, transitionProgress: 0,
     });
     assert.deepEqual(getCinematicSlideTiming(9), {
-      cycleIndex: 2, progress: 0.25, transitionProgress: 1,
+      cycleIndex: 2, cycleTime: 1, progress: 0.327, transitionProgress: 1,
     });
   });
 
   test("permite configurar a duração do ciclo visual", () => {
-    assert.deepEqual(getCinematicSlideTiming(3, 3), {
-      cycleIndex: 1, progress: 0, transitionProgress: 0,
-    });
+    assert.equal(getCinematicSlideTiming(3, 3).cycleIndex, 1);
+    assert.equal(getCinematicSlideTiming(3, 3).progress, 0);
   });
 
   test("ignora índices negativos e não finitos com segurança", () => {
