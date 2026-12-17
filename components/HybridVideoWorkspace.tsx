@@ -42,9 +42,9 @@ type Scene = {
   cameraIntensity?: number;
   environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: Scene["cameraMotion"] | "auto";
+  cameraMotionOverride?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep" | "auto";
   cameraIntensityOverride?: number;
-  environmentEffectOverride?: Scene["environmentEffect"] | "auto";
+  environmentEffectOverride?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke" | "auto";
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
   imagePauseReason?: "insufficient_credit";
@@ -3368,7 +3368,7 @@ export default function HybridVideoWorkspace({
                                 value={scene.environmentEffectOverride || "auto"}
                                 onChange={(event) => updateSceneById(scene.id, {
                                   environmentEffectOverride: event.target.value as Scene["environmentEffectOverride"],
-                                  environmentIntensity: event.target.value === "none" ? 0 : (scene.environmentIntensity || 0.2),
+                                  environmentIntensity: event.target.value === "none" ? scene.environmentIntensity : (scene.environmentIntensity || 0.2),
                                 })}
                                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               >
