@@ -100,23 +100,23 @@ const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
  */
 export function getAsymmetricCinemaZoomProgress(
   localTime: number,
-  slideSeconds = CINEMATIC_SLIDE_SECONDS,
-  zoomInFraction = 0.28,
+  slideSeconds = 8,
+  zoomInFraction = 0.38,
 ) {
   const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
-  const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : CINEMATIC_SLIDE_SECONDS;
-  const fraction = Math.max(0.15, Math.min(0.45, zoomInFraction));
+  const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : 8;
+  const fraction = Math.max(0.25, Math.min(0.45, zoomInFraction));
   const phase = (safeTime % safeDuration) / safeDuration;
 
+  // Curva cossenoidal: velocidade progressiva e contínua, sem arrancada súbita.
+  // A aproximação dura 38% do ciclo; o retorno, mais lento, ocupa os 62% restantes.
   if (phase < fraction) {
     const approach = phase / fraction;
-    // Ease-out cúbico: ganha zoom rapidamente e desacelera ao chegar ao máximo.
-    return 1 - Math.pow(1 - approach, 3);
+    return 0.5 - 0.5 * Math.cos(Math.PI * approach);
   }
 
   const returnPhase = (phase - fraction) / (1 - fraction);
-  // O regresso ocupa 72% do ciclo e decorre de forma muito mais lenta.
-  return 1 - easeInOut(returnPhase);
+  return 0.5 + 0.5 * Math.cos(Math.PI * returnPhase);
 }
 
 /**
@@ -273,9 +273,10 @@ export function drawCinematicSlide(
   ctx.imageSmoothingQuality = "high";
 
   if (composition === "cinema") {
-    const focusX = alternating ? 0.9 - 0.8 * progress : 0.1 + 0.8 * progress;
-    const cinemaZoomProgress = getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * CINEMATIC_SLIDE_SECONDS);
-    const imageZoom = (1.02 + 0.14 * speed * cinemaZoomProgress) * extraZoom;
+    const cinemaZoomProgress = getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * 8);
+    const focusX = alternating ? 0.9 - 0.8 * cinemaZoomProgress : 0.1 + 0.8 * cinemaZoomProgress;
+    // Amplitude mais discreta para tornar o movimento legível, sem parecer um salto.
+    const imageZoom = (1.02 + 0.035 * speed * cinemaZoomProgress) * extraZoom;
     ctx.save();
     ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
     ctx.rotate(rotation);
