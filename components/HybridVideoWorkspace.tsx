@@ -8,6 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
+import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
 import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
@@ -1244,6 +1245,7 @@ export default function HybridVideoWorkspace({
         throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar o projeto.");
       }
 
+      invalidateAllHybridVideoCache(project.id);
       setSavedProjects(current => current.filter(item => item.id !== project.id));
       if (videoIdRef.current === project.id) {
         videoIdRef.current = "";
@@ -1273,10 +1275,16 @@ export default function HybridVideoWorkspace({
     setStatus("A recuperar o projeto completo…");
     try {
       setRestoreProgress({ stage: 1, detail: "A consultar os dados e os ficheiros guardados…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
-      const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
-      const parsed = await parseApiJsonResponse<{project?:Record<string,unknown>;images?:Array<{scene_id:string;url:string}>}>(response);
-      if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
-      const project = parsed.data.project;
+      type RestoredProjectPayload = { project?: Record<string, unknown>; images?: Array<{ scene_id: string; url: string }> };
+      let projectPayload = readHybridVideoCache<RestoredProjectPayload>("project", projectId);
+      if (!projectPayload?.project) {
+        const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
+        const parsed = await parseApiJsonResponse<RestoredProjectPayload>(response);
+        if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
+        projectPayload = parsed.data;
+        writeHybridVideoCache("project", projectId, projectPayload);
+      }
+      const project = projectPayload.project;
       if (typeof project.audioUrl !== "string" || !project.audioUrl) throw new Error("O áudio original deste projeto não está disponível.");
 
       setRestoreProgress({ stage: 2, detail: "A descarregar o áudio original…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
@@ -1308,7 +1316,7 @@ export default function HybridVideoWorkspace({
       setRestoreProgress(current => ({ ...current, audioPercent: 100, detail: "Áudio descarregado. A preparar a sincronização…" }));
       const audioFile = new File([audioBlob], String(project.audio_file_name || "narracao-audio"), { type: String(project.audio_mime_type || audioBlob.type || "audio/mpeg") });
       const savedWords = Array.isArray(project.words) ? project.words as WhiteboardWord[] : [];
-      const imageMap = new Map((parsed.data.images || []).map(item => [item.scene_id, item.url]));
+      const imageMap = new Map((projectPayload.images || []).map(item => [item.scene_id, item.url]));
 
       restoringProjectRef.current = true;
       videoIdRef.current = projectId;
@@ -1940,6 +1948,7 @@ export default function HybridVideoWorkspace({
         throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível enviar a imagem.");
       }
 
+      invalidateAllHybridVideoCache(videoIdRef.current);
       const uploadedImageUrl = parsed.data.url;
       const activeDims = getVideoDimensions(videoFormatRef.current);
       const img = new Image();
@@ -2000,6 +2009,7 @@ export default function HybridVideoWorkspace({
         throw new InsufficientImageCreditError();
       }
       if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
+      invalidateAllHybridVideoCache(videoIdRef.current);
       const imageSource = parsed.data.url;
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -2227,10 +2237,16 @@ export default function HybridVideoWorkspace({
     try {
       const savedVideoId = localStorage.getItem("hybrid-video:last-id");
       if (!savedVideoId) throw new Error("Ainda não existe uma biblioteca de vídeo guardada neste navegador.");
-      const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(savedVideoId), { cache: "no-store" });
-      const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
-      if (!parsed.ok || !parsed.data?.images?.length) throw new Error(parsed.errorMessage || "Não foram encontradas imagens guardadas para este vídeo.");
-      const restored: Scene[] = parsed.data.images.map((item, index) => ({
+      let savedImages = readHybridVideoCache<SavedHybridImagesResponse>("images", savedVideoId);
+      if (!savedImages) {
+        const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(savedVideoId), { cache: "no-store" });
+        const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
+        if (!parsed.ok || !parsed.data?.images?.length) throw new Error(parsed.errorMessage || "Não foram encontradas imagens guardadas para este vídeo.");
+        savedImages = parsed.data;
+        writeHybridVideoCache("images", savedVideoId, savedImages);
+      }
+      if (!savedImages.images?.length) throw new Error("Não foram encontradas imagens guardadas para este vídeo.");
+      const restored: Scene[] = savedImages.images.map((item, index) => ({
         id: item.scene_id || "saved-scene-" + index,
         startTime: Number(item.start_time || 0),
         endTime: Number(item.end_time || Number(item.start_time || 0) + 3),
@@ -2322,6 +2338,7 @@ export default function HybridVideoWorkspace({
         });
         const parsed = await parseApiJsonResponse<{saved?:boolean}>(response);
         if (!parsed.ok || !parsed.data?.saved) throw new Error(parsed.errorMessage || "Falha ao guardar alterações.");
+        invalidateAllHybridVideoCache(videoIdRef.current);
         setProjectSaveState("saved");
       } catch { setProjectSaveState("error"); }
     }, 900);
@@ -2622,6 +2639,7 @@ export default function HybridVideoWorkspace({
         generated.push({ scene: { ...targetScene, imageUrl: parsed.data.url, imageStatus: "ready" }, img, prepared });
         setImageProgress({ done: index + 1, total: parts.length });
       }
+      invalidateAllHybridVideoCache(savedVideoId);
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
       if (!ambientParticlesBySceneRef.current.global) ambientParticlesBySceneRef.current.global = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
