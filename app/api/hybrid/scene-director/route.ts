@@ -82,7 +82,7 @@ export async function POST(req: Request) {
       "reason deve justificar brevemente a escolha cinematográfica com base na composição, emoção ou narração. Evita movimentos idênticos consecutivos quando houver alternativas justificadas. A duração e a legibilidade têm prioridade sobre movimentos excessivos.",
       "As palavras com timestamps servem para compreender o momento narrativo de cada intervalo; não inventes nem reescrevas a narração.",
       "ENTRADAS: " + JSON.stringify(parts),
-      "Responde APENAS com JSON válido: {\"parts\":[{\"id\":\"part-1\",\"startTime\":0,\"endTime\":3,\"description\":\"descrição original\",\"imagePrompt\":\"prompt visual completo\",\"cameraMotion\":\"tracking\",\"cameraDirection\":\"right\",\"cameraIntensity\":0.32,\"environmentEffect\":\"none\",\"environmentIntensity\":0,\"reason\":\"justificação\"}]}"
+      "Responde APENAS com JSON válido: {\"parts\":[{\"id\":\"part-1\",\"startTime\":0,\"endTime\":3,\"description\":\"descrição original\",\"imagePrompt\":\"prompt visual completo\",\"imageComposition\":\"moldura\",\"slideTransition\":\"none\",\"cameraMotion\":\"tracking\",\"cameraDirection\":\"right\",\"cameraIntensity\":0.32,\"environmentEffect\":\"none\",\"environmentIntensity\":0,\"reason\":\"justificação\"}]}"
     ].join("\n");
 
     const runtime = await resolveUserRuntimeKeysForRequest();
