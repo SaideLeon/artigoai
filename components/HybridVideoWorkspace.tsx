@@ -4679,10 +4679,10 @@ export default function HybridVideoWorkspace({
                   })}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Selecionado:{" "}
-                  <strong className="text-indigo-600 dark:text-indigo-400">
-                    {getImageStyle(imageStyle).label}
-                  </strong>
+                  Identidade visual:{" "}
+                  <strong className="text-amber-600 dark:text-amber-400">{getVisualPreset(visualPreset).label}</strong>
+                  {" · "}Fotografia:{" "}
+                  <strong className="text-indigo-600 dark:text-indigo-400">{getImageStyle(imageStyle).label}</strong>
                 </p>
               </div>
             )}
