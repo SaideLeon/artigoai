@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
 import {
-  CONTEXTUAL_IMAGE_DIRECTION_RULES,\n  normalizeHybridScenes,
+  CONTEXTUAL_IMAGE_DIRECTION_RULES,
+  normalizeHybridScenes,
   type HybridPlanScene,
 } from "@/lib/hybrid/plan-rules";
 import { pickUserTextProvider, resolveUserRuntimeKeysForRequest } from "@/lib/user-api-keys";
