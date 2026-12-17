@@ -111,6 +111,7 @@ const OPENAI_CATEGORY_FILTERS: Array<{
   { id: "text", label: "Texto & Código" },
   { id: "image", label: "Imagens (GPT-Image)" },
   { id: "tts", label: "Voz / Audio" },
+  { id: "transcribe", label: "Transcrição" },
   { id: "live", label: "Realtime & Live" },
 ];
 
@@ -989,7 +990,489 @@ export default function UserApiKeysSettingsPanel({
             </div>
 
             <div className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3 dark:border-slate-800">
-              
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <FileText className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Texto, Pesquisa e Roteiro</span>
+                </label>
+                <select
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
+                  value={preferences.preferredTextProvider}
+                  onChange={(e) =>
+                    void savePreferences({
+                      ...preferences,
+                      preferredTextProvider: e.target
+                        .value as PreferredTextProvider,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="auto">Automático (prioridade inteligente)</option>
+                  {USER_API_PROVIDER_CATALOG.filter((entry) => entry.capabilities.includes("text")).map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.label}
+                      {savedByProvider.get(entry.id)?.hasKey
+                        ? " (Configurada)"
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Imagens (Ohona Vídeo &amp; Artigos)</span>
+                </label>
+                <select
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
+                  value={preferences.preferredImageProvider}
+                  onChange={(e) => {
+                    const selected = e.target.value as PreferredImageProvider;
+                    if (selected === "replicate" && !savedByProvider.get("replicate")?.hasKey) {
+                      setExpandedProvider("replicate");
+                    }
+                    void savePreferences({
+                      ...preferences,
+                      preferredImageProvider: selected,
+                    });
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="system">
+                    Chaves padrão do sistema (minha chave só p/ texto)
+                  </option>
+                  <option value="gemini">
+                    Google Gemini (Nano Banana)
+                    {geminiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                  <option value="auto">
+                    Automático (NVIDIA → OpenAI → Sistema)
+                  </option>
+                  <option value="nvidia">
+                    NVIDIA NIM (FLUX.3 Klein)
+                    {savedByProvider.get("nvidia")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
+                  </option>
+                  <option value="openai">
+                    OpenAI (GPT-Image-2.6 / DALL·E 3)
+                    {openAiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                  <option value="replicate">
+                    Replicate (FLUX 1.1 Pro / Schnell)
+                    {savedByProvider.get("replicate")?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                  <AudioLines className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Áudio e Voz (TTS)</span>
+                </label>
+                <select
+                  disabled={savingPrefs || loading || !preferences.useCustomKeys}
+                  value={preferences.preferredAudioProvider ?? "auto"}
+                  onChange={(e) =>
+                    void savePreferences({
+                      ...preferences,
+                      preferredAudioProvider: e.target
+                        .value as PreferredAudioProvider,
+                    })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  <option value="auto">
+                    Automático (TTS: OpenAI → Gemini → Sistema)
+                  </option>
+                  <option value="system">
+                    Chaves padrão do sistema (não consumir minha chave)
+                  </option>
+                  <option value="gemini">
+                    Google Gemini (TTS)
+                    {geminiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                  <option value="groq">
+                    Groq (Whisper)
+                    {savedByProvider.get("groq")?.hasKey
+                      ? " (Configurada)"
+                      : ""}
+                  </option>
+                  <option value="openai">
+                    OpenAI (TTS / GPT-Audio)
+                    {openAiSaved?.hasKey ? " (Configurada)" : ""}
+                  </option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-slate-500 dark:text-slate-400">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>A carregar configuração dos provedores…</span>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {USER_API_PROVIDER_CATALOG.map((entry) => {
+                const saved = savedByProvider.get(entry.id);
+                const draft = drafts[entry.id];
+                const isExpanded = expandedProvider === entry.id;
+                const feedback = feedbackByProvider[entry.id];
+                const isBusy =
+                  savingProvider === entry.id ||
+                  testingProvider === entry.id ||
+                  deletingProvider === entry.id;
+                const isGemini = entry.id === "gemini";
+                const isOpenAi = entry.id === "openai";
+                const supportsCustomImageModel =
+                  entry.id === "gemini" ||
+                  entry.id === "nvidia" ||
+                  entry.id === "openai" ||
+                  entry.id === "replicate";
+
+                return (
+                  <div
+                    key={entry.id}
+                    className={`rounded-xl border transition-colors ${
+                      saved?.hasKey && saved.isActive
+                        ? "border-emerald-200 bg-white dark:border-emerald-900/60 dark:bg-slate-900/90"
+                        : "border-slate-200 bg-white/90 dark:border-slate-800 dark:bg-slate-900/70"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedProvider(isExpanded ? null : entry.id)
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
+                            saved?.hasKey && saved.isActive
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                          }`}
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                              {entry.label}
+                            </span>
+                            {saved?.hasKey ? (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  saved.isActive
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
+                                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                }`}
+                              >
+                                {saved.isActive
+                                  ? `Ativa · ${saved.keyHint}`
+                                  : `Pausada · ${saved.keyHint}`}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                Não configurada
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {entry.capabilities
+                              .map((cap) => CAPABILITY_LABELS[cap])
+                              .join(" · ")}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {saved?.hasKey && (
+                          <button
+                            type="button"
+                            role="switch"
+                            disabled={isBusy}
+                            aria-checked={saved.isActive}
+                            title={
+                              saved.isActive
+                                ? "Desativar temporariamente esta chave"
+                                : "Ativar esta chave"
+                            }
+                            onClick={() =>
+                              void handleQuickToggleProvider(entry.id)
+                            }
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+                              saved.isActive
+                                ? "bg-emerald-600"
+                                : "bg-slate-300 dark:bg-slate-700"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                                saved.isActive
+                                  ? "translate-x-4.5"
+                                  : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedProvider(isExpanded ? null : entry.id)
+                          }
+                          aria-label={`Configurar ${entry.label}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="space-y-3 border-t border-slate-100 px-3.5 py-3 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                            {entry.description}
+                          </p>
+                          {entry.docsUrl && (
+                            <a
+                              href={entry.docsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                            >
+                              <span>Obter chave</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                            {saved?.hasKey
+                              ? `Nova chave de API (atual guardada: ${saved.keyHint})`
+                              : "Chave de API"}
+                          </label>
+                          <div className="relative flex items-center">
+                            <input
+                              type={draft.showKey ? "text" : "password"}
+                              autoComplete="off"
+                              spellCheck={false}
+                              value={draft.apiKey}
+                              onChange={(e) =>
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [entry.id]: {
+                                    ...prev[entry.id],
+                                    apiKey: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder={
+                                saved?.hasKey
+                                  ? "Deixe vazio para manter a chave atual"
+                                  : entry.keyPlaceholder
+                              }
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-10 pl-3 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [entry.id]: {
+                                    ...prev[entry.id],
+                                    showKey: !prev[entry.id].showKey,
+                                  },
+                                }))
+                              }
+                              aria-label={
+                                draft.showKey
+                                  ? "Ocultar chave digitada"
+                                  : "Mostrar chave digitada"
+                              }
+                              className="absolute right-2 rounded-md p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            >
+                              {draft.showKey ? (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {entry.supportsCustomBaseUrl && (
+                          <div>
+                            <label className="mb-1 block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                              Endpoint Base HTTPS (Compatível OpenAI)
+                            </label>
+                            <input
+                              type="url"
+                              autoComplete="off"
+                              value={draft.baseUrl}
+                              onChange={(e) =>
+                                setDrafts((prev) => ({
+                                  ...prev,
+                                  [entry.id]: {
+                                    ...prev[entry.id],
+                                    baseUrl: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder={entry.defaultBaseUrl}
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                            />
+                            <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                              Apenas URLs HTTPS públicas (ex.:{" "}
+                              <code className="font-mono">
+                                https://api.deepseek.com/v1
+                              </code>
+                              ).
+                            </p>
+                          </div>
+                        )}
+
+                        {isGemini ? (
+                          <div className="space-y-3">
+                            {/* Escopo específico da chave Gemini para Imagens vs Só Texto */}
+                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/45 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                              <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                                Escopo da sua chave Gemini para Imagens
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                                Escolha se a sua chave Gemini gera{" "}
+                                <strong>apenas texto/pesquisa</strong> (deixando
+                                imagens nas chaves padrão do sistema) ou{" "}
+                                <strong>texto e imagens (Nano Banana)</strong>.
+                              </p>
+                              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "system",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "system" ||
+                                    preferences.preferredImageProvider === "auto"
+                                      ? "border-indigo-500 bg-white text-indigo-700 dark:border-indigo-400 dark:bg-slate-900 dark:text-indigo-300"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <FileText className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Só texto com minha chave (imagens do sistema)
+                                  </span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={savingPrefs || loading}
+                                  onClick={() =>
+                                    void savePreferences({
+                                      ...preferences,
+                                      useCustomKeys: true,
+                                      preferredImageProvider: "gemini",
+                                    })
+                                  }
+                                  className={`flex items-center justify-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                                    preferences.preferredImageProvider === "gemini"
+                                      ? "border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400"
+                                      : "border-slate-200 bg-white/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+                                  }`}
+                                >
+                                  <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    Texto + Imagens com minha chave Gemini
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Campos de modelo por capacidade */}
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <FileText className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Texto, SEO &amp; Roteiro</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.modelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        modelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <ImageIcon className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Imagens (Nano Banana)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.imageModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        imageModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultImageModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <AudioLines className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Narração / Voz (TTS)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.audioModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      gemini: {
+                                        ...prev.gemini,
+                                        audioModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultAudioModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
                             </div>
 
                             {/* Explorador & Pesquisa de qualquer modelo Gemini */}
@@ -1201,7 +1684,75 @@ export default function UserApiKeysSettingsPanel({
 
                             {/* Campos de modelo por capacidade */}
                             <div className="grid gap-2.5 sm:grid-cols-2">
-                              
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <FileText className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Texto, SEO &amp; Roteiro</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.modelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        modelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <ImageIcon className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Imagens (GPT-Image / DALL·E)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.imageModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        imageModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultImageModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  <AudioLines className="h-3 w-3 text-indigo-500" />
+                                  <span>Modelo Narração / Voz (TTS &amp; Audio)</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  autoComplete="off"
+                                  value={draft.audioModelOverride}
+                                  onChange={(e) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      openai: {
+                                        ...prev.openai,
+                                        audioModelOverride: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder={entry.defaultAudioModel}
+                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+
                             </div>
 
                             {/* Explorador & Pesquisa de qualquer modelo OpenAI */}
