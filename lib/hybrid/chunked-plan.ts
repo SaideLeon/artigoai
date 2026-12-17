@@ -1,4 +1,4 @@
-import type { HybridPlanScene } from "@/lib/hybrid/plan-rules";
+import { CONTEXTUAL_IMAGE_DIRECTION_RULES, type HybridPlanScene } from "@/lib/hybrid/plan-rules";
 import { clampWordsToDuration } from "@/lib/whiteboard/srt";
 export type TimedWord = { w: string; ini: number; fim: number };
 export function cleanTimedWords(input: unknown, duration: number): TimedWord[] {
