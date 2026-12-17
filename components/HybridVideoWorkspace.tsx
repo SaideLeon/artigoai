@@ -970,6 +970,7 @@ export default function HybridVideoWorkspace({
           sceneIndex: index,
           transition: scene.slideTransition || "none",
           transitionProgress: introProgress,
+          particleTime: Math.max(0, t - scene.startTime),
         });
 
         // Mantém apenas os efeitos ambientais aprovados: chuva, neve e fumo.
