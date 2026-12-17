@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
+import { readHybridVideoCache, writeHybridVideoCache, invalidateHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
 import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
@@ -1275,16 +1275,10 @@ export default function HybridVideoWorkspace({
     setStatus("A recuperar o projeto completo…");
     try {
       setRestoreProgress({ stage: 1, detail: "A consultar os dados e os ficheiros guardados…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
-      type RestoredProjectPayload = { project?: Record<string, unknown>; images?: Array<{ scene_id: string; url: string }> };
-      let projectPayload = readHybridVideoCache<RestoredProjectPayload>("project", projectId);
-      if (!projectPayload?.project) {
-        const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
-        const parsed = await parseApiJsonResponse<RestoredProjectPayload>(response);
-        if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
-        projectPayload = parsed.data;
-        writeHybridVideoCache("project", projectId, projectPayload);
-      }
-      const project = projectPayload.project;
+      const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
+      const parsed = await parseApiJsonResponse<{project?:Record<string,unknown>;images?:Array<{scene_id:string;url:string}>}>(response);
+      if (!parsed.ok || !parsed.data?.project) throw new Error(parsed.errorMessage || "Projeto não encontrado.");
+      const project = parsed.data.project;
       if (typeof project.audioUrl !== "string" || !project.audioUrl) throw new Error("O áudio original deste projeto não está disponível.");
 
       setRestoreProgress({ stage: 2, detail: "A descarregar o áudio original…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
@@ -1316,7 +1310,7 @@ export default function HybridVideoWorkspace({
       setRestoreProgress(current => ({ ...current, audioPercent: 100, detail: "Áudio descarregado. A preparar a sincronização…" }));
       const audioFile = new File([audioBlob], String(project.audio_file_name || "narracao-audio"), { type: String(project.audio_mime_type || audioBlob.type || "audio/mpeg") });
       const savedWords = Array.isArray(project.words) ? project.words as WhiteboardWord[] : [];
-      const imageMap = new Map((projectPayload.images || []).map(item => [item.scene_id, item.url]));
+      const imageMap = new Map((parsed.data.images || []).map(item => [item.scene_id, item.url]));
 
       restoringProjectRef.current = true;
       videoIdRef.current = projectId;
@@ -2338,7 +2332,7 @@ export default function HybridVideoWorkspace({
         });
         const parsed = await parseApiJsonResponse<{saved?:boolean}>(response);
         if (!parsed.ok || !parsed.data?.saved) throw new Error(parsed.errorMessage || "Falha ao guardar alterações.");
-        invalidateAllHybridVideoCache(videoIdRef.current);
+        invalidateHybridVideoCache("project", videoIdRef.current);
         setProjectSaveState("saved");
       } catch { setProjectSaveState("error"); }
     }, 900);
