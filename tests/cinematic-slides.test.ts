@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { getCinematicSlideStyle } from "../lib/hybrid/cinematic-slides";
+import { getCinematicSlideStyle, getCinematicSlideTiming } from "../lib/hybrid/cinematic-slides";
 
 describe("Direção automática de slides cinematográficos", () => {
   test("alterna cinema, moldura e papel sem depender da resposta da IA", () => {
@@ -34,6 +34,28 @@ describe("Direção automática de slides cinematográficos", () => {
     }), {
       composition: "papel",
       transition: "none",
+    });
+  });
+
+
+  test("reinicia a animação em ciclos de quatro segundos sem trocar a imagem-fonte", () => {
+    assert.deepEqual(getCinematicSlideTiming(0), {
+      cycleIndex: 0, progress: 0, transitionProgress: 0,
+    });
+    assert.deepEqual(getCinematicSlideTiming(2), {
+      cycleIndex: 0, progress: 0.5, transitionProgress: 1,
+    });
+    assert.deepEqual(getCinematicSlideTiming(4), {
+      cycleIndex: 1, progress: 0, transitionProgress: 0,
+    });
+    assert.deepEqual(getCinematicSlideTiming(9), {
+      cycleIndex: 2, progress: 0.25, transitionProgress: 1,
+    });
+  });
+
+  test("permite configurar a duração do ciclo visual", () => {
+    assert.deepEqual(getCinematicSlideTiming(3, 3), {
+      cycleIndex: 1, progress: 0, transitionProgress: 0,
     });
   });
 
