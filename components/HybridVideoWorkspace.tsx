@@ -549,6 +549,8 @@ export default function HybridVideoWorkspace({
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
   const [imageGenerationPaused, setImageGenerationPaused] = useState(false);
+  const [copiedImagePromptSceneId, setCopiedImagePromptSceneId] = useState<string | null>(null);
+  const [uploadingImageSceneId, setUploadingImageSceneId] = useState<string | null>(null);
   const [deletingSavedImages, setDeletingSavedImages] = useState(false);
   const [confirmDeleteImagesOpen, setConfirmDeleteImagesOpen] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
@@ -969,29 +971,50 @@ export default function HybridVideoWorkspace({
           transition: scene.slideTransitionOverride,
         });
         const progress = slideTiming.progress;
-        // "Auto" troca o modelo de movimento a cada ciclo; uma escolha manual
-        // do utilizador continua fixa durante toda a cena.
-        const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+        // No modo automático, usa os movimentos nativos do HTML (zoom/pan da imagem
+        // e zoom simultâneo da moldura). Os efeitos adicionais continuam disponíveis
+        // quando o utilizador escolhe explicitamente um movimento de câmara.
+        const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
-          : cycleStyle.motion;
-        const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
+          : undefined;
+        const motion = manualMotion || "zoom";
         const direction = cycleStyle.direction;
-        // O HTML usa velocidade 2.5 numa escala 1–4; normalizamos para a intensidade do renderer.
-        const intensity = clamp(
-          scene.cameraIntensityOverride ?? scene.cameraIntensity ?? CINEMATIC_HTML_MOTION_SPEED / 4,
-          0.15,
-          0.65
-        );
+        const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+        const motionSpeed = scene.cameraIntensityOverride !== undefined
+          ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
+          : CINEMATIC_HTML_MOTION_SPEED;
+        const previousCycleStyle = slideTiming.cycleIndex > 0
+          ? getCinematicSlideStyle(cycleSceneIndex - 1, {
+              composition: scene.imageCompositionOverride,
+              transition: scene.slideTransitionOverride,
+            })
+          : undefined;
+        const previousSlide = previousCycleStyle && slideTiming.cycleTime < 0.45
+          ? {
+              composition: previousCycleStyle.composition,
+              motion,
+              direction: previousCycleStyle.direction,
+              intensity,
+              speed: motionSpeed,
+              progress: 1,
+              sceneIndex: cycleSceneIndex - 1,
+              particleTime: Math.max(0, t - scene.startTime),
+              slideTime: CINEMATIC_SLIDE_SECONDS,
+            }
+          : undefined;
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
           composition: cycleStyle.composition,
           motion: ENABLE_CAMERA_FX ? motion : "zoom",
           direction,
           intensity,
+          speed: motionSpeed,
           progress,
           sceneIndex: cycleSceneIndex,
+          slideTime: slideTiming.cycleTime,
           transition: cycleStyle.transition,
           transitionProgress: slideTiming.transitionProgress,
+          previousSlide,
           particleTime: Math.max(0, t - scene.startTime),
         });
 
@@ -1912,6 +1935,74 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  function buildSceneImagePrompt(scene: Scene) {
+    const activeDims = getVideoDimensions(videoFormatRef.current);
+    return `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`;
+  }
+
+  async function copySceneImagePrompt(scene: Scene) {
+    try {
+      await navigator.clipboard.writeText(buildSceneImagePrompt(scene));
+      setCopiedImagePromptSceneId(scene.id);
+      window.setTimeout(() => setCopiedImagePromptSceneId(current => current === scene.id ? null : current), 2200);
+      setStatus(`Prompt da cena ${scene.id} copiado. Gere a imagem num serviço externo e envie-a nesta mesma cena.`);
+    } catch {
+      setError("Não foi possível copiar automaticamente. Selecione e copie o prompt apresentado.");
+    }
+  }
+
+  async function uploadExternalSceneImage(scene: Scene, file: File) {
+    if (!videoIdRef.current) {
+      setError("Guarde primeiro o projeto antes de enviar uma imagem externa.");
+      return;
+    }
+    setUploadingImageSceneId(scene.id);
+    setError("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      form.set("videoId", videoIdRef.current);
+      form.set("sceneId", scene.id);
+      form.set("prompt", buildSceneImagePrompt(scene));
+      form.set("startTime", String(scene.startTime));
+      form.set("endTime", String(scene.endTime));
+      const response = await fetch("/api/hybrid/images/upload", { method: "POST", body: form });
+      const parsed = await parseApiJsonResponse<{ url?: string; erro?: string }>(response);
+      if (!parsed.ok || !parsed.data?.url) {
+        throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível enviar a imagem.");
+      }
+
+      const uploadedImageUrl = parsed.data.url;
+      const activeDims = getVideoDimensions(videoFormatRef.current);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = uploadedImageUrl;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("A imagem foi guardada, mas não foi possível carregá-la no editor."));
+      });
+      if (isRenderedImageSolidBlack(img)) throw new Error("A imagem enviada está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
+      const nextScenes = scenesRef.current.map(item => item.id === scene.id
+        ? { ...item, engine: "image" as const, imageUrl: uploadedImageUrl, imageStatus: "ready" as const, imagePauseReason: undefined }
+        : item);
+      scenesRef.current = nextScenes;
+      setScenes(nextScenes);
+      setImageProgress(current => ({
+        done: nextScenes.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
+        total: Math.max(current.total, nextScenes.filter(item => item.engine === "image").length),
+      }));
+      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+      setStatus(`Imagem externa aplicada à cena ${scene.id}. O projeto já pode continuar a ser editado e exportado.`);
+      setProjectSaveState("saved");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Falha ao enviar imagem externa.");
+    } finally {
+      setUploadingImageSceneId(current => current === scene.id ? null : current);
+    }
+  }
+
   async function generateOneSceneImage(scene: Scene): Promise<"ready" | "failed" | "paused"> {
     const activeDims = getVideoDimensions(videoFormatRef.current);
     setScenes(currentList => {
@@ -1926,7 +2017,7 @@ export default function HybridVideoWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+          prompt: buildSceneImagePrompt(scene),
           plano: planoGeracao,
           videoId: videoIdRef.current,
           sceneId: scene.id,
@@ -4076,6 +4167,59 @@ export default function HybridVideoWorkspace({
                         </button>
                       )}
                     </div>
+                    {scene.engine === "image" && (scene.imageStatus === "error" || scene.imageStatus === "queued") && (
+                      <div className="mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900/70 dark:bg-amber-950/20">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                          <div>
+                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                              {scene.imageStatus === "error" ? "A geração automática falhou" : "Imagem ainda não disponível"}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                              Copie o prompt, gere a imagem noutra plataforma e envie-a aqui. A imagem será associada automaticamente a esta cena. Também pode usar esta opção se a geração tiver ficado pendente após recuperar o projeto.
+                            </p>
+                          </div>
+                        </div>
+                        <textarea
+                          readOnly
+                          aria-label={`Prompt da imagem da cena ${index + 1}`}
+                          value={buildSceneImagePrompt(scene)}
+                          rows={4}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="w-full resize-y rounded-lg border border-amber-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700 dark:border-amber-900 dark:bg-slate-950 dark:text-slate-200"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void copySceneImagePrompt(scene)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/50"
+                          >
+                            {copiedImagePromptSceneId === scene.id ? <Check className="h-3.5 w-3.5" /> : <Clipboard className="h-3.5 w-3.5" />}
+                            {copiedImagePromptSceneId === scene.id ? "Prompt copiado" : "Copiar prompt"}
+                          </button>
+                          <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-indigo-700 ${uploadingImageSceneId === scene.id ? "pointer-events-none opacity-60" : ""}`}>
+                            {uploadingImageSceneId === scene.id
+                              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              : <Upload className="h-3.5 w-3.5" />}
+                            {uploadingImageSceneId === scene.id ? "A enviar imagem…" : "Enviar imagem"}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              disabled={uploadingImageSceneId === scene.id || busy}
+                              onChange={(event) => {
+                                const file = event.currentTarget.files?.[0];
+                                event.currentTarget.value = "";
+                                if (file) void uploadExternalSceneImage(scene, file);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <p className="text-[10px] text-amber-800/80 dark:text-amber-300/80">
+                          PNG, JPG ou WebP · máximo 4 MB
+                        </p>
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>

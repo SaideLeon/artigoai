@@ -69,25 +69,32 @@ export function getCinematicSlideStyle(
   };
 }
 
-type DrawOptions = {
+type PreviousSlideOptions = {
   composition?: CinematicImageComposition;
   motion?: CameraMotion;
   direction?: "left" | "right" | "up" | "down" | "diagonal";
   intensity?: number;
+  speed?: number;
   progress: number;
   sceneIndex: number;
+  particleTime?: number;
+  slideTime?: number;
+};
+
+type DrawOptions = PreviousSlideOptions & {
   transition?: CinematicSlideTransition;
   transitionProgress?: number;
-  /** Tempo local em segundos, para manter as partículas contínuas e determinísticas por cena. */
-  particleTime?: number;
+  /** Slide anterior, renderizado por baixo durante os 450ms da transição HTML. */
+  previousSlide?: PreviousSlideOptions;
 };
 
 const transitionScratchCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-const CINEMATIC_PARTICLE_COUNT = 489;
+const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+// Curva cúbica idêntica à função ease(v) do HTML experimental.
 const easeInOut = (value: number) => {
   const p = clamp01(value);
-  return p * p * (3 - 2 * p);
+  return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
 };
 
 function cover(
@@ -134,8 +141,8 @@ function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, he
 
 function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, strength: number) {
   const gradient = ctx.createRadialGradient(
-    width / 2, height / 2, height * 0.28,
-    width / 2, height / 2, Math.max(width, height) * 0.72
+    width / 2, height / 2, height * 0.3,
+    width / 2, height / 2, height * 0.65
   );
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(1, `rgba(0,0,0,${strength})`);
@@ -144,12 +151,12 @@ function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, 
 }
 
 function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number, progress: number) {
-  const length = 58 * scale * easeInOut(progress / 0.45);
-  const insetX = width * 0.075;
-  const insetY = height * 0.075;
+  const length = 60 * scale * easeInOut(progress / 0.45);
+  const insetX = 60 * (width / 1280);
+  const insetY = 36 * (height / 720);
   ctx.save();
   ctx.strokeStyle = "#C4472F";
-  ctx.lineWidth = Math.max(2, 3 * scale);
+  ctx.lineWidth = 3 * scale;
   for (const [x, y, sx, sy] of [
     [insetX, insetY, 1, 1],
     [width - insetX, insetY, -1, 1],
@@ -165,68 +172,68 @@ function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: 
   ctx.restore();
 }
 
-function drawTransition(ctx: CanvasRenderingContext2D, type: CinematicSlideTransition, progress: number, width: number, height: number) {
-  if (type === "none") return;
-  const p = easeInOut(progress);
-  if (type === "feixe") {
-    const darkness = Math.max(0, 0.88 * (1 - Math.min(1, progress * 2.2)));
-    if (darkness > 0.01) {
-      ctx.fillStyle = `rgba(0,0,0,${darkness})`;
-      ctx.fillRect(0, 0, width, height);
-    }
-    const center = -width * 0.35 + p * width * 1.7;
-    const flare = ctx.createLinearGradient(center - width * 0.28, 0, center + width * 0.28, height);
-    flare.addColorStop(0, "rgba(120,170,255,0)");
-    flare.addColorStop(0.5, `rgba(220,235,255,${0.52 * Math.sin(Math.PI * progress)})`);
-    flare.addColorStop(1, "rgba(120,170,255,0)");
-    ctx.fillStyle = flare;
-    ctx.fillRect(0, 0, width, height);
-  } else if (type === "dourado") {
-    const center = -width * 0.5 + p * width * 2;
-    const alpha = 0.72 * Math.sin(Math.PI * progress);
-    ctx.save();
-    ctx.transform(1, 0, 0.22, 1, -width * 0.08, 0);
-    const gold = ctx.createLinearGradient(center - width * 0.32, 0, center + width * 0.32, 0);
-    gold.addColorStop(0, "rgba(255,190,70,0)");
-    gold.addColorStop(0.5, `rgba(255,235,160,${alpha})`);
-    gold.addColorStop(1, "rgba(255,190,70,0)");
-    ctx.fillStyle = gold;
-    ctx.fillRect(center - width * 0.32, 0, width * 0.64, height);
-    ctx.restore();
-  } else if (type === "empurrar") {
-    let scratch = transitionScratchCanvases.get(ctx.canvas);
-    if (!scratch) {
-      scratch = document.createElement("canvas");
-      transitionScratchCanvases.set(ctx.canvas, scratch);
-    }
-    if (scratch.width !== width || scratch.height !== height) {
-      scratch.width = width;
-      scratch.height = height;
-    }
-    const scratchContext = scratch.getContext("2d");
-    if (scratchContext) {
-      scratchContext.clearRect(0, 0, width, height);
-      scratchContext.drawImage(ctx.canvas, 0, 0, width, height);
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#000";
-      ctx.fillRect(0, 0, width, height);
-      const offset = width * (1 - p);
-      ctx.drawImage(scratch, offset, 0, width, height);
-      const edge = ctx.createLinearGradient(Math.max(0, offset - 18), 0, offset + 18, 0);
-      edge.addColorStop(0, "rgba(255,255,255,0)");
-      edge.addColorStop(0.5, `rgba(255,255,255,${0.42 * (1 - progress)})`);
-      edge.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = edge;
-      ctx.fillRect(offset - 18, 0, 36, height);
-    }
+function drawTransition(
+  ctx: CanvasRenderingContext2D,
+  incomingFrame: HTMLCanvasElement,
+  type: CinematicSlideTransition,
+  progress: number,
+  width: number,
+  height: number
+) {
+  const p = clamp01(progress);
+  const e = easeInOut(p);
+  if (type === "empurrar") {
+    // Igual ao HTML: o novo slide entra da direita para a esquerda;
+    // o slide anterior permanece visível por baixo.
+    ctx.drawImage(incomingFrame, width * (1 - e), 0, width, height);
   } else if (type === "circulo") {
+    const radius = e * 750 * Math.max(width / 1280, height / 720);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, width, height);
-    ctx.arc(width / 2, height / 2, Math.hypot(width, height) * 0.62 * p, 0, Math.PI * 2, true);
-    ctx.fillStyle = "#000";
-    ctx.fill("evenodd");
+    ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(incomingFrame, 0, 0, width, height);
     ctx.restore();
+    if (p < 1) {
+      ctx.lineWidth = 14 * Math.max(width / 1280, height / 720) * (1 - e);
+      ctx.strokeStyle = "#111";
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (type === "dourado") {
+    if (p > 0.5) ctx.drawImage(incomingFrame, 0, 0, width, height);
+    const center = -500 * (width / 1280) + e * (width + 1000 * (width / 1280));
+    const alpha = Math.sin(Math.PI * p);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.transform(1, 0, 0.25, 1, -90 * (width / 1280), 0);
+    const beam = ctx.createLinearGradient(center - 450 * (width / 1280), 0, center + 450 * (width / 1280), 0);
+    beam.addColorStop(0, "rgba(255,190,70,0)");
+    beam.addColorStop(0.5, `rgba(255,235,160,${alpha})`);
+    beam.addColorStop(1, "rgba(255,190,70,0)");
+    ctx.fillStyle = beam;
+    ctx.fillRect(center - 450 * (width / 1280), 0, 900 * (width / 1280), height);
+    ctx.restore();
+  } else if (type === "feixe") {
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(1, p * 2.2)})`;
+    ctx.fillRect(0, 0, width, height);
+    if (p > 0.5) {
+      ctx.save();
+      ctx.globalAlpha = easeInOut((p - 0.5) * 2);
+      ctx.drawImage(incomingFrame, 0, 0, width, height);
+      ctx.restore();
+    }
+    const center = -300 * (width / 1280) + e * (width + 600 * (width / 1280));
+    const flare = ctx.createLinearGradient(center - 500 * (width / 1280), 0, center + 500 * (width / 1280), 0);
+    flare.addColorStop(0, "rgba(120,170,255,0)");
+    flare.addColorStop(0.5, `rgba(210,230,255,${0.52 * Math.sin(Math.PI * p)})`);
+    flare.addColorStop(1, "rgba(120,170,255,0)");
+    ctx.fillStyle = flare;
+    ctx.fillRect(center - 500 * (width / 1280), 0, 1000 * (width / 1280), height);
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(center - 500 * (width / 1280), 0, 1000 * (width / 1280), height);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -246,20 +253,57 @@ export function drawCinematicSlide(
   const height = ctx.canvas.height;
   const composition = options.composition ?? "cinema";
   const progress = clamp01(options.progress);
+  const speed = Math.max(1, Math.min(4, options.speed ?? CINEMATIC_HTML_MOTION_SPEED));
   const intensity = Math.max(0.15, Math.min(0.65, options.intensity ?? 0.3));
   const motion = options.motion ?? "zoom";
   const direction = options.direction ?? "right";
+  const alternating = options.sceneIndex % 2 === 1;
+  const dir = alternating ? 1 - progress : progress;
+  const scaleX = width / 1280;
+  const scaleY = height / 720;
+  const scale = Math.min(scaleX, scaleY);
+
+  // Durante os primeiros 450ms, compõe o slide anterior e revela o novo
+  // exatamente como o HTML: a transição atua entre dois slides completos.
+  if (options.previousSlide && options.transition && options.transition !== "none" && options.transitionProgress !== undefined) {
+    let incoming = transitionScratchCanvases.get(ctx.canvas);
+    if (!incoming) {
+      incoming = document.createElement("canvas");
+      transitionScratchCanvases.set(ctx.canvas, incoming);
+    }
+    if (incoming.width !== width || incoming.height !== height) {
+      incoming.width = width;
+      incoming.height = height;
+    }
+    const incomingContext = incoming.getContext("2d");
+    if (incomingContext) {
+      incomingContext.clearRect(0, 0, width, height);
+      drawCinematicSlide(incomingContext, image, imageWidth, imageHeight, {
+        ...options,
+        previousSlide: undefined,
+        transition: undefined,
+        transitionProgress: undefined,
+      });
+      drawCinematicSlide(ctx, image, imageWidth, imageHeight, {
+        ...options.previousSlide,
+        transition: undefined,
+        transitionProgress: undefined,
+      });
+      drawTransition(ctx, incoming, options.transition, options.transitionProgress, width, height);
+      return;
+    }
+  }
+
+  // Movimentos adicionais só entram quando o utilizador escolhe explicitamente
+  // um efeito de câmara; o modo automático reproduz os movimentos nativos do HTML.
   const eased = easeInOut(progress);
   const pulse = Math.sin(progress * Math.PI);
-  const alternating = options.sceneIndex % 2 === 1;
   const travelX = width * intensity * 0.12;
   const travelY = height * intensity * 0.10;
   let offsetX = 0;
   let offsetY = 0;
   let rotation = 0;
-  let zoom = 1.015 + 0.045 * intensity;
-
-  if (motion === "zoom") zoom = 1.015 + 0.10 * intensity * eased;
+  let extraZoom = 1;
   if (motion === "tracking" || motion === "parallax") {
     offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
   }
@@ -272,86 +316,69 @@ export function drawCinematicSlide(
     offsetY = (eased - 0.5) * travelY;
   }
   if (motion === "parallax") offsetY += pulse * travelY * 0.42;
-  if (motion === "tracking") zoom += pulse * intensity * 0.035;
+  if (motion === "tracking") extraZoom += pulse * intensity * 0.035;
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
   if (composition === "cinema") {
-    const focusStart = alternating ? 0.9 : 0.1;
-    const focusX = focusStart + (alternating ? -0.8 : 0.8) * eased;
+    const focusX = alternating ? 0.9 - 0.8 * progress : 0.1 + 0.8 * progress;
+    const imageZoom = (1.02 + 0.14 * speed * dir) * extraZoom;
     ctx.save();
     ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
     ctx.rotate(rotation);
-    ctx.scale(zoom, zoom);
-    cover(ctx, image, imageWidth, imageHeight, -width / 2, -height / 2, width, height, 1.015, focusX, 0.5);
+    ctx.scale(imageZoom, imageZoom);
+    cover(ctx, image, imageWidth, imageHeight, -width / 2, -height / 2, width, height, 1, focusX, 0.5);
     ctx.restore();
-    vignette(ctx, width, height, 0.66);
+    vignette(ctx, width, height, 0.75);
     ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, width, Math.max(12, height * 0.05));
-    ctx.fillRect(0, height - Math.max(12, height * 0.05), width, Math.max(12, height * 0.05));
+    ctx.fillRect(0, 0, width, 36 * scaleY);
+    ctx.fillRect(0, height - 36 * scaleY, width, 36 * scaleY);
     drawCinematicParticles(ctx, width, height, Math.max(0, options.particleTime ?? 0) * 4);
   } else if (composition === "moldura") {
     ctx.save();
-    ctx.filter = "blur(18px) brightness(.30) grayscale(.7)";
-    cover(ctx, image, imageWidth, imageHeight, -width * 0.04, -height * 0.05, width * 1.08, height * 1.1, 1.08);
+    ctx.filter = "blur(18px) brightness(.3) grayscale(.7)";
+    cover(ctx, image, imageWidth, imageHeight, -40 * scaleX, -40 * scaleY, width + 80 * scaleX, height + 80 * scaleY, 1.1);
     ctx.filter = "none";
     ctx.restore();
-    vignette(ctx, width, height, 0.76);
-    const maxCardW = width * 0.76;
-    const maxCardH = height * 0.70;
-    const imageAspect = imageWidth / imageHeight;
-    let cardW = maxCardW;
-    let cardH = cardW / imageAspect;
-    if (cardH > maxCardH) {
-      cardH = maxCardH;
-      cardW = cardH * imageAspect;
-    }
-    const cardScale = 0.97 + 0.035 * eased;
-    cardW *= cardScale;
-    cardH *= cardScale;
-    const left = (width - cardW) / 2 + offsetX * 0.35;
-    const top = (height - cardH) / 2 + offsetY * 0.35;
+    vignette(ctx, width, height, 0.8);
+
+    // O HTML aproxima simultaneamente a moldura e a imagem dentro dela.
+    const frameScale = 0.9 + 0.08 * speed * progress;
+    const frameWidth = 900 * scaleX * frameScale;
+    const frameHeight = 500 * scaleY * frameScale;
+    const left = (width - frameWidth) / 2;
+    const top = (height - frameHeight) / 2 - 15 * scaleY;
     ctx.save();
-    ctx.translate(width / 2, height / 2);
-    ctx.rotate(rotation * 0.35);
     ctx.shadowColor = "rgba(0,0,0,.8)";
-    ctx.shadowBlur = Math.max(18, width * 0.025);
-    ctx.shadowOffsetY = height * 0.025;
-    ctx.fillStyle = "#F1EEE8";
-    ctx.fillRect(left - width * 0.008 - width / 2, top - height * 0.008 - height / 2, cardW + width * 0.016, cardH + height * 0.016);
+    ctx.shadowBlur = 40 * scale;
+    ctx.shadowOffsetY = 18 * scaleY;
+    ctx.fillStyle = "#eee";
+    ctx.fillRect(left - 8 * scaleX, top - 8 * scaleY, frameWidth + 16 * scaleX, frameHeight + 16 * scaleY);
     ctx.shadowColor = "transparent";
-    cover(ctx, image, imageWidth, imageHeight, left - width / 2, top - height / 2, cardW, cardH, zoom, alternating ? 0.58 : 0.42, 0.5);
+    cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, (1.02 + 0.1 * speed * dir) * extraZoom, 0.5, 0.5);
     ctx.restore();
   } else {
-    ctx.fillStyle = "#F2F0EC";
+    ctx.fillStyle = "#f2f0ec";
     ctx.fillRect(0, 0, width, height);
-    const maxCardW = width * 0.78;
-    const maxCardH = height * 0.72;
-    const imageAspect = imageWidth / imageHeight;
-    let cardW = maxCardW;
-    let cardH = cardW / imageAspect;
-    if (cardH > maxCardH) {
-      cardH = maxCardH;
-      cardW = cardH * imageAspect;
-    }
-    const cardScale = 0.965 + 0.035 * eased;
-    cardW *= cardScale;
-    cardH *= cardScale;
-    const angle = (alternating ? 1 : -1) * (0.035 - 0.012 * intensity * eased);
+    const paperScale = 0.92 + 0.055 * speed * progress;
+    const paperWidth = 980 * scaleX * paperScale;
+    const paperHeight = 540 * scaleY * paperScale;
+    const angle = (alternating ? 1 : -1) * (0.05 - 0.012 * speed * progress);
     ctx.save();
-    ctx.translate(width / 2 + offsetX * 0.25, height / 2 + offsetY * 0.25);
+    ctx.translate(width / 2 + offsetX * 0.25, height / 2 - 10 * scaleY + offsetY * 0.25);
     ctx.rotate(angle + rotation * 0.25);
     ctx.shadowColor = "rgba(0,0,0,.28)";
-    ctx.shadowBlur = Math.max(16, width * 0.022);
-    ctx.shadowOffsetY = height * 0.018;
-    ctx.fillStyle = "#FFF";
-    ctx.fillRect(-cardW / 2 - width * 0.012, -cardH / 2 - height * 0.016, cardW + width * 0.024, cardH + height * 0.032);
+    ctx.shadowBlur = 30 * scale;
+    ctx.shadowOffsetY = 14 * scaleY;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(-paperWidth / 2 - 16 * scaleX, -paperHeight / 2 - 16 * scaleY, paperWidth + 32 * scaleX, paperHeight + 32 * scaleY);
     ctx.shadowColor = "transparent";
-    cover(ctx, image, imageWidth, imageHeight, -cardW / 2, -cardH / 2, cardW, cardH, zoom, alternating ? 0.58 : 0.42, 0.5);
+    cover(ctx, image, imageWidth, imageHeight, -paperWidth / 2, -paperHeight / 2, paperWidth, paperHeight, (1.01 + 0.08 * speed * dir) * extraZoom, 0.5, 0.5);
     ctx.restore();
-    drawPaperCorners(ctx, width, height, Math.max(0.55, Math.min(width, height) / 1080), progress);
+
+    drawPaperCorners(ctx, width, height, scale, options.slideTime ?? 0);
   }
 
   if (motion === "light-sweep") {
@@ -362,10 +389,6 @@ export function drawCinematicSlide(
     sweep.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = sweep;
     ctx.fillRect(0, 0, width, height);
-  }
-
-  if (options.transition && options.transition !== "none" && options.transitionProgress !== undefined) {
-    drawTransition(ctx, options.transition, options.transitionProgress, width, height);
   }
   ctx.restore();
 }
