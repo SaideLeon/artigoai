@@ -824,7 +824,6 @@ export default function HybridVideoWorkspace({
       ctx.fillStyle = "#8B754E";
       ctx.font = `600 ${Math.max(18, Math.round(H * .018))}px Georgia, serif`;
       ctx.textAlign = "left"; ctx.textBaseline = "top";
-      ctx.fillText("REGISTO  /  NOTA DE ARQUIVO", margin + 34, H * .23);
     } else {
       ctx.fillStyle = "#111315";
       ctx.fillRect(0, 0, W, H);
@@ -839,7 +838,6 @@ export default function HybridVideoWorkspace({
       ctx.fillStyle = "rgba(245,245,240,.56)";
       ctx.font = `600 ${Math.max(18, Math.round(H * .018))}px "Courier New", monospace`;
       ctx.textAlign = "left"; ctx.textBaseline = "top";
-      ctx.fillText("ARQUIVO  /  DOCUMENTO VISUAL", W * .09, H * .245);
     }
     drawKineticWord(ctx, time);
   }, [drawKineticWord]);
