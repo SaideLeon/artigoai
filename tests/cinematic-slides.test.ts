@@ -88,24 +88,26 @@ describe("Direção automática de slides cinematográficos", () => {
     assert.ok(approachStep > returnStep, "o retorno deve percorrer menos zoom no mesmo intervalo de tempo");
   });
 
-  test("a moldura cresce uma vez e depois fica fixa enquanto a imagem interna aumenta o zoom", () => {
+  test("a moldura cresce suavemente uma vez e a imagem interna aproxima e regressa sem saltos", () => {
     const start = getFrameGrowthTiming(0, 18);
     const middleOfFrameGrowth = getFrameGrowthTiming(2, 18);
     const frameSettled = getFrameGrowthTiming(4, 18);
-    const laterInScene = getFrameGrowthTiming(12, 18);
+    const zoomPeak = getFrameGrowthTiming(4 + 14 * 0.38, 18);
+    const duringReturn = getFrameGrowthTiming(12, 18);
     const sceneEnd = getFrameGrowthTiming(18, 18);
 
     assert.equal(start.frameProgress, 0);
     assert.equal(middleOfFrameGrowth.frameProgress, 0.5);
     assert.equal(frameSettled.frameProgress, 1);
-    assert.equal(laterInScene.frameProgress, 1);
+    assert.equal(duringReturn.frameProgress, 1);
     assert.equal(sceneEnd.frameProgress, 1);
 
     assert.equal(start.imageZoomProgress, 0);
     assert.equal(frameSettled.imageZoomProgress, 0);
-    assert.ok(laterInScene.imageZoomProgress > 0);
-    assert.equal(sceneEnd.imageZoomProgress, 1);
-    assert.ok(laterInScene.imageZoomProgress <= sceneEnd.imageZoomProgress);
+    assert.equal(zoomPeak.imageZoomProgress, 1);
+    assert.ok(duringReturn.imageZoomProgress > 0);
+    assert.ok(duringReturn.imageZoomProgress < zoomPeak.imageZoomProgress);
+    assert.equal(sceneEnd.imageZoomProgress, 0);
   });
 
   test("não inicia o zoom interno antes da moldura terminar de crescer", () => {
