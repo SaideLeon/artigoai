@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { getCinematicSlideStyle, getCinematicSlideTiming } from "../lib/hybrid/cinematic-slides";
+import { getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming } from "../lib/hybrid/cinematic-slides";
 
 describe("Direção automática de slides cinematográficos", () => {
   test("alterna cinema, moldura e papel sem depender da resposta da IA", () => {
@@ -62,6 +62,34 @@ describe("Direção automática de slides cinematográficos", () => {
     assert.ok(justBeforeLoop < 1e-10);
     assert.equal(atLoopStart, 0);
     assert.ok(Math.abs(justBeforeLoop - atLoopStart) < 1e-10);
+  });
+
+  test("a moldura cresce uma vez e depois fica fixa enquanto a imagem interna aumenta o zoom", () => {
+    const start = getFrameGrowthTiming(0, 18);
+    const middleOfFrameGrowth = getFrameGrowthTiming(2, 18);
+    const frameSettled = getFrameGrowthTiming(4, 18);
+    const laterInScene = getFrameGrowthTiming(12, 18);
+    const sceneEnd = getFrameGrowthTiming(18, 18);
+
+    assert.equal(start.frameProgress, 0);
+    assert.equal(middleOfFrameGrowth.frameProgress, 0.5);
+    assert.equal(frameSettled.frameProgress, 1);
+    assert.equal(laterInScene.frameProgress, 1);
+    assert.equal(sceneEnd.frameProgress, 1);
+
+    assert.equal(start.imageZoomProgress, 0);
+    assert.equal(frameSettled.imageZoomProgress, 0);
+    assert.ok(laterInScene.imageZoomProgress > 0);
+    assert.equal(sceneEnd.imageZoomProgress, 1);
+    assert.ok(laterInScene.imageZoomProgress <= sceneEnd.imageZoomProgress);
+  });
+
+  test("não inicia o zoom interno antes da moldura terminar de crescer", () => {
+    const shortScene = getFrameGrowthTiming(2, 3);
+    const atFourSeconds = getFrameGrowthTiming(4, 12);
+    assert.equal(shortScene.imageZoomProgress, 0);
+    assert.equal(atFourSeconds.frameProgress, 1);
+    assert.equal(atFourSeconds.imageZoomProgress, 0);
   });
 
   test("permite configurar a duração do ciclo visual", () => {

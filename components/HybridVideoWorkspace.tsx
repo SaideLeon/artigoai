@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
-import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -963,6 +963,9 @@ export default function HybridVideoWorkspace({
         const cycleStyle = getCinematicSlideStyle(priorImageScenes, {
           composition: scene.imageCompositionOverride,
         });
+        const frameTiming = cycleStyle.composition === "moldura"
+          ? getFrameGrowthTiming(localSceneTime, Math.max(0, scene.endTime - scene.startTime))
+          : undefined;
         const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : undefined;
@@ -980,6 +983,9 @@ export default function HybridVideoWorkspace({
           intensity,
           speed: motionSpeed,
           progress: slideTiming.progress,
+          // Na moldura, a expansão acontece uma vez; depois só a imagem interna aumenta o zoom.
+          frameProgress: frameTiming?.frameProgress,
+          imageZoomProgress: frameTiming?.imageZoomProgress,
           // O índice não muda dentro da cena, portanto moldura/papel/cinema não alternam.
           sceneIndex: priorImageScenes,
           // Cantoneiras e partículas seguem o tempo da cena, sem reiniciar a cada 4s.
