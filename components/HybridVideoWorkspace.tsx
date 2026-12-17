@@ -8,6 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
+import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
 import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
@@ -1244,6 +1245,7 @@ export default function HybridVideoWorkspace({
         throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar o projeto.");
       }
 
+      invalidateAllHybridVideoCache(project.id);
       setSavedProjects(current => current.filter(item => item.id !== project.id));
       if (videoIdRef.current === project.id) {
         videoIdRef.current = "";
@@ -1940,6 +1942,7 @@ export default function HybridVideoWorkspace({
         throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível enviar a imagem.");
       }
 
+      invalidateAllHybridVideoCache(videoIdRef.current);
       const uploadedImageUrl = parsed.data.url;
       const activeDims = getVideoDimensions(videoFormatRef.current);
       const img = new Image();
@@ -2000,6 +2003,7 @@ export default function HybridVideoWorkspace({
         throw new InsufficientImageCreditError();
       }
       if (!parsed.ok || !parsed.data?.url) throw new Error(parsed.errorMessage || parsed.data?.erro || "Falha ao gerar imagem.");
+      invalidateAllHybridVideoCache(videoIdRef.current);
       const imageSource = parsed.data.url;
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -2212,6 +2216,8 @@ export default function HybridVideoWorkspace({
       const response = await fetch("/api/hybrid/images", { method: "DELETE", cache: "no-store" });
       const parsed = await parseApiJsonResponse<{ deleted?: number; erro?: string }>(response);
       if (!parsed.ok) throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar as imagens guardadas.");
+      const cachedVideoId = videoIdRef.current || localStorage.getItem("hybrid-video:last-id") || "";
+      if (cachedVideoId) invalidateAllHybridVideoCache(cachedVideoId);
       setStatus(`${parsed.data?.deleted ?? 0} imagem(ns) eliminada(s). As imagens já abertas neste editor continuam visíveis até fechares ou atualizares o projeto.`);
       setConfirmDeleteImagesOpen(false);
     } catch (e) {
@@ -2227,10 +2233,16 @@ export default function HybridVideoWorkspace({
     try {
       const savedVideoId = localStorage.getItem("hybrid-video:last-id");
       if (!savedVideoId) throw new Error("Ainda não existe uma biblioteca de vídeo guardada neste navegador.");
-      const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(savedVideoId), { cache: "no-store" });
-      const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
-      if (!parsed.ok || !parsed.data?.images?.length) throw new Error(parsed.errorMessage || "Não foram encontradas imagens guardadas para este vídeo.");
-      const restored: Scene[] = parsed.data.images.map((item, index) => ({
+      let savedImages = readHybridVideoCache<SavedHybridImagesResponse>("images", savedVideoId);
+      if (!savedImages) {
+        const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(savedVideoId), { cache: "no-store" });
+        const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
+        if (!parsed.ok || !parsed.data?.images?.length) throw new Error(parsed.errorMessage || "Não foram encontradas imagens guardadas para este vídeo.");
+        savedImages = parsed.data;
+        writeHybridVideoCache("images", savedVideoId, savedImages);
+      }
+      if (!savedImages?.images?.length) throw new Error("Não foram encontradas imagens guardadas para este vídeo.");
+      const restored: Scene[] = savedImages.images.map((item, index) => ({
         id: item.scene_id || "saved-scene-" + index,
         startTime: Number(item.start_time || 0),
         endTime: Number(item.end_time || Number(item.start_time || 0) + 3),
@@ -2622,6 +2634,7 @@ export default function HybridVideoWorkspace({
         generated.push({ scene: { ...targetScene, imageUrl: parsed.data.url, imageStatus: "ready" }, img, prepared });
         setImageProgress({ done: index + 1, total: parts.length });
       }
+      invalidateAllHybridVideoCache(savedVideoId);
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
       if (!ambientParticlesBySceneRef.current.global) ambientParticlesBySceneRef.current.global = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
