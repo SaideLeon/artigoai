@@ -10,6 +10,7 @@ import {
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
+import ConfirmActionModal from "@/components/ConfirmActionModal";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
   startSoundtrackPreview,
@@ -569,6 +570,7 @@ export default function HybridVideoWorkspace({
   const [restoringProjectId, setRestoringProjectId] = useState<string | null>(null);
   const [restoreProgress, setRestoreProgress] = useState({ stage: 0, detail: "", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
   const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [projectPendingDeletion, setProjectPendingDeletion] = useState<{id:string;title:string;format:string;audio_duration_seconds:number;updated_at:string} | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [idioma, setIdioma] = useState(idiomaPadrao);
   const [videoFormat, setVideoFormat] = useState<VideoFormat>("horizontal");
@@ -597,6 +599,7 @@ export default function HybridVideoWorkspace({
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
   const [imageGenerationPaused, setImageGenerationPaused] = useState(false);
   const [deletingSavedImages, setDeletingSavedImages] = useState(false);
+  const [confirmDeleteImagesOpen, setConfirmDeleteImagesOpen] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
   const [directorSceneId, setDirectorSceneId] = useState<string | null>(null);
   const [directorCount, setDirectorCount] = useState(2);
@@ -1235,20 +1238,13 @@ export default function HybridVideoWorkspace({
             .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
           if (uploadError) {
             const storageError = new Error(uploadError.message);
-            storageError.name = uploadError.name || "SupabaseStorageError";
+            storageError.name = "StorageUploadError";
             throw storageError;
           }
         } catch (uploadFailure) {
           const failure = uploadFailure instanceof Error
             ? uploadFailure
             : new Error(String(uploadFailure || "Erro desconhecido"));
-          let storageHost = "não identificado";
-          try {
-            const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-            if (configuredUrl) storageHost = new URL(configuredUrl).host;
-          } catch {
-            storageHost = "URL Supabase inválida";
-          }
           const diagnosticId = crypto.randomUUID();
           const networkFailure =
             failure instanceof TypeError ||
@@ -1257,8 +1253,6 @@ export default function HybridVideoWorkspace({
             diagnosticId,
             stage: "audio_storage_upload",
             projectId,
-            bucket: "hybrid-video-assets",
-            storageHost,
             origin: window.location.origin,
             online: navigator.onLine,
             fileSizeBytes: file.size,
@@ -1271,18 +1265,11 @@ export default function HybridVideoWorkspace({
             timestamp: new Date().toISOString(),
           };
           console.error("[Ohóna Vídeo] Falha no upload do áudio original", diagnostic, uploadFailure);
-          const explanation = networkFailure
-            ? "O navegador não conseguiu obter uma resposta do Supabase Storage. Verifique a URL pública do Supabase, a ligação de rede e se o domínio da aplicação está autorizado nas configurações de CORS do Storage."
-            : failure.message;
+          const explanation = "Não foi possível enviar o áudio para a tua biblioteca. Verifica a ligação à internet e tenta novamente. Se o problema persistir, informa o suporte do código de diagnóstico abaixo.";
           const diagnosticDetails = [
             `ID=${diagnosticId}`,
-            `etapa=${diagnostic.stage}`,
-            `storage=${diagnostic.storageHost}`,
-            `origem=${diagnostic.origin}`,
-            `online=${diagnostic.online}`,
             `ficheiro=${diagnostic.fileSizeMB}MB`,
             `MIME=${diagnostic.mimeType}`,
-            `erro=${diagnostic.errorName}: ${diagnostic.errorMessage}`,
           ].join(" | ");
           throw new Error(
             `Falha ao enviar o áudio original para o armazenamento. ${explanation} ${diagnosticDetails}`
@@ -1322,11 +1309,6 @@ export default function HybridVideoWorkspace({
 
   async function deletePersistentProject(project: typeof savedProjects[number]) {
     if (deletingProjectId) return;
-    const confirmed = window.confirm(
-      `Eliminar permanentemente o projeto "${project.title}" do Supabase?\\n\\nO áudio original, as imagens guardadas e os dados do projeto também serão eliminados. Esta ação não pode ser desfeita.`
-    );
-    if (!confirmed) return;
-
     setDeletingProjectId(project.id);
     setError("");
     setStatus(`A eliminar o projeto "${project.title}" do armazenamento…`);
@@ -1350,12 +1332,14 @@ export default function HybridVideoWorkspace({
         } catch {}
         setProjectSaveState("idle");
       }
-      setStatus("Projeto, áudio e imagens associados eliminados do Supabase.");
+      setStatus("Projeto, áudio e imagens associados eliminados com sucesso.");
+      setProjectPendingDeletion(null);
     } catch (error) {
       setError(error instanceof Error ? error.message : "Falha ao eliminar o projeto.");
       setStatus("");
     } finally {
       setDeletingProjectId(null);
+      setProjectPendingDeletion(null);
     }
   }
 
@@ -1364,7 +1348,7 @@ export default function HybridVideoWorkspace({
     setRestoringProjectId(projectId);
     setRestoreProgress({ stage: 0, detail: "A preparar a recuperação…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
     setError("");
-    setStatus("A recuperar o projeto completo do Supabase…");
+    setStatus("A recuperar o projeto completo…");
     try {
       setRestoreProgress({ stage: 1, detail: "A consultar os dados e os ficheiros guardados…", audioPercent: 0, imagesDone: 0, imagesTotal: 0 });
       const response = await fetch("/api/hybrid/projects/" + encodeURIComponent(projectId), { cache: "no-store" });
@@ -2091,7 +2075,7 @@ export default function HybridVideoWorkspace({
     const parsed = await parseApiJsonResponse<{ saved?: boolean }>(response);
     if (!parsed.ok || !parsed.data?.saved) {
       setProjectSaveState("error");
-      throw new Error(parsed.errorMessage || "A geração foi pausada, mas não foi possível confirmar a gravação do ponto de retoma no banco de dados.");
+      throw new Error("A geração foi pausada, mas não foi possível guardar o ponto de retoma. Verifique a ligação e tente novamente.");
     }
     setProjectSaveState("saved");
     setImageGenerationPaused(true);
@@ -2231,8 +2215,6 @@ export default function HybridVideoWorkspace({
 
   async function deleteAllSavedImages() {
     if (deletingSavedImages || imageQueueBusy || busy || exporting) return;
-    const confirmed = window.confirm("Excluir permanentemente todas as imagens guardadas pelo motor de vídeo na tua conta?\n\nIsto inclui imagens de todos os projetos de vídeo. Não elimina imagens dos artigos nem ficheiros de áudio. Esta ação não pode ser desfeita.");
-    if (!confirmed) return;
     setDeletingSavedImages(true);
     setError("");
     setStatus("A eliminar as imagens guardadas dos projetos de vídeo…");
@@ -2240,7 +2222,8 @@ export default function HybridVideoWorkspace({
       const response = await fetch("/api/hybrid/images", { method: "DELETE", cache: "no-store" });
       const parsed = await parseApiJsonResponse<{ deleted?: number; erro?: string }>(response);
       if (!parsed.ok) throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar as imagens guardadas.");
-      setStatus(`${parsed.data?.deleted ?? 0} imagem(ns) eliminada(s) do armazenamento permanente. As imagens já abertas neste editor continuam visíveis até fechares ou atualizares o projeto.`);
+      setStatus(`${parsed.data?.deleted ?? 0} imagem(ns) eliminada(s). As imagens já abertas neste editor continuam visíveis até fechares ou atualizares o projeto.`);
+      setConfirmDeleteImagesOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao eliminar as imagens guardadas.");
       setStatus("");
@@ -2250,7 +2233,7 @@ export default function HybridVideoWorkspace({
   }
   async function restoreSavedImages() {
     setError("");
-    setStatus("A recuperar imagens guardadas no Supabase…");
+    setStatus("A recuperar imagens guardadas…");
     try {
       const savedVideoId = localStorage.getItem("hybrid-video:last-id");
       if (!savedVideoId) throw new Error("Ainda não existe uma biblioteca de vídeo guardada neste navegador.");
@@ -2269,7 +2252,7 @@ export default function HybridVideoWorkspace({
         imageUrl: item.url,
         imageStatus: "ready",
         transition: "cut",
-        reason: "Imagem recuperada do Supabase Storage.",
+        reason: "Imagem recuperada da tua biblioteca.",
       }));
       imageRefs.current = {};
       preparedImageRefs.current = {};
@@ -3080,7 +3063,7 @@ export default function HybridVideoWorkspace({
                     </div>
                   </div>}
                 </button>
-                <button type="button" onClick={() => void deletePersistentProject(project)} disabled={Boolean(deletingProjectId || restoringProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
+                <button type="button" onClick={() => setProjectPendingDeletion(project)} disabled={Boolean(deletingProjectId || restoringProjectId)} title={`Eliminar projeto ${project.title}`} aria-label={`Eliminar projeto ${project.title}`} className="inline-flex h-9 w-9 shrink-0 self-center items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/40">
                   {deletingProjectId === project.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 </button>
               </div>;
@@ -3193,7 +3176,7 @@ export default function HybridVideoWorkspace({
                   )}
                   <button
                     type="button"
-                    onClick={() => void deleteAllSavedImages()}
+                    onClick={() => setConfirmDeleteImagesOpen(true)}
                     disabled={deletingSavedImages || imageQueueBusy || busy || exporting}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
                     title="Elimina todas as imagens persistidas dos projetos de vídeo desta conta"
@@ -4965,6 +4948,24 @@ export default function HybridVideoWorkspace({
           );
         })()}
 
+      <ConfirmActionModal
+        open={Boolean(projectPendingDeletion)}
+        title="Eliminar este projeto?"
+        description={projectPendingDeletion ? `O projeto “${projectPendingDeletion.title}”, incluindo o áudio original e as imagens associadas, será removido da tua biblioteca.` : ""}
+        confirmLabel="Eliminar projeto"
+        loading={Boolean(deletingProjectId)}
+        onClose={() => !deletingProjectId && setProjectPendingDeletion(null)}
+        onConfirm={() => projectPendingDeletion && void deletePersistentProject(projectPendingDeletion)}
+      />
+      <ConfirmActionModal
+        open={confirmDeleteImagesOpen}
+        title="Eliminar todas as imagens guardadas?"
+        description="Esta ação remove as imagens associadas a todos os teus projetos de vídeo. Não afeta os artigos nem os ficheiros de áudio."
+        confirmLabel="Eliminar imagens"
+        loading={deletingSavedImages}
+        onClose={() => !deletingSavedImages && setConfirmDeleteImagesOpen(false)}
+        onConfirm={() => void deleteAllSavedImages()}
+      />
       {audioUrl && (
         <audio
           ref={audioRef}
