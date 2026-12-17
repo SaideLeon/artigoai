@@ -85,16 +85,16 @@ type HybridVideoWorkspaceProps = {
 type VideoFormat = "vertical" | "horizontal" | "square";
 type ExportQuality = "1080p" | "720p" | "480p";
 type ExportContainer = "auto" | "mp4" | "webm";
-type ImageStyleId = "cinematic" | "photorealistic" | "illustration" | "digital-art" | "watercolor" | "oil-painting" | "3d-render" | "anime" | "documentary";
+type VisualPresetId = "dossier" | "noir";
+type ImageStyleId = "cinematic" | "photorealistic" | "documentary";
+const VISUAL_PRESETS: Array<{id: VisualPresetId; label: string; description: string; hint: string}> = [
+  { id: "dossier", label: "Dossiê de Mesa", hint: "Arquivo editorial, papel e fotografias", description: "Dossiê de Mesa: identidade editorial de arquivo, fundo azul-marinho profundo, folhas de papel marfim com grelha subtil, fotografias documentais em cartões com moldura clara e sombra discreta, etiquetas de arquivo, carimbos, linhas de ligação e números serifados dourados. Movimento de câmera lento e deliberado; composição limpa, sem ilustrações ou desenhos." },
+  { id: "noir", label: "Documentário Noir", hint: "Carvão, contraste e destaques âmbar", description: "Documentário Noir: fundo carvão quase preto, textura/grão e grelha muito discretos, tipografia editorial e datilografada, destaques âmbar, verde-água e coral usados com moderação, tarjas documentais, números em foco, círculos e linhas de marcação. Movimento lento, cortes e fusões discretas; sem ilustrações ou desenhos." },
+];
+function getVisualPreset(id: VisualPresetId) { return VISUAL_PRESETS.find(item => item.id === id) ?? VISUAL_PRESETS[0]; }
 const IMAGE_STYLES: Array<{ id: ImageStyleId; label: string; description: string; hint: string }> = [
 { id: "cinematic", label: "Cinematográfico", description: "fotografia cinematográfica realista, iluminação dramática natural, profundidade de campo, composição de filme e cores sofisticadas", hint: "Realista, dramático e envolvente" },
 { id: "photorealistic", label: "Fotorrealista", description: "fotorrealismo de alta definição, aparência de fotografia profissional, detalhes naturais, texturas autênticas e luz fisicamente plausível", hint: "Aparência de fotografia real" },
-{ id: "illustration", label: "Ilustração editorial", description: "ilustração editorial digital refinada, formas expressivas, composição narrativa clara, acabamento artístico e paleta harmoniosa", hint: "Visual explicativo e editorial" },
-{ id: "digital-art", label: "Arte digital", description: "arte digital conceptual detalhada, atmosfera visual expressiva, iluminação artística, cores ricas e acabamento contemporâneo", hint: "Criativo e conceptual" },
-{ id: "watercolor", label: "Aquarela", description: "pintura em aquarela tradicional, pigmentos translúcidos, textura de papel, bordas suaves e pinceladas orgânicas", hint: "Suave, artesanal e poético" },
-{ id: "oil-painting", label: "Pintura a óleo", description: "pintura clássica a óleo sobre tela, pinceladas visíveis, textura de tinta, luz pictórica e composição de belas-artes", hint: "Clássico e artístico" },
-{ id: "3d-render", label: "3D realista", description: "renderização 3D de qualidade cinematográfica, materiais fisicamente realistas, iluminação global, volume e profundidade detalhados", hint: "Profundidade e acabamento 3D" },
-{ id: "anime", label: "Anime", description: "ilustração anime japonesa de alta qualidade, personagens expressivos, cenários detalhados, line art limpo e cores bem trabalhadas", hint: "Animação japonesa" },
 { id: "documentary", label: "Documental", description: "fotografia documental espontânea, realismo observacional, luz ambiente, enquadramentos naturais e sensação de reportagem autêntica", hint: "Natural, jornalístico e sóbrio" },
 ];
 function getImageStyle(id: ImageStyleId) { return IMAGE_STYLES.find(style => style.id === id) ?? IMAGE_STYLES[0]; }
@@ -582,6 +582,8 @@ export default function HybridVideoWorkspace({
   const [autoYoutubePack, setAutoYoutubePack] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [imageStyle, setImageStyle] = useState<ImageStyleId>("cinematic");
+  const [visualPreset, setVisualPreset] = useState<VisualPresetId>("noir");
+  const visualPresetRef = useRef<VisualPresetId>("noir");
   const videoFormatRef = useRef<VideoFormat>("horizontal");
   const exportQualityRef = useRef<ExportQuality>("1080p");
   const showWatermarkRef = useRef(false);
@@ -662,6 +664,7 @@ export default function HybridVideoWorkspace({
       : "";
 
   useEffect(() => { scenesRef.current = scenes; }, [scenes]);
+  useEffect(() => { visualPresetRef.current = visualPreset; }, [visualPreset]);
   useEffect(() => {
     wordsRef.current = words;
     subtitleChunksRef.current = buildImageSubtitleChunks(words);
@@ -763,23 +766,24 @@ export default function HybridVideoWorkspace({
         : 0.86 + 0.14 * (1 - Math.pow(1 - elapsed, 3));
     const maxWidth = W - (W > H ? 240 : 120);
     let size = Math.min(300, Math.round(H * 0.24));
+    const preset = visualPresetRef.current;
     ctx.save();
-    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     while (ctx.measureText(word).width > maxWidth && size > 64) {
       size -= 8;
-      ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+      ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     }
-    const palette = ["#A78BFA", "#22D3EE", "#F9A8D4"];
+    const palette = preset === "dossier" ? ["#C49A45", "#E8D9B8", "#A7B7C8"] : ["#D7A64A", "#62C7B8", "#E58B78"];
     const color = palette[activeIndex % palette.length];
     ctx.globalAlpha = fadeIn;
     ctx.translate(W / 2, H * .5);
     ctx.scale(scale, scale);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     ctx.lineJoin = "round";
-    ctx.lineWidth = 12;
-    ctx.strokeStyle = "rgba(0,0,0,.72)";
+    ctx.lineWidth = preset === "dossier" ? 5 : 8;
+    ctx.strokeStyle = preset === "dossier" ? "rgba(12,25,43,.82)" : "rgba(0,0,0,.82)";
     ctx.strokeText(word, 0, 0, maxWidth);
     const glowIntensity = clamp(TEXT_GLOW_INTENSITY, 0, 1);
     if (glowIntensity > 0) {
@@ -801,8 +805,42 @@ export default function HybridVideoWorkspace({
     const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
     const W = ctx.canvas.width || dims.W;
     const H = ctx.canvas.height || dims.H;
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, W, H);
+    const preset = visualPresetRef.current;
+    if (preset === "dossier") {
+      ctx.fillStyle = "#101D31";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(225,211,181,.10)";
+      ctx.lineWidth = 1;
+      const grid = Math.max(28, Math.round(W / 42));
+      for (let x = 0; x < W; x += grid) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += grid) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      const margin = W * .075;
+      ctx.fillStyle = "#EDE5D3";
+      ctx.fillRect(margin, H * .19, W - margin * 2, H * .62);
+      ctx.strokeStyle = "rgba(130,105,65,.28)";
+      ctx.strokeRect(margin + 12, H * .19 + 12, W - margin * 2 - 24, H * .62 - 24);
+      ctx.fillStyle = "#9B793E";
+      ctx.fillRect(margin, H * .19, W - margin * 2, Math.max(8, H * .008));
+      ctx.fillStyle = "#8B754E";
+      ctx.font = `600 ${Math.max(18, Math.round(H * .018))}px Georgia, serif`;
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("REGISTO  /  NOTA DE ARQUIVO", margin + 34, H * .23);
+    } else {
+      ctx.fillStyle = "#111315";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(210,220,218,.07)"; ctx.lineWidth = 1;
+      const grid = Math.max(36, Math.round(W / 34));
+      for (let x = 0; x < W; x += grid) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += grid) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, "rgba(215,166,74,.10)"); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#D7A64A"; ctx.fillRect(W * .09, H * .22, W * .055, Math.max(5, H * .006));
+      ctx.fillStyle = "rgba(245,245,240,.56)";
+      ctx.font = `600 ${Math.max(18, Math.round(H * .018))}px "Courier New", monospace`;
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText("ARQUIVO  /  DOCUMENTO VISUAL", W * .09, H * .245);
+    }
     drawKineticWord(ctx, time);
   }, [drawKineticWord]);
 
@@ -1864,7 +1902,7 @@ export default function HybridVideoWorkspace({
       setProcessingStage("planning");
       setChunkProgress({ completed: 0, total: 0, current: 0 });
       setStatus("A dividir a narração em blocos e a preparar o processamento durável…");
-      const styleNotes = [notes, "ESTILO VISUAL OBRIGATÓRIO: " + getImageStyle(imageStyle).description + ". Mantenha este estilo consistente em todas as imagens do vídeo."].filter(Boolean).join("\\n");
+      const styleNotes = [notes, "IDENTIDADE VISUAL GLOBAL OBRIGATÓRIA: " + getVisualPreset(visualPreset).description, "TRATAMENTO FOTOGRÁFICO DAS IMAGENS: " + getImageStyle(imageStyle).description + ". Manter ambos consistentes no vídeo inteiro; variar o conteúdo das imagens, não a identidade visual."].filter(Boolean).join("\\n");
       const jobResponse = await fetch("/api/hybrid/plan-jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4599,12 +4637,22 @@ export default function HybridVideoWorkspace({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Escolha o estilo visual das imagens antes ou depois de gerar.
+                    Escolha uma identidade visual para todo o vídeo. O preset define a apresentação e a tipografia; as imagens continuam fotográficas.
                   </p>
                   <span className="shrink-0 rounded-lg bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                    9 estilos
+                    2 identidades
                   </span>
                 </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {VISUAL_PRESETS.map((preset) => {
+                    const active = visualPreset === preset.id;
+                    return <button key={preset.id} type="button" aria-pressed={active} onClick={() => setVisualPreset(preset.id)} className={active ? "rounded-xl border-2 border-amber-500 bg-amber-50/70 px-3 py-3 text-left dark:border-amber-400 dark:bg-amber-950/30" : "rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left dark:border-slate-700 dark:bg-slate-800/60"}>
+                      <span className="block text-sm font-bold text-slate-900 dark:text-slate-100">{preset.label}</span>
+                      <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">{preset.hint}</span>
+                    </button>;
+                  })}
+                </div>
+                <p className="pt-2 text-xs font-semibold text-slate-700 dark:text-slate-300">Estilo fotográfico das imagens</p>
                 <div className="grid grid-cols-2 gap-2">
                   {IMAGE_STYLES.map((style) => {
                     const active = imageStyle === style.id;
@@ -4631,10 +4679,10 @@ export default function HybridVideoWorkspace({
                   })}
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Selecionado:{" "}
-                  <strong className="text-indigo-600 dark:text-indigo-400">
-                    {getImageStyle(imageStyle).label}
-                  </strong>
+                  Identidade visual:{" "}
+                  <strong className="text-amber-600 dark:text-amber-400">{getVisualPreset(visualPreset).label}</strong>
+                  {" · "}Fotografia:{" "}
+                  <strong className="text-indigo-600 dark:text-indigo-400">{getImageStyle(imageStyle).label}</strong>
                 </p>
               </div>
             )}
