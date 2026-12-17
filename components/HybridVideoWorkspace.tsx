@@ -549,6 +549,8 @@ export default function HybridVideoWorkspace({
   const [imageProgress, setImageProgress] = useState({ done: 0, total: 0 });
   const [imageQueueBusy, setImageQueueBusy] = useState(false);
   const [imageGenerationPaused, setImageGenerationPaused] = useState(false);
+  const [copiedImagePromptSceneId, setCopiedImagePromptSceneId] = useState<string | null>(null);
+  const [uploadingImageSceneId, setUploadingImageSceneId] = useState<string | null>(null);
   const [deletingSavedImages, setDeletingSavedImages] = useState(false);
   const [confirmDeleteImagesOpen, setConfirmDeleteImagesOpen] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
@@ -1912,6 +1914,75 @@ export default function HybridVideoWorkspace({
     }
   }
 
+  function buildSceneImagePrompt(scene: Scene) {
+    const activeDims = getVideoDimensions(videoFormatRef.current);
+    return `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`;
+  }
+
+  async function copySceneImagePrompt(scene: Scene) {
+    try {
+      await navigator.clipboard.writeText(buildSceneImagePrompt(scene));
+      setCopiedImagePromptSceneId(scene.id);
+      window.setTimeout(() => setCopiedImagePromptSceneId(current => current === scene.id ? null : current), 2200);
+      setStatus(`Prompt da cena ${scene.id} copiado. Gere a imagem num serviço externo e envie-a nesta mesma cena.`);
+    } catch {
+      setError("Não foi possível copiar automaticamente. Selecione e copie o prompt apresentado.");
+    }
+  }
+
+  async function uploadExternalSceneImage(scene: Scene, file: File) {
+    if (!videoIdRef.current) {
+      setError("Guarde primeiro o projeto antes de enviar uma imagem externa.");
+      return;
+    }
+    setUploadingImageSceneId(scene.id);
+    setError("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      form.set("videoId", videoIdRef.current);
+      form.set("sceneId", scene.id);
+      form.set("prompt", buildSceneImagePrompt(scene));
+      form.set("startTime", String(scene.startTime));
+      form.set("endTime", String(scene.endTime));
+      const response = await fetch("/api/hybrid/images/upload", { method: "POST", body: form });
+      const parsed = await parseApiJsonResponse<{ url?: string; erro?: string }>(response);
+      if (!parsed.ok || !parsed.data?.url) {
+        throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível enviar a imagem.");
+      }
+
+      const activeDims = getVideoDimensions(videoFormatRef.current);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = parsed.data.url;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("A imagem foi guardada, mas não foi possível carregá-la no editor."));
+      });
+      if (isRenderedImageSolidBlack(img)) throw new Error("A imagem enviada está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
+      setScenes(currentList => {
+        const next = currentList.map(item => item.id === scene.id
+          ? { ...item, engine: "image" as const, imageUrl: parsed.data!.url, imageStatus: "ready" as const, imagePauseReason: undefined }
+          : item);
+        scenesRef.current = next;
+        return next;
+      });
+      setImageProgress(current => ({
+        done: scenesRef.current.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
+        total: Math.max(current.total, scenesRef.current.filter(item => item.engine === "image").length),
+      }));
+      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+      setStatus(`Imagem externa aplicada à cena ${scene.id}. O projeto já pode continuar a ser editado e exportado.`);
+      setProjectSaveState("saved");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Falha ao enviar imagem externa.");
+    } finally {
+      setUploadingImageSceneId(current => current === scene.id ? null : current);
+    }
+  }
+
   async function generateOneSceneImage(scene: Scene): Promise<"ready" | "failed" | "paused"> {
     const activeDims = getVideoDimensions(videoFormatRef.current);
     setScenes(currentList => {
@@ -1926,7 +1997,7 @@ export default function HybridVideoWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`,
+          prompt: buildSceneImagePrompt(scene),
           plano: planoGeracao,
           videoId: videoIdRef.current,
           sceneId: scene.id,
