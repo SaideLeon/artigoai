@@ -1,4 +1,20 @@
-export type HybridPlanScene = {
+/**
+ * Regras partilhadas para manter cada imagem fiel ao trecho de narração.
+ * Usadas pelo planeador inicial, pelo planeador em blocos e pelo diretor manual.
+ */
+export const CONTEXTUAL_IMAGE_DIRECTION_RULES = [
+  "FIDELIDADE AO QUE É DITO (REGRA PRIORITÁRIA): antes de escrever imagePrompt, interpreta o trecho literal de narration e identifica o sujeito principal, a ação, a situação, a época e o lugar quando estiverem explícitos ou forem claramente necessários.",
+  "Correspondência concreta: se a narração mencionar uma pessoa, mostra uma pessoa; se mencionar uma criança, mostra uma criança; se mencionar um idoso, mostra uma pessoa idosa; se mencionar uma família, mostra uma família. Não substituas pessoas mencionadas por plantas, chávenas, livros, estradas ou objetos simbólicos.",
+  "Ação e emoção: se o trecho falar de alguém a pensar, mostra uma pessoa em atitude de reflexão; se falar de alguém a sofrer, mostra uma pessoa numa situação humana coerente com esse sofrimento; se falar de ajuda, mostra pessoas a ajudarem-se. A postura, expressão e ação devem corresponder ao que está a ser dito.",
+  "Época histórica: se a narração situar os acontecimentos na Antiguidade, antes de Cristo, no período bíblico ou noutra época histórica, representa pessoas com vestuário, arquitetura, objetos e ambiente historicamente plausíveis para esse período. Não uses roupa, edifícios, tecnologia ou objetos modernos nessas cenas.",
+  "Não inventes detalhes históricos específicos que a narração não sustente. Quando a época estiver indicada mas a localização/cultura não estiver, usa uma representação antiga plausível e visualmente coerente, sem afirmar uma identidade histórica não mencionada.",
+  "Abstração e simbolismo: para ideias abstratas, fé, esperança, passagem do tempo ou conceitos sem sujeito concreto, podes usar paisagens, natureza, objetos ou metáforas. O simbolismo deve esclarecer ou aprofundar a narração, nunca desviar o assunto principal.",
+  "Proporção: não forces pessoas em todas as cenas. Escolhe o elemento visual que melhor corresponde ao trecho. Porém, quando a narração descreve experiências humanas, pessoas devem ser o foco visual principal, não apenas silhuetas distantes ou elementos decorativos.",
+  "Continuidade: mantém coerência de época, personagens, vestuário, cenário e aparência entre cenas consecutivas que pertencem ao mesmo acontecimento. Evita trocar inexplicavelmente a idade, identidade visual ou contexto.",
+  "Teste antes de finalizar: pergunta se alguém que apenas vê a imagem consegue perceber a que parte da narração ela corresponde. Se a relação for vaga, genérica ou apenas estética, reescreve imagePrompt para ficar mais específico.",
+  "Cada imagePrompt deve descrever o sujeito principal, ação, cenário e detalhes visuais relevantes. Não basta escrever apenas emoções genéricas como tristeza, esperança ou sofrimento."
+].join("\n");
+\nexport type HybridPlanScene = {
   id: string;
   startTime: number;
   endTime: number;
