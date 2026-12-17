@@ -8,6 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
+import { drawCinematicSlide, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -37,6 +38,8 @@ type Scene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
+  imageComposition?: CinematicImageComposition;
+  slideTransition?: CinematicSlideTransition;
   cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
@@ -65,7 +68,7 @@ class InsufficientImageCreditError extends Error {
     this.name = "InsufficientImageCreditError";
   }
 }
-type DirectedScenePart = { id: string; startTime: number; endTime: number; description: string; imagePrompt?: string; cameraMotion?: Scene["cameraMotion"]; cameraDirection?: Scene["cameraDirection"]; cameraIntensity?: number; environmentEffect?: Scene["environmentEffect"]; environmentIntensity?: number; reason?: string };
+type DirectedScenePart = { id: string; startTime: number; endTime: number; description: string; imagePrompt?: string; imageComposition?: CinematicImageComposition; slideTransition?: CinematicSlideTransition; cameraMotion?: Scene["cameraMotion"]; cameraDirection?: Scene["cameraDirection"]; cameraIntensity?: number; environmentEffect?: Scene["environmentEffect"]; environmentIntensity?: number; reason?: string };
 type YouTubeMetadata = { title: string; description: string; tags: string[]; provider?: string; model?: string };
 type SavedHybridImagesResponse = { images?: Array<{ scene_id: string; url: string; prompt: string; start_time: number | null; end_time: number | null }> };
 export type ExternalOhonaPackage = {
@@ -946,130 +949,70 @@ export default function HybridVideoWorkspace({
       );
       if (source && sourceReady) {
         const W = canvas.width, H = canvas.height;
-        const scale = Math.max(W / srcW, H / srcH);
-        const baseW = srcW * scale, baseH = srcH * scale;
-        // O relógio é sempre o tempo global do vídeo (sincronizado com o áudio).
-        // Cada imagem converte esse instante global no seu progresso local, sem
-        // arredondar segundos nem acumular incrementos dependentes da taxa de frames.
+        // O tempo local da cena deriva sempre do relógio global sincronizado com o áudio.
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
-        if (ENABLE_CAMERA_FX) {
         const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : scene.cameraMotion || "zoom";
         const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
-        const eased = progress * progress * (3 - 2 * progress);
-        const pulse = Math.sin(progress * Math.PI);
-        let zoom = motion === "zoom" ? cameraZoom(progress, Math.min(ZOOM_MAX_SCALE, 1 + intensity * 0.4)) : 1 + intensity * 0.12;
-        let offsetX = 0, offsetY = 0, rotation = 0;
-        // Amplitude reforçada: os movimentos devem ser claramente visíveis,
-        // mas continuam limitados para evitar cortar o sujeito da composição.
-        const travelX = W * intensity * 0.28;
-        const travelY = H * intensity * 0.24;
-        if (motion === "tracking" || motion === "parallax") {
-          offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
-        }
-        if (motion === "tilt") offsetY = (eased - 0.5) * travelY * (direction === "up" ? -1 : 1);
-        if (motion === "diagonal") {
-          offsetX = (eased - 0.5) * travelX;
-          offsetY = (eased - 0.5) * travelY;
-        }
-        if (motion === "parallax") offsetY += pulse * travelY * 0.72;
-        if (motion === "tilt") rotation = pulse * intensity * 0.035;
-        if (motion === "tracking") zoom += pulse * intensity * 0.08;
-        ctx.save();
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.translate(W / 2 + offsetX, H / 2 + offsetY);
-        ctx.rotate(rotation);
-        ctx.scale(zoom, zoom);
-        ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
-        ctx.restore();
-        ctx.filter = "none";
-        if (motion === "light-sweep") {
-          const sweepX = -W * 0.35 + progress * W * 1.7;
-          const sweep = ctx.createLinearGradient(sweepX - W * 0.18, 0, sweepX + W * 0.18, H);
-          sweep.addColorStop(0, "rgba(255,255,255,0)");
-          sweep.addColorStop(0.5, "rgba(255,245,210," + (0.12 * intensity / 0.3) + ")");
-          sweep.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.fillStyle = sweep;
-          ctx.fillRect(0, 0, W, H);
-        }
+        const introProgress = clamp((t - scene.startTime) / 0.45, 0, 1);
 
-          const fxShade = mistAssetsRef.current?.shade;
-          if (fxShade) {
-            ctx.fillStyle = fxShade; ctx.fillRect(0, 0, W, H);
-          } else {
-            const shade = ctx.createLinearGradient(0, 0, 0, H);
-            shade.addColorStop(0, "rgba(0,0,0,.12)");
-            shade.addColorStop(1, "rgba(0,0,0,.30)");
-            ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
-          }
+        drawCinematicSlide(ctx, source, srcW, srcH, {
+          composition: scene.imageComposition || "cinema",
+          motion: ENABLE_CAMERA_FX ? motion : "zoom",
+          direction,
+          intensity,
+          progress,
+          sceneIndex: index,
+          transition: scene.slideTransition || "none",
+          transitionProgress: introProgress,
+        });
 
+        // Mantém apenas os efeitos ambientais aprovados: chuva, neve e fumo.
+        const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+          ? scene.environmentEffectOverride
+          : scene.environmentEffect || "none";
+        const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
+        const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
+        if (effect !== "none" && strength > 0.01) {
           try {
-            if (!mistAssetsRef.current) {
-              const shade = ctx.createLinearGradient(0, 0, 0, H);
-              shade.addColorStop(0, "rgba(0,0,0,.06)");
-              shade.addColorStop(1, "rgba(0,0,0,.18)");
-              mistAssetsRef.current = { shade };
+            let particles = ambientParticlesBySceneRef.current[scene.id];
+            if (!particles) {
+              particles = buildSceneAmbientParticles(scene.id, W, H);
+              ambientParticlesBySceneRef.current[scene.id] = particles;
             }
-            const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
-              ? scene.environmentEffectOverride
-              : scene.environmentEffect || "none";
-            const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
-            const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
-            if (effect !== "none" && strength > 0.01) {
-              let particles = ambientParticlesBySceneRef.current[scene.id];
-              if (!particles) {
-                particles = buildSceneAmbientParticles(scene.id, W, H);
-                ambientParticlesBySceneRef.current[scene.id] = particles;
+            const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            for (let i = 0; i < count; i++) {
+              const particle = particles[i];
+              const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : 0.045) + particle.y0 / H) % 1 + 1) % 1;
+              const px = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
+              const py = effect === "smoke"
+                ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
+                : (particle.y0 + phase * H) % H;
+              ctx.globalAlpha = Math.min(0.88, particle.alpha * strength * (effect === "smoke" ? 5.5 : 3.2));
+              if (effect === "rain") {
+                ctx.strokeStyle = "rgba(205,225,255,.85)";
+                ctx.lineWidth = Math.max(1, particle.radius * 0.18);
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 5, py + 24); ctx.stroke();
+              } else if (effect === "snow") {
+                ctx.fillStyle = "rgba(255,255,255,.92)";
+                ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
+              } else if (effect === "smoke") {
+                ctx.fillStyle = "rgba(205,205,205,.62)";
+                ctx.beginPath(); ctx.arc(px, py, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
               }
-              const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
-              ctx.save();
-              ctx.imageSmoothingEnabled = true;
-              ctx.imageSmoothingQuality = "high";
-              for (let i = 0; i < count; i++) {
-                  const particle = particles[i];
-                  const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : effect === "smoke" ? 0.045 : 0.22) + particle.y0 / H) % 1 + 1) % 1;
-                  const x = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
-                  const y = effect === "smoke"
-                    ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
-                    : (particle.y0 + phase * H) % H;
-                  ctx.globalAlpha = Math.min(0.88, particle.alpha * strength * (effect === "smoke" ? 5.5 : 3.2));
-                  if (effect === "rain") {
-                    ctx.strokeStyle = "rgba(205,225,255,.85)";
-                    ctx.lineWidth = Math.max(1, particle.radius * 0.18);
-                    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 5, y + 24); ctx.stroke();
-                  } else if (effect === "snow") {
-                    ctx.fillStyle = "rgba(255,255,255,.92)";
-                    ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
-                  } else if (effect === "smoke") {
-                    ctx.fillStyle = "rgba(205,205,205,.62)";
-                    ctx.beginPath(); ctx.arc(x, y, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
-                  }
-              }
-              ctx.restore();
             }
+            ctx.restore();
           } catch {
-            // Efeitos ambientais são decorativos e não podem interromper a renderização.
+            // Um efeito ambiental nunca pode interromper a composição do vídeo.
           }
-        } else {
-          const zoom = 1.04 + progress * .10;
-          const drift = Math.sin(progress * Math.PI) * 22;
-          ctx.save();
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
-          ctx.translate(W / 2 + drift, H / 2);
-          ctx.scale(zoom, zoom);
-          ctx.drawImage(source, -baseW / 2, -baseH / 2, baseW, baseH);
-          ctx.restore();
-          const shade = ctx.createLinearGradient(0, 0, 0, H);
-          shade.addColorStop(0, "rgba(0,0,0,.12)");
-          shade.addColorStop(1, "rgba(0,0,0,.30)");
-          ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
         }
       } else {
         ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2560,6 +2503,8 @@ export default function HybridVideoWorkspace({
         visualGoal: part.description,
         kineticText: "",
         imagePrompt: part.imagePrompt || part.description,
+        imageComposition: part.imageComposition || "cinema",
+        slideTransition: part.slideTransition || "none",
         cameraMotion: part.cameraMotion || "zoom",
         cameraDirection: part.cameraDirection || "right",
         cameraIntensity: part.cameraIntensity ?? 0.3,
