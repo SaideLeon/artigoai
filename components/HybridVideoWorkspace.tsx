@@ -1025,7 +1025,7 @@ export default function HybridVideoWorkspace({
               let particles = ambientParticlesBySceneRef.current[scene.id];
               if (!particles) {
                 particles = buildSceneAmbientParticles(scene.id, W, H);
-                dustBySceneRef.current[scene.id] = particles;
+                ambientParticlesBySceneRef.current[scene.id] = particles;
               }
               const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
               ctx.save();
@@ -1049,9 +1049,7 @@ export default function HybridVideoWorkspace({
                   } else if (effect === "smoke") {
                     ctx.fillStyle = "rgba(205,205,205,.62)";
                     ctx.beginPath(); ctx.arc(x, y, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
-                  }
                 }
-              }
               ctx.restore();
             }
           } catch {
@@ -1987,7 +1985,7 @@ export default function HybridVideoWorkspace({
       if (isRenderedImageSolidBlack(img)) throw new Error("A imagem devolvida está totalmente preta.");
       imageRefs.current[scene.id] = img;
       preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-      if (!dustBySceneRef.current["global"]) dustBySceneRef.current["global"] = buildSceneDustParticles("global", activeDims.W, activeDims.H);
+      if (!ambientParticlesBySceneRef.current["global"]) ambientParticlesBySceneRef.current["global"] = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
         const next = currentList.map(item => item.id === scene.id
           ? { ...item, engine: "image" as const, imageUrl: imageSource, imageStatus: "ready" as const, imagePauseReason: undefined }
@@ -2239,8 +2237,8 @@ export default function HybridVideoWorkspace({
           imageRefs.current[scene.id] = img;
           const currentDims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
           preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, currentDims.W, currentDims.H);
-          if (!dustBySceneRef.current["global"]) {
-            dustBySceneRef.current["global"] = buildSceneDustParticles("global", currentDims.W, currentDims.H);
+          if (!ambientParticlesBySceneRef.current["global"]) {
+            ambientParticlesBySceneRef.current["global"] = buildSceneAmbientParticles("global", currentDims.W, currentDims.H);
           }
         } catch {
           setScenes(currentList => currentList.map(item => item.id === scene.id ? { ...item, imageStatus: "error" } : item));
@@ -2257,7 +2255,7 @@ export default function HybridVideoWorkspace({
     videoFormatRef.current = videoFormat;
     exportQualityRef.current = exportQuality;
     mistAssetsRef.current = null;
-    dustBySceneRef.current = {};
+    ambientParticlesBySceneRef.current = {};
     const dims = getVideoDimensions(videoFormat, exportQuality);
     const entries = Object.entries(imageRefs.current);
     let cancelled = false;
@@ -2334,9 +2332,9 @@ export default function HybridVideoWorkspace({
           nowMs - lastReduceCheckMs >= 400 &&
           ambientParticleCountRef.current > MIN_AMBIENT_PARTICLES
         ) {
-          dustCountRef.current = Math.max(
-            DUST_MIN_COUNT,
-            Math.floor(dustCountRef.current * 0.75)
+          ambientParticleCountRef.current = Math.max(
+            MIN_AMBIENT_PARTICLES,
+            Math.floor(ambientParticleCountRef.current * 0.75)
           );
           lastReduceCheckMs = nowMs;
         }
@@ -2597,7 +2595,7 @@ export default function HybridVideoWorkspace({
         setImageProgress({ done: index + 1, total: parts.length });
       }
       for (const item of generated) { imageRefs.current[item.scene.id] = item.img; preparedImageRefs.current[item.scene.id] = item.prepared; }
-      if (!dustBySceneRef.current.global) dustBySceneRef.current.global = buildSceneDustParticles("global", activeDims.W, activeDims.H);
+      if (!ambientParticlesBySceneRef.current.global) ambientParticlesBySceneRef.current.global = buildSceneAmbientParticles("global", activeDims.W, activeDims.H);
       setScenes(currentList => {
         const index = currentList.findIndex(item => item.id === original.id);
         if (index < 0) return currentList;
