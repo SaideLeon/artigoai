@@ -45,6 +45,7 @@ type Scene = {
   cameraMotionOverride?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep" | "auto";
   cameraIntensityOverride?: number;
   environmentEffectOverride?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke" | "auto";
+  environmentIntensityOverride?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
   imagePauseReason?: "insufficient_credit";
@@ -1082,7 +1083,7 @@ export default function HybridVideoWorkspace({
             const effect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
               ? scene.environmentEffectOverride
               : scene.environmentEffect || "none";
-            const strength = clamp(scene.environmentIntensity ?? 0, 0, 0.5);
+            const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
             if (effect !== "none" && strength > 0.01) {
               const assets = mistAssetsRef.current;
               let particles = dustBySceneRef.current[scene.id];
@@ -3331,6 +3332,7 @@ export default function HybridVideoWorkspace({
                                 value={scene.cameraMotionOverride || "auto"}
                                 onChange={(event) => updateSceneById(scene.id, {
                                   cameraMotionOverride: event.target.value as Scene["cameraMotionOverride"],
+                                  cameraIntensityOverride: event.target.value === "auto" ? undefined : scene.cameraIntensityOverride,
                                 })}
                                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               >
@@ -3368,7 +3370,7 @@ export default function HybridVideoWorkspace({
                                 value={scene.environmentEffectOverride || "auto"}
                                 onChange={(event) => updateSceneById(scene.id, {
                                   environmentEffectOverride: event.target.value as Scene["environmentEffectOverride"],
-                                  environmentIntensity: event.target.value === "none" ? scene.environmentIntensity : (scene.environmentIntensity || 0.2),
+                                  environmentIntensityOverride: event.target.value === "auto" ? undefined : event.target.value === "none" ? 0 : (scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0.2),
                                 })}
                                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               >
