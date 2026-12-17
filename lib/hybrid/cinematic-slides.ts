@@ -8,8 +8,9 @@ export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
 export type CinematicCameraMotion = CameraMotion;
 export type CinematicCameraDirection = "left" | "right" | "up" | "down" | "diagonal";
 
-/** Parâmetros temporais do protótipo HTML. */
+/** Duração padrão do loop cinematográfico contínuo. */
 export const CINEMATIC_SLIDE_SECONDS = 4;
+/** Duração histórica das transições do protótipo; mantida para compatibilidade. */
 export const CINEMATIC_TRANSITION_SECONDS = 0.45;
 export const CINEMATIC_HTML_MOTION_SPEED = 2.5;
 
@@ -116,7 +117,7 @@ function cover(
 
 /**
  * Partículas cinematográficas do HTML personalizado.
- * Mantém os mesmos 489 pontos, cor, distribuição e velocidades do protótipo.
+ * Mantém os mesmos 45 pontos, cor, distribuição e velocidades do protótipo.
  * A área virtual 1280x720 é escalada para qualquer resolução do vídeo.
  */
 function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, height: number, time: number) {
