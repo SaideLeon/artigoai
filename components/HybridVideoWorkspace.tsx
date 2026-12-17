@@ -4147,6 +4147,59 @@ export default function HybridVideoWorkspace({
                         </button>
                       )}
                     </div>
+                    {scene.engine === "image" && scene.imageStatus === "error" && (
+                      <div className="mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900/70 dark:bg-amber-950/20">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                          <div>
+                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                              A geração automática falhou
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
+                              Copie o prompt, gere a imagem noutra plataforma e envie-a aqui. A imagem será associada automaticamente a esta cena.
+                            </p>
+                          </div>
+                        </div>
+                        <textarea
+                          readOnly
+                          aria-label={`Prompt da imagem da cena ${index + 1}`}
+                          value={buildSceneImagePrompt(scene)}
+                          rows={4}
+                          onFocus={(event) => event.currentTarget.select()}
+                          className="w-full resize-y rounded-lg border border-amber-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700 dark:border-amber-900 dark:bg-slate-950 dark:text-slate-200"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void copySceneImagePrompt(scene)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-2 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-950/50"
+                          >
+                            {copiedImagePromptSceneId === scene.id ? <Check className="h-3.5 w-3.5" /> : <Clipboard className="h-3.5 w-3.5" />}
+                            {copiedImagePromptSceneId === scene.id ? "Prompt copiado" : "Copiar prompt"}
+                          </button>
+                          <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-indigo-700 ${uploadingImageSceneId === scene.id ? "pointer-events-none opacity-60" : ""}`}>
+                            {uploadingImageSceneId === scene.id
+                              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              : <Upload className="h-3.5 w-3.5" />}
+                            {uploadingImageSceneId === scene.id ? "A enviar imagem…" : "Enviar imagem"}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              className="sr-only"
+                              disabled={uploadingImageSceneId === scene.id || busy}
+                              onChange={(event) => {
+                                const file = event.currentTarget.files?.[0];
+                                event.currentTarget.value = "";
+                                if (file) void uploadExternalSceneImage(scene, file);
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <p className="text-[10px] text-amber-800/80 dark:text-amber-300/80">
+                          PNG, JPG ou WebP · máximo 15 MB
+                        </p>
+                      </div>
+                    )}
                   </article>
                 ))}
               </div>
