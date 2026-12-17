@@ -1238,20 +1238,13 @@ export default function HybridVideoWorkspace({
             .uploadToSignedUrl(parsed.data.upload.path, parsed.data.upload.token, file, { contentType: audioMime });
           if (uploadError) {
             const storageError = new Error(uploadError.message);
-            storageError.name = uploadError.name || "SupabaseStorageError";
+            storageError.name = "StorageUploadError";
             throw storageError;
           }
         } catch (uploadFailure) {
           const failure = uploadFailure instanceof Error
             ? uploadFailure
             : new Error(String(uploadFailure || "Erro desconhecido"));
-          let storageHost = "não identificado";
-          try {
-            const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-            if (configuredUrl) storageHost = new URL(configuredUrl).host;
-          } catch {
-            storageHost = "Endereço de armazenamento inválido";
-          }
           const diagnosticId = crypto.randomUUID();
           const networkFailure =
             failure instanceof TypeError ||
@@ -1260,8 +1253,6 @@ export default function HybridVideoWorkspace({
             diagnosticId,
             stage: "audio_storage_upload",
             projectId,
-            bucket: "hybrid-video-assets",
-            storageHost,
             origin: window.location.origin,
             online: navigator.onLine,
             fileSizeBytes: file.size,
@@ -1274,18 +1265,11 @@ export default function HybridVideoWorkspace({
             timestamp: new Date().toISOString(),
           };
           console.error("[Ohóna Vídeo] Falha no upload do áudio original", diagnostic, uploadFailure);
-          const explanation = networkFailure
-            ? "Não foi possível contactar o serviço de armazenamento. Verifique a ligação à internet e tente novamente."
-            : failure.message;
+          const explanation = "Não foi possível enviar o áudio para a tua biblioteca. Verifica a ligação à internet e tenta novamente. Se o problema persistir, informa o suporte do código de diagnóstico abaixo.";
           const diagnosticDetails = [
             `ID=${diagnosticId}`,
-            `etapa=${diagnostic.stage}`,
-            `storage=${diagnostic.storageHost}`,
-            `origem=${diagnostic.origin}`,
-            `online=${diagnostic.online}`,
             `ficheiro=${diagnostic.fileSizeMB}MB`,
             `MIME=${diagnostic.mimeType}`,
-            `erro=${diagnostic.errorName}: ${diagnostic.errorMessage}`,
           ].join(" | ");
           throw new Error(
             `Falha ao enviar o áudio original para o armazenamento. ${explanation} ${diagnosticDetails}`
