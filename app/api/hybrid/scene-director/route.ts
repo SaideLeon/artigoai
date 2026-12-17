@@ -7,6 +7,8 @@ export const maxDuration = 60;
 
 type InputPart = { id?: unknown; startTime?: unknown; endTime?: unknown; description?: unknown };
 const motions = ["zoom", "tilt", "tracking", "diagonal", "parallax", "light-sweep"] as const;
+const compositions = ["cinema", "moldura", "papel"] as const;
+const slideTransitions = ["none", "feixe", "dourado", "empurrar", "circulo"] as const;
 const directions = ["left", "right", "up", "down", "diagonal"] as const;
 const effects = ["none", "rain", "snow", "smoke"] as const;
 
@@ -73,12 +75,14 @@ export async function POST(req: Request) {
       "O utilizador decidiu a quantidade de imagens e escreveu uma descrição individual para CADA uma. Respeita rigorosamente essas descrições: não substituas a ideia criativa, não acrescentes personagens ou acontecimentos contraditórios. Podes enriquecer a descrição para produzir um prompt visual completo, claro e coerente com a narração.",
       "Devolve exatamente " + parts.length + " elementos, na mesma ordem, um por cada entrada abaixo. Não juntes, não elimines e não acrescentes imagens.",
       "Para cada elemento mantém exatamente startTime e endTime recebidos; cria imagePrompt completo, baseado prioritariamente na descrição do utilizador e no contexto da narração, com sujeito, cenário, composição e luz, sem texto, letras, legendas ou logótipos.",
+      "Escolhe imageComposition entre cinema, moldura e papel. cinema: imagem em ecrã inteiro com barras cinematográficas; moldura: fotografia central com passe-partout claro e fundo desfocado; papel: fotografia impressa em papel marfim, ligeiramente inclinada, com cantoneiras discretas. Escolhe pela intenção narrativa e evita repetição automática. Não acrescentes títulos nem partículas, pois as palavras sincronizadas são renderizadas pelo motor.",
+      "Escolhe slideTransition entre none, feixe, dourado, empurrar e circulo. Prefere none; usa os restantes apenas quando reforçarem a mudança de ideia, sem repetir em cenas adjacentes.",
       "Escolhe cameraMotion entre zoom, tilt, tracking, diagonal, parallax e light-sweep. Não uses pan nem rack-focus. cameraDirection entre left, right, up, down e diagonal; cameraIntensity entre 0.15 e 0.65.",
       "Escolhe environmentEffect entre none, rain, snow e smoke. Nunca uses dust nem fog. Usa none se não houver justificação visual/narrativa. environmentIntensity entre 0 e 0.5.",
       "reason deve justificar brevemente a escolha cinematográfica com base na composição, emoção ou narração. Evita movimentos idênticos consecutivos quando houver alternativas justificadas. A duração e a legibilidade têm prioridade sobre movimentos excessivos.",
       "As palavras com timestamps servem para compreender o momento narrativo de cada intervalo; não inventes nem reescrevas a narração.",
       "ENTRADAS: " + JSON.stringify(parts),
-      "Responde APENAS com JSON válido: {\"parts\":[{\"id\":\"part-1\",\"startTime\":0,\"endTime\":3,\"description\":\"descrição original\",\"imagePrompt\":\"prompt visual completo\",\"cameraMotion\":\"tracking\",\"cameraDirection\":\"right\",\"cameraIntensity\":0.32,\"environmentEffect\":\"none\",\"environmentIntensity\":0,\"reason\":\"justificação\"}]}"
+      "Responde APENAS com JSON válido: {\"parts\":[{\"id\":\"part-1\",\"startTime\":0,\"endTime\":3,\"description\":\"descrição original\",\"imagePrompt\":\"prompt visual completo\",\"imageComposition\":\"moldura\",\"slideTransition\":\"none\",\"cameraMotion\":\"tracking\",\"cameraDirection\":\"right\",\"cameraIntensity\":0.32,\"environmentEffect\":\"none\",\"environmentIntensity\":0,\"reason\":\"justificação\"}]}"
     ].join("\n");
 
     const runtime = await resolveUserRuntimeKeysForRequest();
@@ -97,6 +101,8 @@ export async function POST(req: Request) {
       return {
         id: requested.id, startTime: requested.startTime, endTime: requested.endTime, description: requested.description,
         imagePrompt: typeof value.imagePrompt === "string" ? value.imagePrompt.slice(0, 4000) : requested.description,
+        imageComposition: compositions.includes(String(value.imageComposition) as typeof compositions[number]) ? String(value.imageComposition) as typeof compositions[number] : "cinema",
+        slideTransition: slideTransitions.includes(String(value.slideTransition) as typeof slideTransitions[number]) ? String(value.slideTransition) as typeof slideTransitions[number] : "none",
         cameraMotion: motion, cameraDirection: direction,
         cameraIntensity: Math.max(0.15, Math.min(0.65, Number(value.cameraIntensity) || 0.3)),
         environmentEffect: effect,

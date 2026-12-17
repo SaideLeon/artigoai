@@ -24,6 +24,8 @@ export type HybridPlanScene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
+  imageComposition?: "cinema" | "moldura" | "papel";
+  slideTransition?: "none" | "feixe" | "dourado" | "empurrar" | "circulo";
   cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;

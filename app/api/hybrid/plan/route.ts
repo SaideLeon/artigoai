@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
     expectedMinimumImages = minimumImageScenes;
 
-    const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha também movimento de câmara e, se justificado, um efeito ambiental.
+    const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
@@ -96,13 +96,15 @@ CRITÉRIOS DE DIREÇÃO:
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
 - imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
+- COMPOSIÇÃO DE SLIDE (somente IMAGE): imageComposition deve ser cinema, moldura ou papel. cinema: fotografia em ecrã inteiro com barras cinematográficas e vinheta subtil; moldura: fotografia central com passe-partout claro e fundo desfocado/escurecido; papel: fotografia impressa sobre papel marfim, ligeiramente inclinada, com cantoneiras discretas. Escolhe conforme a natureza da imagem e evita repetir a mesma composição em cenas adjacentes sem motivo. Não acrescentes títulos ou partículas; a tipografia sincronizada já é desenhada pelo motor.
+- ANIMAÇÃO DE ENTRADA (somente IMAGE): slideTransition deve ser none, feixe, dourado, empurrar ou circulo. Usa none na maioria das cenas; feixe/dourado para ênfase narrativa; empurrar/circulo raramente e apenas quando a transição reforçar a mudança de assunto. Evita efeitos consecutivos repetidos.
 - DIREÇÃO CINEMATOGRÁFICA (somente IMAGE): cameraMotion: zoom, tilt, tracking, diagonal, parallax ou light-sweep. Não uses pan nem rack-focus. Varie movimentos consecutivos considerando composição, sujeito, emoção e duração; evite repetir o mesmo movimento em cenas adjacentes. cameraDirection: left, right, up, down ou diagonal. cameraIntensity: número 0.15–0.65, preferencialmente subtil.
 - environmentEffect: none, rain, snow ou smoke. Não uses dust nem fog em nenhuma circunstância. Use none quando não houver justificação física/narrativa. Chuva apenas em contexto chuvoso/temporal; neve apenas em cenário frio/neve; fumo apenas com fonte plausível (fogo, combustão ou indústria). environmentIntensity: número 0–0.5. Efeitos são opcionais e não devem aparecer em todas as cenas.
 - Cenas KINETIC não recebem movimento nem efeito ambiental.
 - transitions: cut, fade ou wipe. JSON somente.
 
 Formato obrigatório:
-{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : format === "square" ? "1:1" : "9:16"}","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"none","environmentIntensity":0,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
+{"scenes":[{"id":"scene-1","startTime":0,"endTime":3.5,"engine":"kinetic","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"TEXTO CURTO","imagePrompt":"","transition":"cut","reason":"Gancho inicial em Kinetic Typography para prender atenção."},{"id":"scene-2","startTime":3.5,"endTime":10,"engine":"image","narration":"trecho literal","visualGoal":"objetivo visual","kineticText":"","imagePrompt":"prompt da imagem cinematográfica ${format === "horizontal" ? "16:9" : format === "square" ? "1:1" : "9:16"}","imageComposition":"cinema","slideTransition":"none","cameraMotion":"parallax","cameraDirection":"left","cameraIntensity":0.35,"environmentEffect":"none","environmentIntensity":0,"transition":"fade","reason":"Cena visual cinematográfica para ilustrar o desenvolvimento."}]}
 
 Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC necessárias. As cenas devem cobrir do início ao fim sem lacunas nem sobreposição. Não agrupe várias mudanças visuais numa única imagem.`;
     promptCharacters = prompt.length;
@@ -127,6 +129,8 @@ Retorne pelo menos ${minimumImageScenes} cenas IMAGE, além das cenas KINETIC ne
         visualGoal: typeof s.visualGoal === "string" ? s.visualGoal.slice(0, 240) : "",
         kineticText: typeof s.kineticText === "string" ? s.kineticText.slice(0, 1200) : "",
         imagePrompt: typeof s.imagePrompt === "string" ? s.imagePrompt.slice(0, 1200) : "",
+        imageComposition: (["cinema","moldura","papel"].includes(String(s.imageComposition)) ? String(s.imageComposition) : "cinema") as HybridPlanScene["imageComposition"],
+        slideTransition: (["none","feixe","dourado","empurrar","circulo"].includes(String(s.slideTransition)) ? String(s.slideTransition) : "none") as HybridPlanScene["slideTransition"],
         cameraMotion: (["zoom","tilt","tracking","diagonal","parallax","light-sweep"].includes(String(s.cameraMotion)) ? String(s.cameraMotion) : "zoom") as HybridPlanScene["cameraMotion"],
         cameraDirection: (["left","right","up","down","diagonal"].includes(String(s.cameraDirection)) ? String(s.cameraDirection) : "right") as HybridPlanScene["cameraDirection"],
         cameraIntensity: Math.max(0.15, Math.min(0.65, Number(s.cameraIntensity) || 0.3)),
