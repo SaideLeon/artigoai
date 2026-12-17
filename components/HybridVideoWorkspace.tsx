@@ -766,13 +766,13 @@ export default function HybridVideoWorkspace({
         : 0.86 + 0.14 * (1 - Math.pow(1 - elapsed, 3));
     const maxWidth = W - (W > H ? 240 : 120);
     let size = Math.min(300, Math.round(H * 0.24));
+    const preset = visualPresetRef.current;
     ctx.save();
     ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     while (ctx.measureText(word).width > maxWidth && size > 64) {
       size -= 8;
-      ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+      ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     }
-    const preset = visualPresetRef.current;
     const palette = preset === "dossier" ? ["#C49A45", "#E8D9B8", "#A7B7C8"] : ["#D7A64A", "#62C7B8", "#E58B78"];
     const color = palette[activeIndex % palette.length];
     ctx.globalAlpha = fadeIn;
@@ -780,7 +780,7 @@ export default function HybridVideoWorkspace({
     ctx.scale(scale, scale);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.font = preset === "dossier" ? `700 ${size}px Georgia, "Times New Roman", serif` : `800 ${size}px "Courier New", monospace`;
     ctx.lineJoin = "round";
     ctx.lineWidth = preset === "dossier" ? 5 : 8;
     ctx.strokeStyle = preset === "dossier" ? "rgba(12,25,43,.82)" : "rgba(0,0,0,.82)";
