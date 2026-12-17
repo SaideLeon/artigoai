@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       "És o Diretor Cinematográfico do Ohóna Vídeo. A direção visual automática inicial já foi feita; agora estás a aperfeiçoar APENAS uma cena selecionada pelo utilizador.",
       "CENA ORIGINAL: " + String(scene.id || "cena").slice(0, 80),
       "INTERVALO TOTAL: " + start.toFixed(2) + "–" + end.toFixed(2) + " segundos.",
-      "NARRAÇÃO ORIGINAL: " + narration,\n      CONTEXTUAL_IMAGE_DIRECTION_RULES,
+      "NARRAÇÃO ORIGINAL: " + narration,\n      CONTEXTUAL_IMAGE_DIRECTION_RULES,\n      CONTEXTUAL_IMAGE_DIRECTION_RULES,
       "PALAVRAS COM TIMESTAMPS: " + (timedWords || "Não disponível"),
       "FORMATO: " + format + ". ESTILO VISUAL GLOBAL: " + style + ".",
       "COMANDO ADICIONAL DO UTILIZADOR: " + (command || "Nenhum comando adicional."),
