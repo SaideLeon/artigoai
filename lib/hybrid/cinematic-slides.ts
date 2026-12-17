@@ -3,6 +3,40 @@ export type CinematicSlideTransition = "none" | "feixe" | "dourado" | "empurrar"
 
 type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
 
+export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
+export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
+
+const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
+const CINEMATIC_TRANSITIONS: readonly CinematicSlideTransition[] = [
+  "none", "feixe", "none", "dourado", "none", "circulo", "none", "empurrar",
+];
+
+/**
+ * Direção visual determinística para a sequência de imagens.
+ * A IA continua a planear o conteúdo; o motor garante variedade de apresentação.
+ * Os overrides "auto" usam a sequência automática.
+ */
+export function getCinematicSlideStyle(
+  imageSceneIndex: number,
+  overrides: {
+    composition?: CinematicSlideStyleOverride;
+    transition?: CinematicTransitionOverride;
+  } = {}
+): { composition: CinematicImageComposition; transition: CinematicSlideTransition } {
+  const index = Number.isFinite(imageSceneIndex) ? Math.max(0, Math.floor(imageSceneIndex)) : 0;
+  const compositionOverride = overrides.composition;
+  const transitionOverride = overrides.transition;
+
+  return {
+    composition: compositionOverride && compositionOverride !== "auto"
+      ? compositionOverride
+      : CINEMATIC_COMPOSITIONS[index % CINEMATIC_COMPOSITIONS.length],
+    transition: transitionOverride && transitionOverride !== "auto"
+      ? transitionOverride
+      : CINEMATIC_TRANSITIONS[index % CINEMATIC_TRANSITIONS.length],
+  };
+}
+
 type DrawOptions = {
   composition?: CinematicImageComposition;
   motion?: CameraMotion;
