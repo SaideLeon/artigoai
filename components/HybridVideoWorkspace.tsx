@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import { CINEMATIC_HTML_MOTION_SPEED, CINEMATIC_SLIDE_SECONDS, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -928,7 +928,11 @@ export default function HybridVideoWorkspace({
     const index = activeSceneAt(t);
     const scene = list[index];
     if (!scene) return;
-    const imageSceneIndex = list.slice(0, index + 1).filter((item) => item.engine === "image").length - 1;
+    // Índice global de slides visuais: cada cena de imagem pode ocupar vários ciclos de 4s.
+    const priorVisualCycles = list.slice(0, index).reduce((count, item) => {
+      if (item.engine !== "image") return count;
+      return count + Math.max(1, Math.ceil(Math.max(0.1, item.endTime - item.startTime) / CINEMATIC_SLIDE_SECONDS));
+    }, 0);
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t);
     } else {
@@ -959,18 +963,25 @@ export default function HybridVideoWorkspace({
         // cinematográficos até ao início da próxima cena, sem acelerar a narração.
         const localSceneTime = clamp(t - scene.startTime, 0, sceneDuration);
         const slideTiming = getCinematicSlideTiming(localSceneTime);
-        const cycleSceneIndex = imageSceneIndex + slideTiming.cycleIndex;
+        const cycleSceneIndex = priorVisualCycles + slideTiming.cycleIndex;
         const cycleStyle = getCinematicSlideStyle(cycleSceneIndex, {
           composition: scene.imageCompositionOverride,
           transition: scene.slideTransitionOverride,
         });
         const progress = slideTiming.progress;
+        // "Auto" troca o modelo de movimento a cada ciclo; uma escolha manual
+        // do utilizador continua fixa durante toda a cena.
         const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
-          : scene.cameraMotion || "zoom";
+          : cycleStyle.motion;
         const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
-        const direction = scene.cameraDirection || "right";
-        const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+        const direction = cycleStyle.direction;
+        // O HTML usa velocidade 2.5 numa escala 1–4; normalizamos para a intensidade do renderer.
+        const intensity = clamp(
+          scene.cameraIntensityOverride ?? scene.cameraIntensity ?? CINEMATIC_HTML_MOTION_SPEED / 4,
+          0.15,
+          0.65
+        );
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
           composition: cycleStyle.composition,
