@@ -73,6 +73,8 @@ NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
 
+${CONTEXTUAL_IMAGE_DIRECTION_RULES}
+
 QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Crie NO MÍNIMO ${minimumImageScenes} cenas distintas com motor "image" (4 imagens por minuto; um vídeo de 5 minutos deve ter pelo menos 20 imagens).
 - Não economize imagens para reduzir custo: a prioridade é variedade visual, cobertura das ideias e riqueza narrativa.
