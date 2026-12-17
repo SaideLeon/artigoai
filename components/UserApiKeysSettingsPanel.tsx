@@ -807,9 +807,8 @@ export default function UserApiKeysSettingsPanel({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-              Escolha qualquer modelo Gemini (4, 3, Nano Banana, TTS/Transcribe)
-              ou OpenAI (GPT-6, GPT-5, GPT-Image-2.6, GPT-Audio, GPT-Transcribe)
-              para <strong>Artigos, Áudio &amp; Legendas e Ohóna Vídeo</strong>.
+              Escolha modelos Gemini e OpenAI para <strong>texto, imagens e narração (TTS)</strong>.
+              A transcrição de áudio e a geração de timestamps são sempre feitas exclusivamente pelo Groq Whisper.
               Sem chaves configuradas, a plataforma usa automaticamente as chaves
               padrão do sistema.
             </p>
