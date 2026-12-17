@@ -37,14 +37,14 @@ type Scene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
-  cameraMotion?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep";
+  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
-  environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
+  environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep" | "auto";
+  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "auto";
   cameraIntensityOverride?: number;
-  environmentEffectOverride?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke" | "auto";
+  environmentEffectOverride?: "none" | "rain" | "snow" | "smoke" | "auto";
   environmentIntensityOverride?: number;
   imageUrl?: string;
   imageStatus?: "queued" | "generating" | "ready" | "error";
@@ -1015,9 +1015,10 @@ export default function HybridVideoWorkspace({
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
         const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
         if (ENABLE_CAMERA_FX) {
-        const motion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+        const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : scene.cameraMotion || "zoom";
+        const motion = requestedMotion === "pan" || requestedMotion === "rack-focus" ? "zoom" : requestedMotion;
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
         const eased = progress * progress * (3 - 2 * progress);
@@ -1028,7 +1029,7 @@ export default function HybridVideoWorkspace({
         // mas continuam limitados para evitar cortar o sujeito da composição.
         const travelX = W * intensity * 0.28;
         const travelY = H * intensity * 0.24;
-        if (motion === "pan" || motion === "tracking" || motion === "parallax") {
+        if (motion === "tracking" || motion === "parallax") {
           offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
         }
         if (motion === "tilt") offsetY = (eased - 0.5) * travelY * (direction === "up" ? -1 : 1);
@@ -1039,7 +1040,6 @@ export default function HybridVideoWorkspace({
         if (motion === "parallax") offsetY += pulse * travelY * 0.72;
         if (motion === "tilt") rotation = pulse * intensity * 0.035;
         if (motion === "tracking") zoom += pulse * intensity * 0.08;
-        if (motion === "rack-focus") ctx.filter = "blur(" + (pulse * (2.5 + intensity * 9)) + "px)";
         ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
@@ -1082,9 +1082,10 @@ export default function HybridVideoWorkspace({
                 shade,
               };
             }
-            const effect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+            const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
               ? scene.environmentEffectOverride
               : scene.environmentEffect || "none";
+            const effect = requestedEffect === "dust" || requestedEffect === "fog" ? "none" : requestedEffect;
             const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
             if (effect !== "none" && strength > 0.01) {
               const assets = mistAssetsRef.current;
@@ -2641,7 +2642,7 @@ export default function HybridVideoWorkspace({
         visualGoal: part.description,
         kineticText: "",
         imagePrompt: part.imagePrompt || part.description,
-        cameraMotion: part.cameraMotion || "pan",
+        cameraMotion: part.cameraMotion || "zoom",
         cameraDirection: part.cameraDirection || "right",
         cameraIntensity: part.cameraIntensity ?? 0.3,
         environmentEffect: part.environmentEffect || "none",
@@ -3340,12 +3341,10 @@ export default function HybridVideoWorkspace({
                               >
                                 <option value="auto">Automático — decisão do diretor</option>
                                 <option value="zoom">Zoom cinematográfico</option>
-                                <option value="pan">Panorâmica lateral</option>
                                 <option value="tilt">Tilt — inclinação vertical</option>
                                 <option value="tracking">Tracking — aproximação dinâmica</option>
                                 <option value="diagonal">Movimento diagonal</option>
                                 <option value="parallax">Parallax — profundidade simulada</option>
-                                <option value="rack-focus">Rack focus — foco/desfoque</option>
                                 <option value="light-sweep">Light sweep — passagem de luz</option>
                               </select>
                             </label>
@@ -3378,8 +3377,6 @@ export default function HybridVideoWorkspace({
                               >
                                 <option value="auto">Automático — decisão do diretor</option>
                                 <option value="none">Sem efeito ambiental</option>
-                                <option value="dust">Partículas de poeira</option>
-                                <option value="fog">Névoa</option>
                                 <option value="rain">Chuva</option>
                                 <option value="snow">Neve</option>
                                 <option value="smoke">Fumo</option>
