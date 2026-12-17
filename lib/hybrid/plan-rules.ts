@@ -209,10 +209,10 @@ export function normalizeHybridScenes(
         kineticText: "",
         imagePrompt:
           scene.imagePrompt.trim() || buildFallbackImagePrompt(scene, format),
-        cameraMotion: scene.cameraMotion === "pan" || scene.cameraMotion === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom",
+        cameraMotion: (scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom",
         cameraDirection: scene.cameraDirection || "right",
         cameraIntensity: Math.max(0.15, Math.min(0.65, Number(scene.cameraIntensity) || 0.3)),
-        environmentEffect: scene.environmentEffect === "dust" || scene.environmentEffect === "fog" ? "none" : scene.environmentEffect || "none",
+        environmentEffect: (scene.environmentEffect as string) === "dust" || (scene.environmentEffect as string) === "fog" ? "none" : scene.environmentEffect || "none",
         environmentIntensity: Math.max(0, Math.min(0.5, Number(scene.environmentIntensity) || 0)),
       };
     }
