@@ -125,16 +125,48 @@ export function getAsymmetricCinemaZoomProgress(
  * 2) depois fica imóvel e apenas a imagem interna aumenta lentamente o zoom.
  * Nenhuma das fases regressa ao estado inicial dentro da mesma cena.
  */
-export function getFrameGrowthTiming(localTime: number, sceneDuration: number, frameGrowthSeconds = 4) {
+const smootherStep = (value: number) => {
+  const p = clamp01(value);
+  return p * p * p * (p * (p * 6 - 15) + 10);
+};
+
+/**
+ * Na composição moldura, a moldura cresce uma única vez. Depois de estabilizar,
+ * a imagem interna faz uma aproximação progressiva e um retorno ainda mais lento.
+ * O ciclo ocupa exatamente o tempo restante da cena e termina no enquadramento
+ * inicial, sem reiniciar nem alterar a moldura.
+ */
+export function getFrameGrowthTiming(
+  localTime: number,
+  sceneDuration: number,
+  frameGrowthSeconds = 4,
+  zoomInFraction = 0.38,
+) {
   const time = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
   const duration = Number.isFinite(sceneDuration) ? Math.max(0, sceneDuration) : 0;
   const growthDuration = Math.max(0.25, frameGrowthSeconds);
-  const frameProgress = clamp01(time / growthDuration);
-  const imageZoomProgress = duration <= growthDuration
-    ? 0
-    : clamp01((time - growthDuration) / (duration - growthDuration));
+  const frameProgress = smootherStep(time / growthDuration);
+  const remainingDuration = Math.max(0, duration - growthDuration);
+  const fraction = Math.max(0.25, Math.min(0.45, zoomInFraction));
 
-  return { frameProgress, imageZoomProgress };
+  if (remainingDuration <= 0 || time <= growthDuration || time >= duration) {
+    return { frameProgress, imageZoomProgress: 0 };
+  }
+
+  const phase = (time - growthDuration) / remainingDuration;
+  if (phase <= fraction) {
+    const approach = phase / fraction;
+    return {
+      frameProgress,
+      imageZoomProgress: 0.5 - 0.5 * Math.cos(Math.PI * approach),
+    };
+  }
+
+  const returnPhase = (phase - fraction) / (1 - fraction);
+  return {
+    frameProgress,
+    imageZoomProgress: 0.5 + 0.5 * Math.cos(Math.PI * returnPhase),
+  };
 }
 // Curva cúbica idêntica à função ease(v) do HTML experimental.
 const easeInOut = (value: number) => {
@@ -298,8 +330,8 @@ export function drawCinematicSlide(
 
     // Fase 1: a moldura cresce uma única vez. Fase 2: fica fixa enquanto
     // apenas a imagem interna continua a aproximar-se, sem qualquer recuo no loop.
-    const frameMotion = easeInOut(clamp01(options.frameProgress ?? progress));
-    const innerZoomMotion = easeInOut(clamp01(options.imageZoomProgress ?? progress));
+    const frameMotion = smootherStep(clamp01(options.frameProgress ?? progress));
+    const innerZoomMotion = smootherStep(clamp01(options.imageZoomProgress ?? progress));
     const frameScale = 0.9 + 0.08 * speed * frameMotion;
     const frameWidth = 900 * scaleX * frameScale;
     const frameHeight = 500 * scaleY * frameScale;
@@ -312,7 +344,7 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#eee";
     ctx.fillRect(left - 8 * scaleX, top - 8 * scaleY, frameWidth + 16 * scaleX, frameHeight + 16 * scaleY);
     ctx.shadowColor = "transparent";
-    const innerImageZoom = (1.02 + 0.2 * innerZoomMotion) * extraZoom;
+    const innerImageZoom = (1.02 + 0.14 * innerZoomMotion) * extraZoom;
     cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
     ctx.restore();
   } else {
