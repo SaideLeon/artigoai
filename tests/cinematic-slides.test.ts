@@ -64,23 +64,28 @@ describe("Direção automática de slides cinematográficos", () => {
     assert.ok(Math.abs(justBeforeLoop - atLoopStart) < 1e-10);
   });
 
-  test("o zoom cinema aproxima rapidamente e regressa muito mais lentamente", () => {
+  test("o zoom cinema tem aproximação contínua e retorno mais lento num ciclo de oito segundos", () => {
     const start = getAsymmetricCinemaZoomProgress(0);
-    const halfwayThroughApproach = getAsymmetricCinemaZoomProgress(0.56);
-    const maximumZoom = getAsymmetricCinemaZoomProgress(1.12);
-    const halfwayThroughReturn = getAsymmetricCinemaZoomProgress(2.56);
-    const justBeforeRestart = getAsymmetricCinemaZoomProgress(3.999999);
-    const restarted = getAsymmetricCinemaZoomProgress(4);
+    const middleOfApproach = getAsymmetricCinemaZoomProgress(1.52);
+    const maximumZoom = getAsymmetricCinemaZoomProgress(3.04);
+    const middleOfReturn = getAsymmetricCinemaZoomProgress(5.52);
+    const justBeforeRestart = getAsymmetricCinemaZoomProgress(7.999999);
+    const restarted = getAsymmetricCinemaZoomProgress(8);
 
     assert.equal(start, 0);
-    assert.ok(halfwayThroughApproach > 0.8);
+    assert.ok(Math.abs(middleOfApproach - 0.5) < 1e-12);
     assert.equal(maximumZoom, 1);
-    assert.ok(halfwayThroughReturn > 0.4);
+    assert.ok(Math.abs(middleOfReturn - 0.5) < 1e-12);
     assert.ok(justBeforeRestart < 1e-10);
     assert.equal(restarted, 0);
-    // A primeira metade da aproximação chega quase ao máximo,
-    // enquanto o retorno ainda preserva um zoom claramente visível.
-    assert.ok(halfwayThroughApproach > halfwayThroughReturn);
+
+    const approachStep = Math.abs(
+      getAsymmetricCinemaZoomProgress(1.62) - getAsymmetricCinemaZoomProgress(1.42),
+    );
+    const returnStep = Math.abs(
+      getAsymmetricCinemaZoomProgress(5.62) - getAsymmetricCinemaZoomProgress(5.42),
+    );
+    assert.ok(approachStep > returnStep, "o retorno deve percorrer menos zoom no mesmo intervalo de tempo");
   });
 
   test("a moldura cresce uma vez e depois fica fixa enquanto a imagem interna aumenta o zoom", () => {
