@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming } from "../lib/hybrid/cinematic-slides";
+import { getAsymmetricCinemaZoomProgress, getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming } from "../lib/hybrid/cinematic-slides";
 
 describe("Direção automática de slides cinematográficos", () => {
   test("alterna cinema, moldura e papel sem depender da resposta da IA", () => {
@@ -62,6 +62,25 @@ describe("Direção automática de slides cinematográficos", () => {
     assert.ok(justBeforeLoop < 1e-10);
     assert.equal(atLoopStart, 0);
     assert.ok(Math.abs(justBeforeLoop - atLoopStart) < 1e-10);
+  });
+
+  test("o zoom cinema aproxima rapidamente e regressa muito mais lentamente", () => {
+    const start = getAsymmetricCinemaZoomProgress(0);
+    const halfwayThroughApproach = getAsymmetricCinemaZoomProgress(0.56);
+    const maximumZoom = getAsymmetricCinemaZoomProgress(1.12);
+    const halfwayThroughReturn = getAsymmetricCinemaZoomProgress(2.56);
+    const justBeforeRestart = getAsymmetricCinemaZoomProgress(3.999999);
+    const restarted = getAsymmetricCinemaZoomProgress(4);
+
+    assert.equal(start, 0);
+    assert.ok(halfwayThroughApproach > 0.8);
+    assert.equal(maximumZoom, 1);
+    assert.ok(halfwayThroughReturn > 0.4);
+    assert.ok(justBeforeRestart < 1e-10);
+    assert.equal(restarted, 0);
+    // A primeira metade da aproximação chega quase ao máximo,
+    // enquanto o retorno ainda preserva um zoom claramente visível.
+    assert.ok(halfwayThroughApproach > halfwayThroughReturn);
   });
 
   test("a moldura cresce uma vez e depois fica fixa enquanto a imagem interna aumenta o zoom", () => {
