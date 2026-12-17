@@ -1951,10 +1951,11 @@ export default function HybridVideoWorkspace({
         throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível enviar a imagem.");
       }
 
+      const uploadedImageUrl = parsed.data.url;
       const activeDims = getVideoDimensions(videoFormatRef.current);
       const img = new Image();
       img.crossOrigin = "anonymous";
-      img.src = parsed.data.url;
+      img.src = uploadedImageUrl;
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve();
         img.onerror = () => reject(new Error("A imagem foi guardada, mas não foi possível carregá-la no editor."));
@@ -1962,16 +1963,14 @@ export default function HybridVideoWorkspace({
       if (isRenderedImageSolidBlack(img)) throw new Error("A imagem enviada está totalmente preta.");
       imageRefs.current[scene.id] = img;
       preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-      setScenes(currentList => {
-        const next = currentList.map(item => item.id === scene.id
-          ? { ...item, engine: "image" as const, imageUrl: parsed.data!.url, imageStatus: "ready" as const, imagePauseReason: undefined }
-          : item);
-        scenesRef.current = next;
-        return next;
-      });
+      const nextScenes = scenesRef.current.map(item => item.id === scene.id
+        ? { ...item, engine: "image" as const, imageUrl: uploadedImageUrl, imageStatus: "ready" as const, imagePauseReason: undefined }
+        : item);
+      scenesRef.current = nextScenes;
+      setScenes(nextScenes);
       setImageProgress(current => ({
-        done: scenesRef.current.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
-        total: Math.max(current.total, scenesRef.current.filter(item => item.engine === "image").length),
+        done: nextScenes.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
+        total: Math.max(current.total, nextScenes.filter(item => item.engine === "image").length),
       }));
       requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
       setStatus(`Imagem externa aplicada à cena ${scene.id}. O projeto já pode continuar a ser editado e exportado.`);
