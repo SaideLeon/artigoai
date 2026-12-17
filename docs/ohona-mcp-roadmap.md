@@ -91,13 +91,13 @@ Objetivo: compreender a arquitetura real, documentar contratos e preparar a fund
 - [x] Identificar o mecanismo atual `requireSupremeAdmin()` e verificar que depende de cookies da sessão Next.js.
 - [x] Criar branch isolada `feat/ohona-mcp-foundation`.
 - [x] Criar este documento de continuidade.
-- [ ] Terminar auditoria das migrations e políticas RLS/Storage relevantes.
-- [ ] Auditar integralmente a função de exportação no componente `components/HybridVideoWorkspace.tsx` (captura, áudio, codecs, transições, legendas, efeitos, resolução e download).
-- [ ] Confirmar exatamente como são guardados/recuperados todos os recursos multimédia e se os URLs atuais são públicos ou assinados.
-- [ ] Verificar a estrutura completa das tabelas de planeamento, chunks e campos adicionais usados pelo editor.
+- [x] Auditar migrations principais e políticas RLS/Storage relevantes (auditoria de ficheiros versionados; confirmar estado aplicado no projeto Supabase ainda é necessário).
+- [x] Auditar o fluxo principal de exportação em `components/HybridVideoWorkspace.tsx`: Canvas 30 fps + `MediaRecorder`, captura de áudio, mistura de trilha, codecs, qualidade, Blob local e download. Detalhes e limitações registados na sessão 2026-12-17 abaixo.
+- [x] Confirmar persistência e recuperação de áudio/imagens e natureza dos URLs atuais: áudio privado com signed URL; imagens em bucket público `article-images`.
+- [x] Verificar tabelas de jobs/chunks e campos persistidos de cenas e editor.
 - [ ] Definir contrato das APIs administrativas internas e política de paginação/limites.
 - [ ] Definir autenticação MCP: OAuth ou credencial de integração de curta duração, revogável, ligada ao administrador e com escopo read-only.
-- [ ] Definir forma de disponibilizar imagens, áudio e metadados ao cliente MCP sem assumir que um URL simples é suficiente.
+- [ ] Definir forma de disponibilizar imagens, áudio e metadados ao cliente MCP sem assumir que um URL simples é suficiente (necessita validação de compatibilidade do cliente MCP e limites multimédia).
 - [ ] Fechar documento de arquitetura técnica e critérios de aceitação da Fase 1.
 
 **Resultado esperado:** arquitetura validada e contratos documentados; nenhuma alteração no comportamento da produção ou exportação.
@@ -248,6 +248,51 @@ A pesquisa inicial em `components/HybridVideoWorkspace.tsx` confirmou presença 
 
 A análise da função completa ainda está pendente. Não concluir que o servidor consegue reproduzir o MP4 sem uma auditoria detalhada.
 
+
+
+### Auditoria aprofundada — 2026-12-17
+
+#### RLS e Storage
+- `hybrid_video_projects`, `hybrid_video_images`, `hybrid_video_plan_jobs` e `hybrid_video_plan_chunks` têm RLS ativado e políticas de utilizador proprietário (`auth.uid() = user_id`) para operações normais.
+- `hybrid-video-assets` é privado; as políticas de Storage restringem leitura/escrita/remoção à primeira pasta do caminho igual ao `auth.uid()`.
+- `article-images` é explicitamente público na migration `06_realtime_and_storage.sql`, com política de leitura pública. As imagens do motor híbrido são guardadas em caminhos `{user_id}/hybrid-video/{videoId}/{sceneId}.{ext}`; a migration 25 restringe DELETE de imagens do motor ao proprietário, mas a leitura pública permanece.
+- Consequência: o MCP não deve usar o bucket público como argumento de segurança. A autorização MCP tem de ocorrer antes de devolver os metadados/URLs. Como melhoria futura, avaliar migração das imagens do Ohona para bucket privado próprio ou entrega por signed URLs, mas sem quebrar o uso atual do bucket por outros módulos.
+- As migrations analisadas são ficheiros do repositório. Não foi consultado o projeto Supabase ativo; portanto, ainda não está provado que todas estas migrations foram aplicadas exatamente como estão versionadas.
+
+#### Dados reais do projeto e origem do roteiro
+- Não existe um campo separado chamado `script` na tabela `hybrid_video_projects`.
+- O campo `words` guarda palavras temporizadas (`w`, `ini`, `fim`), usadas para sincronização e legendas. É a transcrição temporizada da narração, não necessariamente um roteiro editorial integral.
+- `scenes` guarda objetos com `id`, `startTime`, `endTime`, `engine` (`kinetic` ou `image`), `narration`, `visualGoal`, `kineticText`, `imagePrompt`, parâmetros de movimento/efeitos, `transition` e `reason`.
+- Portanto, a ferramenta MCP não deve chamar automaticamente `words` de “roteiro”. Recomenda-se distinguir `transcript_words` (palavras/timestamps) de `scene_plan` (narrativa e intenção visual por cena). A existência de roteiro original corrido deve ser confirmada com o fluxo de origem dos dados e/ou outros módulos antes de expor `get_script`.
+- As imagens são associadas por `video_id` + `scene_id`; os metadados incluem caminho, prompt, tempos, provider/model. A API de detalhe usa `getPublicUrl` para cada imagem.
+- O áudio original está em `hybrid-video-assets`, com caminho guardado no projeto. A API de detalhe cria signed URL com validade de 3600 segundos. A lista de projetos limita a 100 registos e ordena por `updated_at` descendente.
+- Os jobs persistem estado, blocos, palavras de cada bloco, cenas produzidas, tentativas e erros. O finalize consolida cenas dos chunks em `hybrid_video_projects.scenes` e liga `active_plan_job_id`.
+
+#### Exportação atual — comportamento observado
+- A exportação é executada no navegador. O elemento Canvas é capturado a 30 fps com `canvas.captureStream(30)`; o áudio vem de `HTMLAudioElement.captureStream()`; ambos são combinados num `MediaStream` e gravados com `MediaRecorder`.
+- O MIME é escolhido dinamicamente conforme suporte do navegador e preferência `exportContainer`: tenta MP4 (AVC/AAC) e WebM (VP9/Opus ou VP8/Opus), com fallback. Logo, o contentor efetivo pode depender do browser/dispositivo.
+- Bitrate configurado: 2,2 Mbps em 480p; 4,2 Mbps em 720p; 7 Mbps em 1080p. Dimensões: horizontal 1920×1080, vertical 1080×1920, quadrado 1080×1080, escaladas para 480p/720p.
+- A renderização visual é feita em Canvas por `renderFrame`, com dois motores de cena (`kinetic` e `image`), imagens preparadas, movimento de câmara, efeitos ambientais, transições e texto cinético/legendas sincronizadas. A saída é criada como Blob e URL local `blob:`; não é enviada nem persistida no servidor durante a exportação atual.
+- Quando a trilha está ativa, o browser mistura narração e música para WAV através de Web Audio/AudioContext antes da gravação. Trilhas sintéticas são geradas por código a partir de `selectedTrack`.
+- As preferências de exportação persistidas incluem qualidade, contentor, legendas, marca d'água, selectedTrack, volume, ducking, estilo de imagem e pacote YouTube automático.
+- **Lacuna crítica:** quando `selectedTrack === -1`, a trilha personalizada está em `customSoundtrack.bytes` apenas no estado/runtime do navegador; o projeto persiste o índice `selectedTrack`, mas não o binário nem um caminho de Storage para essa trilha. Após restaurar o projeto, o ficheiro personalizado não é reconstruído. Assim, a receita persistida pode não reproduzir a mesma mistura de áudio.
+- **Conclusão técnica:** uma renderização server-side fiel não é atualmente uma simples tarefa de reexecutar os dados. Terá de reproduzir a composição Canvas, os efeitos, transições, tipografia, sincronização, áudio e seleção de codec; também terá de resolver a persistência da trilha personalizada. Não implementar renderizador server-side nesta fase.
+
+#### Implicações para o contrato MCP
+- Primeira versão deve expor claramente metadados, `transcript_words`, `scene_plan`, imagens e narração original, com limites/paginação.
+- Não afirmar que existe um “roteiro original completo” até a sua origem ser confirmada.
+- Imagens podem ser entregues visualmente pelo MCP, mas é necessário decidir entre bytes/imagem MCP e signed URLs curtos; validar limites no cliente ChatGPT.
+- O áudio tem signed URL atual de uma hora; para MCP, preferir URL temporário mais curto e escopo restrito ou recurso binário se o cliente suportar.
+- A API atual de projetos filtra sempre por utilizador autenticado; as rotas atuais usam cookies de browser. Não são diretamente reutilizáveis por um servidor MCP remoto sem uma camada de autenticação administrativa separada.
+- A regra de superadmin atual aceita role `superadmin` no perfil ou e-mail verificado na allowlist. O helper depende de sessão/cookies Next.js e cliente service-role server-side. É uma referência de autorização, não uma autenticação MCP reutilizável.
+
+#### Autenticação — decisão ainda em aberto
+- Opções a avaliar: OAuth suportado pelo cliente MCP/ChatGPT ou credencial de integração própria, curta, revogável, armazenada apenas em hash e associada a um administrador com escopo read-only.
+- Antes de escolher, confirmar o método de autenticação e transporte efetivamente suportados pelo destino ChatGPT onde o utilizador pretende conectar o servidor.
+- Nunca aceitar um token estático sem expiração/rotação, não armazenar token em texto simples e não aceitar um `user_id` fornecido livremente pelo cliente como prova de autorização.
+- O servidor MCP deverá validar a identidade e a autorização em cada sessão/pedido sensível, inclusive revogação e estado atual de superadmin.
+
+
 ## 6. Ferramentas MCP candidatas
 
 Os nomes abaixo são propostas e podem mudar após a definição dos contratos:
@@ -279,7 +324,7 @@ Quando retomar o projeto:
 
 ### Próximo passo exato
 
-Continuar a Fase 1: terminar a auditoria de RLS/Storage e das migrations, analisar integralmente o fluxo de exportação de `components/HybridVideoWorkspace.tsx`, confirmar a origem do roteiro e a forma de recuperar todos os ativos. Depois fechar o contrato da autenticação de integração e das APIs administrativas. Só então iniciar a implementação do servidor MCP.
+Continuar a Fase 1: confirmar o estado real das migrations no projeto Supabase ativo; rastrear a origem do conteúdo editorial anterior à transcrição temporizada; rever o mecanismo de administração/allowlist e decidir a autenticação MCP após validar o transporte suportado no ChatGPT; definir o contrato read-only das ferramentas e a estratégia multimédia. A renderização server-side fica fora da Fase 1, pois a auditoria revelou diferenças potenciais e uma trilha personalizada não persistida. Só depois de fechar estes contratos iniciar o servidor MCP.
 
 ## 8. Registo de sessões
 
@@ -292,3 +337,16 @@ Continuar a Fase 1: terminar a auditoria de RLS/Storage e das migrations, analis
 - Nenhuma migration foi aplicada.
 - Nenhum deploy foi realizado.
 - Fase 1 permanece em andamento.
+
+### 2026-12-17 — Sessão de auditoria aprofundada
+- Releitura obrigatória do roadmap realizada antes da continuação.
+- Verificado estado GitHub: PR #76 foi integrado; `main` avançou para `2f442b003391f09094b41523aefaa1bad6b32b7f`. A branch de trabalho continua no commit da documentação integrada.
+- Auditaram-se as migrations 04, 06, 13, 24, 25, 26, 27 e 28, além das rotas de projetos, imagens e plan-jobs.
+- Confirmado: tabelas do motor híbrido usam RLS por proprietário; bucket de áudio é privado; bucket `article-images` é público.
+- Confirmado: áudio original tem signed URL de uma hora; imagens usam URL público; projeto guarda palavras temporizadas e cenas estruturadas.
+- Confirmado: não há coluna `script` separada. `words` é transcrição temporizada; cada cena guarda narração, objetivo visual e prompt.
+- Auditado o exportador: Canvas a 30 fps + captura de áudio + MediaRecorder; codec/container depende do browser; qualidade define dimensões e bitrate; MP4/WebM é Blob local.
+- Descoberta crítica: trilha personalizada não é persistida como ficheiro; só o índice `selectedTrack` fica nas configurações. Isso impede reconstrução fiel garantida do áudio depois de restaurar o projeto.
+- Atualizado o roadmap e os checkboxes correspondentes.
+- Nenhum código funcional foi alterado; nenhuma migration foi aplicada; nenhum deploy foi realizado.
+- Fase 1 continua em andamento, com tarefas de autenticação, confirmação no Supabase ativo, origem do roteiro e contratos MCP pendentes.
