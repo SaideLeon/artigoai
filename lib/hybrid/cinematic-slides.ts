@@ -6,6 +6,21 @@ type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "li
 export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
 export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
 
+/** Duração de cada ciclo visual, seguindo o protótipo HTML (segundos por slide). */
+export const CINEMATIC_SLIDE_SECONDS = 4;
+
+export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMATIC_SLIDE_SECONDS) {
+  const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
+  const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : CINEMATIC_SLIDE_SECONDS;
+  const cycleIndex = Math.floor(safeTime / safeDuration);
+  const cycleTime = safeTime - cycleIndex * safeDuration;
+  return {
+    cycleIndex,
+    progress: clamp01(cycleTime / safeDuration),
+    transitionProgress: clamp01(cycleTime / 0.45),
+  };
+}
+
 const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
 const CINEMATIC_TRANSITIONS: readonly CinematicSlideTransition[] = [
   "none", "feixe", "none", "dourado", "none", "circulo", "none", "empurrar",
