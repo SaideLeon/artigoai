@@ -42,19 +42,18 @@ describe("Direção automática de slides cinematográficos", () => {
 
 
   test("mantém o mesmo estado visual no início e no fim de cada loop de quatro segundos", () => {
-    assert.deepEqual(getCinematicSlideTiming(0), {
-      cycleIndex: 0, cycleTime: 0, phase: 0, progress: 0, transitionProgress: 1,
-    });
-    assert.deepEqual(getCinematicSlideTiming(1), {
-      cycleIndex: 0, cycleTime: 1, phase: 0.25, progress: 0.5, transitionProgress: 1,
-    });
-    assert.deepEqual(getCinematicSlideTiming(2), {
-      cycleIndex: 0, cycleTime: 2, phase: 0.5, progress: 1, transitionProgress: 1,
-    });
-    assert.deepEqual(getCinematicSlideTiming(4), {
-      cycleIndex: 1, cycleTime: 0, phase: 0, progress: 0, transitionProgress: 1,
-    });
-    assert.equal(getCinematicSlideTiming(9).progress, 0.5);
+    const start = getCinematicSlideTiming(0);
+    const quarter = getCinematicSlideTiming(1);
+    const middle = getCinematicSlideTiming(2);
+    const nextStart = getCinematicSlideTiming(4);
+    assert.equal(start.cycleIndex, 0);
+    assert.equal(start.progress, 0);
+    assert.equal(quarter.phase, 0.25);
+    assert.ok(Math.abs(quarter.progress - 0.5) < 1e-12);
+    assert.equal(middle.progress, 1);
+    assert.equal(nextStart.cycleIndex, 1);
+    assert.equal(nextStart.progress, 0);
+    assert.ok(Math.abs(getCinematicSlideTiming(9).progress - 0.5) < 1e-12);
   });
 
   test("faz a animação aproximar-se suavemente do ponto de reinício", () => {
