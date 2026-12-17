@@ -1049,7 +1049,8 @@ export default function HybridVideoWorkspace({
                   } else if (effect === "smoke") {
                     ctx.fillStyle = "rgba(205,205,205,.62)";
                     ctx.beginPath(); ctx.arc(x, y, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
-                }
+                  }
+              }
               ctx.restore();
             }
           } catch {
