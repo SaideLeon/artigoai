@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { readHybridVideoCache, writeHybridVideoCache, invalidateHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
+import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
 import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
@@ -2334,7 +2334,6 @@ export default function HybridVideoWorkspace({
         });
         const parsed = await parseApiJsonResponse<{saved?:boolean}>(response);
         if (!parsed.ok || !parsed.data?.saved) throw new Error(parsed.errorMessage || "Falha ao guardar alterações.");
-        invalidateHybridVideoCache("project", videoIdRef.current);
         setProjectSaveState("saved");
       } catch { setProjectSaveState("error"); }
     }, 900);
