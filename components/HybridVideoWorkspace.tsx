@@ -2231,8 +2231,6 @@ export default function HybridVideoWorkspace({
 
   async function deleteAllSavedImages() {
     if (deletingSavedImages || imageQueueBusy || busy || exporting) return;
-    const confirmed = window.confirm("Excluir permanentemente todas as imagens guardadas pelo motor de vídeo na tua conta?\n\nIsto inclui imagens de todos os projetos de vídeo. Não elimina imagens dos artigos nem ficheiros de áudio. Esta ação não pode ser desfeita.");
-    if (!confirmed) return;
     setDeletingSavedImages(true);
     setError("");
     setStatus("A eliminar as imagens guardadas dos projetos de vídeo…");
