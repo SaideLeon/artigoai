@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
+import { CONTEXTUAL_IMAGE_DIRECTION_RULES } from "@/lib/hybrid/plan-rules";
 import { pickUserTextProvider, resolveUserRuntimeKeysForRequest } from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
       "CENA ORIGINAL: " + String(scene.id || "cena").slice(0, 80),
       "INTERVALO TOTAL: " + start.toFixed(2) + "–" + end.toFixed(2) + " segundos.",
       "NARRAÇÃO ORIGINAL: " + narration,
+      CONTEXTUAL_IMAGE_DIRECTION_RULES,
       "PALAVRAS COM TIMESTAMPS: " + (timedWords || "Não disponível"),
       "FORMATO: " + format + ". ESTILO VISUAL GLOBAL: " + style + ".",
       "COMANDO ADICIONAL DO UTILIZADOR: " + (command || "Nenhum comando adicional."),

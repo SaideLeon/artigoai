@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  CONTEXTUAL_IMAGE_DIRECTION_RULES,
   isQuoteNarration,
   normalizeHybridScenes,
   type HybridPlanScene,
@@ -28,6 +29,12 @@ function makeScene(
 }
 
 describe("Regras de direção do Hybrid Video Engine", () => {
+  test("inclui regras explícitas de fidelidade humana e histórica", () => {
+    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /se a narração mencionar uma criança, mostra uma criança/i);
+    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /antes de Cristo/i);
+    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não substituas pessoas mencionadas por plantas/i);
+    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não forces pessoas em todas as cenas/i);
+  });
   test("detecta citações com aspas ou atribuições em português", () => {
     assert.equal(isQuoteNarration('Como disse Sêneca, "o tempo é precioso".'), true);
     assert.equal(isQuoteNarration("Segundo Einstein, a imaginação vale mais."), true);

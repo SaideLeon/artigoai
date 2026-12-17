@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
 import {
+  CONTEXTUAL_IMAGE_DIRECTION_RULES,
   normalizeHybridScenes,
   type HybridPlanScene,
 } from "@/lib/hybrid/plan-rules";
@@ -72,6 +73,8 @@ export async function POST(req: Request) {
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
+
+${CONTEXTUAL_IMAGE_DIRECTION_RULES}
 
 QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Crie NO MÍNIMO ${minimumImageScenes} cenas distintas com motor "image" (4 imagens por minuto; um vídeo de 5 minutos deve ter pelo menos 20 imagens).
