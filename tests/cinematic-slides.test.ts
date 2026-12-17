@@ -41,19 +41,27 @@ describe("Direção automática de slides cinematográficos", () => {
   });
 
 
-  test("reinicia a animação em ciclos de quatro segundos sem trocar a imagem-fonte", () => {
-    assert.deepEqual(getCinematicSlideTiming(0), {
-      cycleIndex: 0, progress: 0, transitionProgress: 0,
-    });
-    assert.deepEqual(getCinematicSlideTiming(2), {
-      cycleIndex: 0, cycleTime: 2, progress: 0.6796440694555363, transitionProgress: 1,
-    });
-    assert.deepEqual(getCinematicSlideTiming(4), {
-      cycleIndex: 1, cycleTime: 0, progress: 0, transitionProgress: 0,
-    });
-    assert.deepEqual(getCinematicSlideTiming(9), {
-      cycleIndex: 2, cycleTime: 1, progress: 0.4102932185670575, transitionProgress: 1,
-    });
+  test("mantém o mesmo estado visual no início e no fim de cada loop de quatro segundos", () => {
+    const start = getCinematicSlideTiming(0);
+    const quarter = getCinematicSlideTiming(1);
+    const middle = getCinematicSlideTiming(2);
+    const nextStart = getCinematicSlideTiming(4);
+    assert.equal(start.cycleIndex, 0);
+    assert.equal(start.progress, 0);
+    assert.equal(quarter.phase, 0.25);
+    assert.ok(Math.abs(quarter.progress - 0.5) < 1e-12);
+    assert.equal(middle.progress, 1);
+    assert.equal(nextStart.cycleIndex, 1);
+    assert.equal(nextStart.progress, 0);
+    assert.ok(Math.abs(getCinematicSlideTiming(9).progress - 0.5) < 1e-12);
+  });
+
+  test("faz a animação aproximar-se suavemente do ponto de reinício", () => {
+    const justBeforeLoop = getCinematicSlideTiming(3.999999).progress;
+    const atLoopStart = getCinematicSlideTiming(4).progress;
+    assert.ok(justBeforeLoop < 1e-10);
+    assert.equal(atLoopStart, 0);
+    assert.ok(Math.abs(justBeforeLoop - atLoopStart) < 1e-10);
   });
 
   test("permite configurar a duração do ciclo visual", () => {

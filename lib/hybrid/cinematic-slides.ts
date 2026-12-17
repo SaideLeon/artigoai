@@ -8,8 +8,9 @@ export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
 export type CinematicCameraMotion = CameraMotion;
 export type CinematicCameraDirection = "left" | "right" | "up" | "down" | "diagonal";
 
-/** Parâmetros temporais do protótipo HTML. */
+/** Duração padrão do loop cinematográfico contínuo. */
 export const CINEMATIC_SLIDE_SECONDS = 4;
+/** Duração histórica das transições do protótipo; mantida para compatibilidade. */
 export const CINEMATIC_TRANSITION_SECONDS = 0.45;
 export const CINEMATIC_HTML_MOTION_SPEED = 2.5;
 
@@ -18,14 +19,18 @@ export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMA
   const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : CINEMATIC_SLIDE_SECONDS;
   const cycleIndex = Math.floor(safeTime / safeDuration);
   const cycleTime = safeTime - cycleIndex * safeDuration;
-  // Igual ao HTML: l=t/(dur+TR), seguido do arranque rápido .4*l + .6*(1-(1-l)^3).
-  const linearProgress = clamp01(cycleTime / (safeDuration + CINEMATIC_TRANSITION_SECONDS));
-  const progress = clamp01(0.4 * linearProgress + 0.6 * (1 - Math.pow(1 - linearProgress, 3)));
+  // Loop periódico: começa e termina no mesmo estado, com velocidade zero
+  // nos extremos. Assim, a imagem não salta nem reinicia visivelmente a cada ciclo.
+  const phase = cycleTime / safeDuration;
+  const progress = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
   return {
     cycleIndex,
     cycleTime,
-    progress,
-    transitionProgress: clamp01(cycleTime / CINEMATIC_TRANSITION_SECONDS),
+    phase,
+    progress: clamp01(progress),
+    // Mantido por compatibilidade com consumidores antigos: não há transição
+    // entre slides dentro de uma cena narrativa.
+    transitionProgress: 1,
   };
 }
 
@@ -69,7 +74,7 @@ export function getCinematicSlideStyle(
   };
 }
 
-type PreviousSlideOptions = {
+type DrawOptions = {
   composition?: CinematicImageComposition;
   motion?: CameraMotion;
   direction?: "left" | "right" | "up" | "down" | "diagonal";
@@ -78,17 +83,9 @@ type PreviousSlideOptions = {
   progress: number;
   sceneIndex: number;
   particleTime?: number;
+  /** Tempo desde o início da cena narrativa; não reinicia a cada loop. */
   slideTime?: number;
 };
-
-type DrawOptions = PreviousSlideOptions & {
-  transition?: CinematicSlideTransition;
-  transitionProgress?: number;
-  /** Slide anterior, renderizado por baixo durante os 450ms da transição HTML. */
-  previousSlide?: PreviousSlideOptions;
-};
-
-const transitionScratchCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 // Curva cúbica idêntica à função ease(v) do HTML experimental.
@@ -120,7 +117,7 @@ function cover(
 
 /**
  * Partículas cinematográficas do HTML personalizado.
- * Mantém os mesmos 489 pontos, cor, distribuição e velocidades do protótipo.
+ * Mantém os mesmos 45 pontos, cor, distribuição e velocidades do protótipo.
  * A área virtual 1280x720 é escalada para qualquer resolução do vídeo.
  */
 function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, height: number, time: number) {
@@ -172,70 +169,6 @@ function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: 
   ctx.restore();
 }
 
-function drawTransition(
-  ctx: CanvasRenderingContext2D,
-  incomingFrame: HTMLCanvasElement,
-  type: CinematicSlideTransition,
-  progress: number,
-  width: number,
-  height: number
-) {
-  const p = clamp01(progress);
-  const e = easeInOut(p);
-  if (type === "empurrar") {
-    // Igual ao HTML: o novo slide entra da direita para a esquerda;
-    // o slide anterior permanece visível por baixo.
-    ctx.drawImage(incomingFrame, width * (1 - e), 0, width, height);
-  } else if (type === "circulo") {
-    const radius = e * 750 * Math.max(width / 1280, height / 720);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(incomingFrame, 0, 0, width, height);
-    ctx.restore();
-    if (p < 1) {
-      ctx.lineWidth = 14 * Math.max(width / 1280, height / 720) * (1 - e);
-      ctx.strokeStyle = "#111";
-      ctx.beginPath();
-      ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-  } else if (type === "dourado") {
-    if (p > 0.5) ctx.drawImage(incomingFrame, 0, 0, width, height);
-    const center = -500 * (width / 1280) + e * (width + 1000 * (width / 1280));
-    const alpha = Math.sin(Math.PI * p);
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.transform(1, 0, 0.25, 1, -90 * (width / 1280), 0);
-    const beam = ctx.createLinearGradient(center - 450 * (width / 1280), 0, center + 450 * (width / 1280), 0);
-    beam.addColorStop(0, "rgba(255,190,70,0)");
-    beam.addColorStop(0.5, `rgba(255,235,160,${alpha})`);
-    beam.addColorStop(1, "rgba(255,190,70,0)");
-    ctx.fillStyle = beam;
-    ctx.fillRect(center - 450 * (width / 1280), 0, 900 * (width / 1280), height);
-    ctx.restore();
-  } else if (type === "feixe") {
-    ctx.fillStyle = `rgba(0,0,0,${Math.min(1, p * 2.2)})`;
-    ctx.fillRect(0, 0, width, height);
-    if (p > 0.5) {
-      ctx.save();
-      ctx.globalAlpha = easeInOut((p - 0.5) * 2);
-      ctx.drawImage(incomingFrame, 0, 0, width, height);
-      ctx.restore();
-    }
-    const center = -300 * (width / 1280) + e * (width + 600 * (width / 1280));
-    const flare = ctx.createLinearGradient(center - 500 * (width / 1280), 0, center + 500 * (width / 1280), 0);
-    flare.addColorStop(0, "rgba(120,170,255,0)");
-    flare.addColorStop(0.5, `rgba(210,230,255,${0.52 * Math.sin(Math.PI * p)})`);
-    flare.addColorStop(1, "rgba(120,170,255,0)");
-    ctx.fillStyle = flare;
-    ctx.fillRect(center - 500 * (width / 1280), 0, 1000 * (width / 1280), height);
-    ctx.globalAlpha = 0.25;
-    ctx.fillRect(center - 500 * (width / 1280), 0, 1000 * (width / 1280), height);
-    ctx.globalAlpha = 1;
-  }
-}
 
 /**
  * Recria as três composições de slides do protótipo HTML, adaptando-as
@@ -262,37 +195,6 @@ export function drawCinematicSlide(
   const scaleX = width / 1280;
   const scaleY = height / 720;
   const scale = Math.min(scaleX, scaleY);
-
-  // Durante os primeiros 450ms, compõe o slide anterior e revela o novo
-  // exatamente como o HTML: a transição atua entre dois slides completos.
-  if (options.previousSlide && options.transition && options.transition !== "none" && options.transitionProgress !== undefined) {
-    let incoming = transitionScratchCanvases.get(ctx.canvas);
-    if (!incoming) {
-      incoming = document.createElement("canvas");
-      transitionScratchCanvases.set(ctx.canvas, incoming);
-    }
-    if (incoming.width !== width || incoming.height !== height) {
-      incoming.width = width;
-      incoming.height = height;
-    }
-    const incomingContext = incoming.getContext("2d");
-    if (incomingContext) {
-      incomingContext.clearRect(0, 0, width, height);
-      drawCinematicSlide(incomingContext, image, imageWidth, imageHeight, {
-        ...options,
-        previousSlide: undefined,
-        transition: undefined,
-        transitionProgress: undefined,
-      });
-      drawCinematicSlide(ctx, image, imageWidth, imageHeight, {
-        ...options.previousSlide,
-        transition: undefined,
-        transitionProgress: undefined,
-      });
-      drawTransition(ctx, incoming, options.transition, options.transitionProgress, width, height);
-      return;
-    }
-  }
 
   // Movimentos adicionais só entram quando o utilizador escolhe explicitamente
   // um efeito de câmara; o modo automático reproduz os movimentos nativos do HTML.

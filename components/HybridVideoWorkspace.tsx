@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { CINEMATIC_HTML_MOTION_SPEED, CINEMATIC_SLIDE_SECONDS, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -930,11 +930,9 @@ export default function HybridVideoWorkspace({
     const index = activeSceneAt(t);
     const scene = list[index];
     if (!scene) return;
-    // Índice global de slides visuais: cada cena de imagem pode ocupar vários ciclos de 4s.
-    const priorVisualCycles = list.slice(0, index).reduce((count, item) => {
-      if (item.engine !== "image") return count;
-      return count + Math.max(1, Math.ceil(Math.max(0.1, item.endTime - item.startTime) / CINEMATIC_SLIDE_SECONDS));
-    }, 0);
+    // Cada cena de imagem recebe um único índice visual. A duração da cena
+    // nunca altera a composição escolhida para ela.
+    const priorImageScenes = list.slice(0, index).filter(item => item.engine === "image").length;
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t);
     } else {
@@ -957,23 +955,13 @@ export default function HybridVideoWorkspace({
       );
       if (source && sourceReady) {
         const W = canvas.width, H = canvas.height;
-        // O tempo local da cena deriva sempre do relógio global sincronizado com o áudio.
-        const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
-        const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
-        // Reproduz o comportamento do HTML: cada slide anima durante 4s.
-        // Se a cena narrada durar mais, repetimos a MESMA imagem em novos ciclos
-        // cinematográficos até ao início da próxima cena, sem acelerar a narração.
-        const localSceneTime = clamp(t - scene.startTime, 0, sceneDuration);
+        // A composição e a direção são escolhidas uma única vez por cena.
+        // O relógio de 4s controla apenas um loop periódico da câmara, nunca um novo slide.
+        const localSceneTime = Math.max(0, t - scene.startTime);
         const slideTiming = getCinematicSlideTiming(localSceneTime);
-        const cycleSceneIndex = priorVisualCycles + slideTiming.cycleIndex;
-        const cycleStyle = getCinematicSlideStyle(cycleSceneIndex, {
+        const cycleStyle = getCinematicSlideStyle(priorImageScenes, {
           composition: scene.imageCompositionOverride,
-          transition: scene.slideTransitionOverride,
         });
-        const progress = slideTiming.progress;
-        // No modo automático, usa os movimentos nativos do HTML (zoom/pan da imagem
-        // e zoom simultâneo da moldura). Os efeitos adicionais continuam disponíveis
-        // quando o utilizador escolhe explicitamente um movimento de câmara.
         const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : undefined;
@@ -983,25 +971,6 @@ export default function HybridVideoWorkspace({
         const motionSpeed = scene.cameraIntensityOverride !== undefined
           ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
           : CINEMATIC_HTML_MOTION_SPEED;
-        const previousCycleStyle = slideTiming.cycleIndex > 0
-          ? getCinematicSlideStyle(cycleSceneIndex - 1, {
-              composition: scene.imageCompositionOverride,
-              transition: scene.slideTransitionOverride,
-            })
-          : undefined;
-        const previousSlide = previousCycleStyle && slideTiming.cycleTime < 0.45
-          ? {
-              composition: previousCycleStyle.composition,
-              motion,
-              direction: previousCycleStyle.direction,
-              intensity,
-              speed: motionSpeed,
-              progress: 1,
-              sceneIndex: cycleSceneIndex - 1,
-              particleTime: Math.max(0, t - scene.startTime),
-              slideTime: CINEMATIC_SLIDE_SECONDS,
-            }
-          : undefined;
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
           composition: cycleStyle.composition,
@@ -1009,13 +978,12 @@ export default function HybridVideoWorkspace({
           direction,
           intensity,
           speed: motionSpeed,
-          progress,
-          sceneIndex: cycleSceneIndex,
-          slideTime: slideTiming.cycleTime,
-          transition: cycleStyle.transition,
-          transitionProgress: slideTiming.transitionProgress,
-          previousSlide,
-          particleTime: Math.max(0, t - scene.startTime),
+          progress: slideTiming.progress,
+          // O índice não muda dentro da cena, portanto moldura/papel/cinema não alternam.
+          sceneIndex: priorImageScenes,
+          // Cantoneiras e partículas seguem o tempo da cena, sem reiniciar a cada 4s.
+          slideTime: localSceneTime,
+          particleTime: localSceneTime,
         });
 
         // Mantém apenas os efeitos ambientais aprovados: chuva, neve e fumo.
@@ -3374,31 +3342,14 @@ export default function HybridVideoWorkspace({
                                 })}
                                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               >
-                                <option value="auto">Automática — sequência cinematográfica</option>
+                                <option value="auto">Automática — decisão por cena</option>
                                 <option value="cinema">Cinema — ecrã inteiro</option>
                                 <option value="moldura">Moldura — fotografia central</option>
                                 <option value="papel">Papel — fotografia impressa</option>
                               </select>
                             </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Transição de entrada
-                              <select
-                                value={scene.slideTransitionOverride || "auto"}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  slideTransitionOverride: event.target.value as Scene["slideTransitionOverride"],
-                                })}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              >
-                                <option value="auto">Automática — alternância subtil</option>
-                                <option value="none">Sem transição</option>
-                                <option value="feixe">Feixe de luz</option>
-                                <option value="dourado">Luz dourada</option>
-                                <option value="empurrar">Empurrar</option>
-                                <option value="circulo">Abertura circular</option>
-                              </select>
-                            </label>
                             <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400 sm:col-span-2">
-                              No modo automático, o motor alterna cinema, moldura e papel nas cenas de imagem. Uma escolha manual afeta apenas esta cena.
+                              A composição é escolhida uma vez por cena. O movimento repete-se num loop contínuo de 4 segundos, sem trocar moldura, papel ou enquadramento enquanto a narração continua. As transições são reservadas à passagem entre cenas narrativas.
                             </p>
                           </div>
                           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
