@@ -646,8 +646,8 @@ export default function InfoModal({
                 cada capítulo.
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Os artigos guardados ficam sincronizados na sua conta Supabase e
-                disponíveis localmente nas secções Meus Artigos, Favoritos e
+                Os artigos guardados ficam sincronizados com a sua conta e
+                disponíveis nas secções Meus Artigos, Favoritos e
                 Estatísticas.
               </p>
               <div className="flex flex-wrap gap-3 pt-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
