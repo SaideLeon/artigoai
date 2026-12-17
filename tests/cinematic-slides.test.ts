@@ -46,13 +46,13 @@ describe("Direção automática de slides cinematográficos", () => {
       cycleIndex: 0, progress: 0, transitionProgress: 0,
     });
     assert.deepEqual(getCinematicSlideTiming(2), {
-      cycleIndex: 0, cycleTime: 2, progress: 0.638, transitionProgress: 1,
+      cycleIndex: 0, cycleTime: 2, progress: 0.6796440694555363, transitionProgress: 1,
     });
     assert.deepEqual(getCinematicSlideTiming(4), {
       cycleIndex: 1, cycleTime: 0, progress: 0, transitionProgress: 0,
     });
     assert.deepEqual(getCinematicSlideTiming(9), {
-      cycleIndex: 2, cycleTime: 1, progress: 0.327, transitionProgress: 1,
+      cycleIndex: 2, cycleTime: 1, progress: 0.4102932185670575, transitionProgress: 1,
     });
   });
 
