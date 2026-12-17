@@ -5,25 +5,40 @@ type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "li
 
 export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
 export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
+export type CinematicCameraMotion = CameraMotion;
+export type CinematicCameraDirection = "left" | "right" | "up" | "down" | "diagonal";
 
-/** Duração de cada ciclo visual, seguindo o protótipo HTML (segundos por slide). */
+/** Parâmetros temporais do protótipo HTML. */
 export const CINEMATIC_SLIDE_SECONDS = 4;
+export const CINEMATIC_TRANSITION_SECONDS = 0.45;
+export const CINEMATIC_HTML_MOTION_SPEED = 2.5;
 
 export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMATIC_SLIDE_SECONDS) {
   const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
   const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : CINEMATIC_SLIDE_SECONDS;
   const cycleIndex = Math.floor(safeTime / safeDuration);
   const cycleTime = safeTime - cycleIndex * safeDuration;
+  // Igual ao HTML: l=t/(dur+TR), seguido do arranque rápido .4*l + .6*(1-(1-l)^3).
+  const linearProgress = clamp01(cycleTime / (safeDuration + CINEMATIC_TRANSITION_SECONDS));
+  const progress = clamp01(0.4 * linearProgress + 0.6 * (1 - Math.pow(1 - linearProgress, 3)));
   return {
     cycleIndex,
-    progress: clamp01(cycleTime / safeDuration),
-    transitionProgress: clamp01(cycleTime / 0.45),
+    cycleTime,
+    progress,
+    transitionProgress: clamp01(cycleTime / CINEMATIC_TRANSITION_SECONDS),
   };
 }
 
 const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
+const CINEMATIC_MOTIONS: readonly CinematicCameraMotion[] = [
+  "zoom", "tracking", "diagonal", "tilt", "parallax", "light-sweep",
+];
+const CINEMATIC_DIRECTIONS: readonly CinematicCameraDirection[] = [
+  "right", "left", "diagonal", "up", "down", "right",
+];
+// O primeiro slide não tem transição; os seguintes seguem a sequência do HTML.
 const CINEMATIC_TRANSITIONS: readonly CinematicSlideTransition[] = [
-  "none", "feixe", "none", "dourado", "none", "circulo", "none", "empurrar",
+  "none", "feixe", "dourado", "empurrar", "circulo",
 ];
 
 /**
@@ -37,7 +52,7 @@ export function getCinematicSlideStyle(
     composition?: CinematicSlideStyleOverride;
     transition?: CinematicTransitionOverride;
   } = {}
-): { composition: CinematicImageComposition; transition: CinematicSlideTransition } {
+): { composition: CinematicImageComposition; transition: CinematicSlideTransition; motion: CinematicCameraMotion; direction: CinematicCameraDirection } {
   const index = Number.isFinite(imageSceneIndex) ? Math.max(0, Math.floor(imageSceneIndex)) : 0;
   const compositionOverride = overrides.composition;
   const transitionOverride = overrides.transition;
@@ -49,6 +64,8 @@ export function getCinematicSlideStyle(
     transition: transitionOverride && transitionOverride !== "auto"
       ? transitionOverride
       : CINEMATIC_TRANSITIONS[index % CINEMATIC_TRANSITIONS.length],
+    motion: CINEMATIC_MOTIONS[index % CINEMATIC_MOTIONS.length],
+    direction: CINEMATIC_DIRECTIONS[index % CINEMATIC_DIRECTIONS.length],
   };
 }
 
