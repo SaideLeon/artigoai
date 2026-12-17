@@ -179,7 +179,13 @@ export async function POST(req: Request) {
     }
 
     const words = extractNativeWords(payload, durationLimit);
-    const lastWordEnd = words.length ? words[words.length - 1].fim : null;
+    if (words.length === 0) {
+      return NextResponse.json(
+        { erro: "O Groq Whisper transcreveu o áudio, mas não devolveu timestamps por palavra. Não serão criados tempos estimados; tente novamente ou utilize outro ficheiro de áudio." },
+        { status: 422 }
+      );
+    }
+    const lastWordEnd = words[words.length - 1].fim;
     const duration =
       typeof payload.duration === "number" && Number.isFinite(payload.duration) && payload.duration > 0
         ? payload.duration
