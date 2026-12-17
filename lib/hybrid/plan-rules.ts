@@ -14,7 +14,8 @@ export const CONTEXTUAL_IMAGE_DIRECTION_RULES = [
   "Teste antes de finalizar: pergunta se alguém que apenas vê a imagem consegue perceber a que parte da narração ela corresponde. Se a relação for vaga, genérica ou apenas estética, reescreve imagePrompt para ficar mais específico.",
   "Cada imagePrompt deve descrever o sujeito principal, ação, cenário e detalhes visuais relevantes. Não basta escrever apenas emoções genéricas como tristeza, esperança ou sofrimento."
 ].join("\n");
-\nexport type HybridPlanScene = {
+
+export type HybridPlanScene = {
   id: string;
   startTime: number;
   endTime: number;
