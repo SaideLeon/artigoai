@@ -18,6 +18,7 @@ import {
 } from "@/components/LibraryViews";
 import AdminEmailInbox from "@/components/AdminEmailInbox";
 import InfoModal from "@/components/InfoModal";
+import ConfirmActionModal from "@/components/ConfirmActionModal";
 import VoiceNarrationModal, {
   type VoiceNarrationApplyPayload,
 } from "@/components/VoiceNarrationModal";
@@ -454,6 +455,7 @@ export default function ArticleStudioApp() {
 
   // Library & settings state
   const [artigosSalvos, setArtigosSalvos] = useState<ArtigoSalvo[]>([]);
+  const [articlePendingDeletionId, setArticlePendingDeletionId] = useState<string | null>(null);
   const [configPadrao, setConfigPadrao] =
     useState<ConfiguracoesPadrao>(DEFAULT_CONFIG);
   const [notificacoes, setNotificacoes] = useState<NotificacaoItem[]>([]);
@@ -826,7 +828,7 @@ export default function ArticleStudioApp() {
             env_encryption:
               "Variável TOKEN_ENCRYPTION_KEY ausente ou inválida na Vercel (gere 32 bytes em base64 com: openssl rand -base64 32).",
             env_supabase_admin:
-              "Variável SUPABASE_SERVICE_ROLE_KEY não configurada na Vercel.",
+              "Não foi possível concluir a operação de armazenamento. Contacte o suporte se o problema persistir.",
             token_redirect_uri_mismatch:
               "URL de redirecionamento divergente no Google Cloud (redirect_uri_mismatch). Confirme que o URI autorizado no OAuth e a variável BLOGGER_REDIRECT_URI são exatamente https://criador.artificializar.site/api/blogger/callback.",
             token_invalid_client:
@@ -840,9 +842,9 @@ export default function ArticleStudioApp() {
             google_org_internal:
               "O aplicativo OAuth no Google Cloud está em modo de teste ou interno — adicione sua conta em 'Usuários de teste' na Tela de permissão OAuth ou publique o app.",
             db_table_missing:
-              "A tabela blogger_connections ainda não existe no Supabase. Execute o SQL de criação da tabela no Supabase SQL Editor.",
+              "Não foi possível concluir a ligação ao Blogger. Tente novamente mais tarde ou contacte o suporte.",
             db_upsert:
-              "Não foi possível gravar a conexão na tabela blogger_connections do Supabase.",
+              "Não foi possível guardar a ligação ao Blogger. Tente novamente mais tarde.",
             no_refresh_token:
               "O Google não retornou um refresh_token permanente. Remova o acesso anterior deste app nas configurações da sua Conta Google e reconecte.",
             missing_code:
@@ -1941,7 +1943,7 @@ export default function ArticleStudioApp() {
         let secoesFinaisParaBlogger = secoesParaLocal;
 
         if (user) {
-          setEstado("A guardar artigo e imagens no banco de dados…");
+          setEstado("A guardar artigo e imagens na tua conta…");
           const cloudRes = await saveArticleCloud(user.uid, novoArtigo);
           const artigoPersistido: ArtigoSalvo = {
             ...novoArtigo,
@@ -1963,7 +1965,7 @@ export default function ArticleStudioApp() {
           });
           if (!cloudRes.ok && cloudRes.error) {
             setErroGeral(
-              `Artigo guardado localmente, mas houve falha ao sincronizar no Supabase: ${cloudRes.error}`
+              "Artigo guardado neste dispositivo, mas não foi possível sincronizá-lo com a tua conta. Verifica a ligação e tenta novamente."
             );
           }
         }
@@ -3039,13 +3041,7 @@ export default function ArticleStudioApp() {
                 artigos={artigosSalvos}
                 onAbrirArtigo={abrirArtigoSalvo}
                 onToggleFavorito={toggleFavoritoPorId}
-                onExcluirArtigo={(id) => {
-                  persistirArtigos(artigosSalvos.filter((a) => a.id !== id));
-                  if (artigoAtualId === id) setArtigoAtualId(null);
-                  if (user && profileReady) {
-                    void deleteArticleCloud(user.uid, id);
-                  }
-                }}
+                onExcluirArtigo={(id) => setArticlePendingDeletionId(id)}
                 onCopiarHtml={(a, mode = "full") =>
                   copyArtigoHtml(
                     a.titulo,
@@ -3143,6 +3139,23 @@ export default function ArticleStudioApp() {
         </div>
       </div>
 
+      <ConfirmActionModal
+        open={Boolean(articlePendingDeletionId)}
+        title="Eliminar este artigo?"
+        description={artigosSalvos.find((article) => article.id === articlePendingDeletionId)?.titulo
+          ? `O artigo “${artigosSalvos.find((article) => article.id === articlePendingDeletionId)?.titulo}” será removido da tua biblioteca.`
+          : "Este artigo será removido da tua biblioteca."}
+        confirmLabel="Eliminar artigo"
+        onClose={() => setArticlePendingDeletionId(null)}
+        onConfirm={() => {
+          if (!articlePendingDeletionId) return;
+          const id = articlePendingDeletionId;
+          persistirArtigos(artigosSalvos.filter((article) => article.id !== id));
+          if (artigoAtualId === id) setArtigoAtualId(null);
+          if (user && profileReady) void deleteArticleCloud(user.uid, id);
+          setArticlePendingDeletionId(null);
+        }}
+      />
       <InfoModal
         key={`${modalTipo ?? "closed"}-${initialBillingCycle}-${highlightPlanId ?? "none"}`}
         tipo={modalTipo}
