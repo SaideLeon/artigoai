@@ -94,6 +94,32 @@ const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
+ * Zoom assimétrico para a composição cinema: aproximação rápida e retorno
+ * deliberadamente lento. O ciclo continua periódico e termina no mesmo
+ * enquadramento em que começou, sem saltos visuais.
+ */
+export function getAsymmetricCinemaZoomProgress(
+  localTime: number,
+  slideSeconds = CINEMATIC_SLIDE_SECONDS,
+  zoomInFraction = 0.28,
+) {
+  const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
+  const safeDuration = Number.isFinite(slideSeconds) ? Math.max(0.25, slideSeconds) : CINEMATIC_SLIDE_SECONDS;
+  const fraction = Math.max(0.15, Math.min(0.45, zoomInFraction));
+  const phase = (safeTime % safeDuration) / safeDuration;
+
+  if (phase < fraction) {
+    const approach = phase / fraction;
+    // Ease-out cúbico: ganha zoom rapidamente e desacelera ao chegar ao máximo.
+    return 1 - Math.pow(1 - approach, 3);
+  }
+
+  const returnPhase = (phase - fraction) / (1 - fraction);
+  // O regresso ocupa 72% do ciclo e decorre de forma muito mais lenta.
+  return 1 - easeInOut(returnPhase);
+}
+
+/**
  * A composição "moldura" tem duas fases sequenciais:
  * 1) a moldura cresce durante os primeiros 4 segundos;
  * 2) depois fica imóvel e apenas a imagem interna aumenta lentamente o zoom.
@@ -147,7 +173,7 @@ function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, he
   const scaleY = height / 720;
   const radiusScale = Math.min(scaleX, scaleY);
   ctx.save();
-  ctx.fillStyle = "rgba(255,220,160,.45)";
+  ctx.fillStyle = "rgba(175,180,185,.38)";
   for (let i = 0; i < CINEMATIC_PARTICLE_COUNT; i++) {
     const px = ((i * 197 + time * (6 + i % 7)) % 1280) * scaleX;
     const py = (720 - ((i * 89 + time * (10 + i % 11)) % 720)) * scaleY;
@@ -248,7 +274,8 @@ export function drawCinematicSlide(
 
   if (composition === "cinema") {
     const focusX = alternating ? 0.9 - 0.8 * progress : 0.1 + 0.8 * progress;
-    const imageZoom = (1.02 + 0.14 * speed * dir) * extraZoom;
+    const cinemaZoomProgress = getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * CINEMATIC_SLIDE_SECONDS);
+    const imageZoom = (1.02 + 0.14 * speed * cinemaZoomProgress) * extraZoom;
     ctx.save();
     ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
     ctx.rotate(rotation);
