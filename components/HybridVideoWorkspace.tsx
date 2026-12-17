@@ -971,29 +971,50 @@ export default function HybridVideoWorkspace({
           transition: scene.slideTransitionOverride,
         });
         const progress = slideTiming.progress;
-        // "Auto" troca o modelo de movimento a cada ciclo; uma escolha manual
-        // do utilizador continua fixa durante toda a cena.
-        const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+        // No modo automático, usa os movimentos nativos do HTML (zoom/pan da imagem
+        // e zoom simultâneo da moldura). Os efeitos adicionais continuam disponíveis
+        // quando o utilizador escolhe explicitamente um movimento de câmara.
+        const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
-          : cycleStyle.motion;
-        const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
+          : undefined;
+        const motion = manualMotion || "zoom";
         const direction = cycleStyle.direction;
-        // O HTML usa velocidade 2.5 numa escala 1–4; normalizamos para a intensidade do renderer.
-        const intensity = clamp(
-          scene.cameraIntensityOverride ?? scene.cameraIntensity ?? CINEMATIC_HTML_MOTION_SPEED / 4,
-          0.15,
-          0.65
-        );
+        const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+        const motionSpeed = scene.cameraIntensityOverride !== undefined
+          ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
+          : CINEMATIC_HTML_MOTION_SPEED;
+        const previousCycleStyle = slideTiming.cycleIndex > 0
+          ? getCinematicSlideStyle(cycleSceneIndex - 1, {
+              composition: scene.imageCompositionOverride,
+              transition: scene.slideTransitionOverride,
+            })
+          : undefined;
+        const previousSlide = previousCycleStyle && slideTiming.cycleTime < 0.45
+          ? {
+              composition: previousCycleStyle.composition,
+              motion,
+              direction: previousCycleStyle.direction,
+              intensity,
+              speed: motionSpeed,
+              progress: 1,
+              sceneIndex: cycleSceneIndex - 1,
+              particleTime: Math.max(0, t - scene.startTime),
+              slideTime: CINEMATIC_SLIDE_SECONDS,
+            }
+          : undefined;
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
           composition: cycleStyle.composition,
           motion: ENABLE_CAMERA_FX ? motion : "zoom",
           direction,
           intensity,
+          speed: motionSpeed,
           progress,
           sceneIndex: cycleSceneIndex,
+          slideTime: slideTiming.cycleTime,
           transition: cycleStyle.transition,
           transitionProgress: slideTiming.transitionProgress,
+          previousSlide,
           particleTime: Math.max(0, t - scene.startTime),
         });
 
