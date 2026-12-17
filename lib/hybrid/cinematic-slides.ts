@@ -174,6 +174,7 @@ export function drawCinematicSlide(
   if (composition === "cinema") {
     const focusStart = alternating ? 0.9 : 0.1;
     const focusX = focusStart + (alternating ? -0.8 : 0.8) * eased;
+    ctx.save();
     ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
     ctx.rotate(rotation);
     ctx.scale(zoom, zoom);
