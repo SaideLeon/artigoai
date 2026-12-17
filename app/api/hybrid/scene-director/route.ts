@@ -6,9 +6,9 @@ import { pickUserTextProvider, resolveUserRuntimeKeysForRequest } from "@/lib/us
 export const maxDuration = 60;
 
 type InputPart = { id?: unknown; startTime?: unknown; endTime?: unknown; description?: unknown };
-const motions = ["zoom", "pan", "tilt", "tracking", "diagonal", "parallax", "rack-focus", "light-sweep"] as const;
+const motions = ["zoom", "tilt", "tracking", "diagonal", "parallax", "light-sweep"] as const;
 const directions = ["left", "right", "up", "down", "diagonal"] as const;
-const effects = ["none", "dust", "fog", "rain", "snow", "smoke"] as const;
+const effects = ["none", "rain", "snow", "smoke"] as const;
 
 function extractJson(raw: string): unknown {
   const start = raw.indexOf("{");
@@ -73,8 +73,8 @@ export async function POST(req: Request) {
       "O utilizador decidiu a quantidade de imagens e escreveu uma descrição individual para CADA uma. Respeita rigorosamente essas descrições: não substituas a ideia criativa, não acrescentes personagens ou acontecimentos contraditórios. Podes enriquecer a descrição para produzir um prompt visual completo, claro e coerente com a narração.",
       "Devolve exatamente " + parts.length + " elementos, na mesma ordem, um por cada entrada abaixo. Não juntes, não elimines e não acrescentes imagens.",
       "Para cada elemento mantém exatamente startTime e endTime recebidos; cria imagePrompt completo, baseado prioritariamente na descrição do utilizador e no contexto da narração, com sujeito, cenário, composição e luz, sem texto, letras, legendas ou logótipos.",
-      "Escolhe cameraMotion entre zoom, pan, tilt, tracking, diagonal, parallax, rack-focus e light-sweep; cameraDirection entre left, right, up, down e diagonal; cameraIntensity entre 0.15 e 0.65.",
-      "Escolhe environmentEffect entre none, dust, fog, rain, snow e smoke. Usa none se não houver justificação visual/narrativa. environmentIntensity entre 0 e 0.5.",
+      "Escolhe cameraMotion entre zoom, tilt, tracking, diagonal, parallax e light-sweep. Não uses pan nem rack-focus. cameraDirection entre left, right, up, down e diagonal; cameraIntensity entre 0.15 e 0.65.",
+      "Escolhe environmentEffect entre none, rain, snow e smoke. Nunca uses dust nem fog. Usa none se não houver justificação visual/narrativa. environmentIntensity entre 0 e 0.5.",
       "reason deve justificar brevemente a escolha cinematográfica com base na composição, emoção ou narração. Evita movimentos idênticos consecutivos quando houver alternativas justificadas. A duração e a legibilidade têm prioridade sobre movimentos excessivos.",
       "As palavras com timestamps servem para compreender o momento narrativo de cada intervalo; não inventes nem reescrevas a narração.",
       "ENTRADAS: " + JSON.stringify(parts),
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     const normalized = parsed.parts.map((raw, index) => {
       const value = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       const requested = parts[index];
-      const motion = motions.includes(String(value.cameraMotion) as typeof motions[number]) ? String(value.cameraMotion) as typeof motions[number] : "pan";
+      const motion = motions.includes(String(value.cameraMotion) as typeof motions[number]) ? String(value.cameraMotion) as typeof motions[number] : "zoom";
       const direction = directions.includes(String(value.cameraDirection) as typeof directions[number]) ? String(value.cameraDirection) as typeof directions[number] : "right";
       const effect = effects.includes(String(value.environmentEffect) as typeof effects[number]) ? String(value.environmentEffect) as typeof effects[number] : "none";
       return {
