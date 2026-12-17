@@ -100,7 +100,6 @@ const GEMINI_CATEGORY_FILTERS: Array<{
   { id: "text", label: "Texto & Vídeo" },
   { id: "image", label: "Imagens (Nano Banana)" },
   { id: "tts", label: "Voz / TTS" },
-  { id: "transcribe", label: "Transcrição" },
   { id: "live", label: "Live API" },
 ];
 
@@ -321,6 +320,7 @@ export default function UserApiKeysSettingsPanel({
   const filteredGeminiModels = useMemo(() => {
     const q = geminiSearch.trim().toLowerCase();
     return geminiModels.filter((m) => {
+      if (m.category === "transcribe") return false;
       if (
         geminiCategoryFilter !== "all" &&
         m.category !== geminiCategoryFilter
@@ -340,6 +340,7 @@ export default function UserApiKeysSettingsPanel({
   const filteredOpenAiModels = useMemo(() => {
     const q = openAiSearch.trim().toLowerCase();
     return openAiModels.filter((m) => {
+      if (m.category === "transcribe") return false;
       if (
         openAiCategoryFilter !== "all" &&
         m.category !== openAiCategoryFilter
@@ -807,9 +808,8 @@ export default function UserApiKeysSettingsPanel({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-              Escolha qualquer modelo Gemini (4, 3, Nano Banana, TTS/Transcribe)
-              ou OpenAI (GPT-6, GPT-5, GPT-Image-2.6, GPT-Audio, GPT-Transcribe)
-              para <strong>Artigos, Áudio &amp; Legendas e Ohóna Vídeo</strong>.
+              Escolha modelos Gemini e OpenAI para <strong>texto, imagens e narração (TTS)</strong>.
+              A transcrição de áudio e a geração de timestamps são sempre feitas exclusivamente pelo Groq Whisper.
               Sem chaves configuradas, a plataforma usa automaticamente as chaves
               padrão do sistema.
             </p>
@@ -909,8 +909,8 @@ export default function UserApiKeysSettingsPanel({
                   Modo Unificado por Provedor
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Use só a sua chave Gemini ou só a sua chave OpenAI para{" "}
-                  <strong>Texto, Imagens e Áudio/Transcrição</strong> em
+                  Use as suas chaves Gemini e OpenAI para{" "}
+                  <strong>Texto, Imagens e narração (TTS)</strong> em
                   Artigos, Estúdio de Áudio e Ohóna Vídeo.
                 </p>
               </div>
@@ -1069,7 +1069,7 @@ export default function UserApiKeysSettingsPanel({
               <div>
                 <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
                   <AudioLines className="h-3.5 w-3.5 text-indigo-500" />
-                  <span>Áudio, Voz &amp; Transcrição</span>
+                  <span>Áudio e Voz (TTS)</span>
                 </label>
                 <select
                   disabled={savingPrefs || loading || !preferences.useCustomKeys}
@@ -1084,13 +1084,13 @@ export default function UserApiKeysSettingsPanel({
                   className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="auto">
-                    Automático (Groq → OpenAI → Gemini → Sistema)
+                    Automático (TTS: OpenAI → Gemini → Sistema)
                   </option>
                   <option value="system">
                     Chaves padrão do sistema (não consumir minha chave)
                   </option>
                   <option value="gemini">
-                    Google Gemini (TTS &amp; Transcrição)
+                    Google Gemini (TTS)
                     {geminiSaved?.hasKey ? " (Configurada)" : ""}
                   </option>
                   <option value="groq">
@@ -1100,7 +1100,7 @@ export default function UserApiKeysSettingsPanel({
                       : ""}
                   </option>
                   <option value="openai">
-                    OpenAI (TTS, GPT-Audio &amp; Transcribe)
+                    OpenAI (TTS / GPT-Audio)
                     {openAiSaved?.hasKey ? " (Configurada)" : ""}
                   </option>
                 </select>
@@ -1473,28 +1473,6 @@ export default function UserApiKeysSettingsPanel({
                                 />
                               </div>
 
-                              <div>
-                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                                  <Mic className="h-3 w-3 text-indigo-500" />
-                                  <span>Modelo Transcrição / Legendas</span>
-                                </label>
-                                <input
-                                  type="text"
-                                  autoComplete="off"
-                                  value={draft.transcribeModelOverride}
-                                  onChange={(e) =>
-                                    setDrafts((prev) => ({
-                                      ...prev,
-                                      gemini: {
-                                        ...prev.gemini,
-                                        transcribeModelOverride: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder={entry.defaultTranscribeModel}
-                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                                />
-                              </div>
                             </div>
 
                             {/* Explorador & Pesquisa de qualquer modelo Gemini */}
@@ -1550,7 +1528,7 @@ export default function UserApiKeysSettingsPanel({
                                       onChange={(e) =>
                                         setGeminiSearch(e.target.value)
                                       }
-                                      placeholder="Pesquisar qualquer modelo Gemini (ex: gemini-4, nano-banana, 3.8, tts, transcribe)…"
+                                      placeholder="Pesquisar modelos Gemini (ex: gemini-4, nano-banana, 3.8, tts)…"
                                       className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                     />
                                   </div>
@@ -1775,28 +1753,6 @@ export default function UserApiKeysSettingsPanel({
                                 />
                               </div>
 
-                              <div>
-                                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                                  <Mic className="h-3 w-3 text-indigo-500" />
-                                  <span>Modelo Transcrição / Legendas</span>
-                                </label>
-                                <input
-                                  type="text"
-                                  autoComplete="off"
-                                  value={draft.transcribeModelOverride}
-                                  onChange={(e) =>
-                                    setDrafts((prev) => ({
-                                      ...prev,
-                                      openai: {
-                                        ...prev.openai,
-                                        transcribeModelOverride: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder={entry.defaultTranscribeModel}
-                                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                                />
-                              </div>
                             </div>
 
                             {/* Explorador & Pesquisa de qualquer modelo OpenAI */}
@@ -1852,7 +1808,7 @@ export default function UserApiKeysSettingsPanel({
                                       onChange={(e) =>
                                         setOpenAiSearch(e.target.value)
                                       }
-                                      placeholder="Pesquisar qualquer modelo OpenAI (ex: gpt-6, gpt-5, gpt-image-2.6, transcribe, audio, oss)…"
+                                      placeholder="Pesquisar modelos OpenAI (ex: gpt-6, gpt-5, gpt-image-2.6, audio, oss)…"
                                       className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                     />
                                   </div>
