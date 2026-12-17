@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  CONTEXTUAL_IMAGE_DIRECTION_RULES,\n  isQuoteNarration,
+  CONTEXTUAL_IMAGE_DIRECTION_RULES,
+  isQuoteNarration,
   normalizeHybridScenes,
   type HybridPlanScene,
 } from "../lib/hybrid/plan-rules";
@@ -27,7 +28,8 @@ function makeScene(
   };
 }
 
-describe("Regras de direção do Hybrid Video Engine", () => {\n  test("inclui regras explícitas de fidelidade humana e histórica", () => {\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /se a narração mencionar uma criança, mostra uma criança/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /antes de Cristo/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não substituas pessoas mencionadas por plantas/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não forces pessoas em todas as cenas/i);\n  });
+describe("Regras de direção do Hybrid Video Engine", () => {
+  test("inclui regras explícitas de fidelidade humana e histórica", () => {\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /se a narração mencionar uma criança, mostra uma criança/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /antes de Cristo/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não substituas pessoas mencionadas por plantas/i);\n    assert.match(CONTEXTUAL_IMAGE_DIRECTION_RULES, /não forces pessoas em todas as cenas/i);\n  });
   test("detecta citações com aspas ou atribuições em português", () => {
     assert.equal(isQuoteNarration('Como disse Sêneca, "o tempo é precioso".'), true);
     assert.equal(isQuoteNarration("Segundo Einstein, a imaginação vale mais."), true);
