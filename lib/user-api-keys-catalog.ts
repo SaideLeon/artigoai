@@ -727,7 +727,7 @@ export const USER_API_PROVIDER_CATALOG: UserApiProviderCatalogEntry[] = [
     label: "Google Gemini",
     shortLabel: "Gemini",
     description:
-      "Artigos, sugestões, pesquisa Google Search, imagens (Nano Banana), narração TTS e transcrição com qualquer modelo Gemini.",
+      "Artigos, sugestões, pesquisa Google Search, imagens (Nano Banana) e narração TTS. A transcrição de áudio é processada exclusivamente pelo Groq Whisper.",
     capabilities: ["text", "search", "image", "audio"],
     keyPlaceholder: "AIzaSy...",
     defaultModel: "gemini-3.5-flash-lite",
@@ -789,7 +789,7 @@ export const USER_API_PROVIDER_CATALOG: UserApiProviderCatalogEntry[] = [
     label: "OpenAI (GPT, Imagens & Voz)",
     shortLabel: "OpenAI",
     description:
-      "Texto (GPT-6 / GPT-5 / GPT-4), imagens (GPT-Image-2.6 / 2.5 / DALL·E), narração (TTS / GPT-Audio) e transcrição (GPT-Transcribe / Whisper).",
+      "Texto (GPT-6 / GPT-5 / GPT-4), imagens (GPT-Image-2.6 / 2.5 / DALL·E) e narração (TTS / GPT-Audio). A transcrição de áudio é processada exclusivamente pelo Groq Whisper.",
     capabilities: ["text", "image", "audio"],
     keyPlaceholder: "sk-proj-...",
     defaultModel: "gpt-4o-mini",
