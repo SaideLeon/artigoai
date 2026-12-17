@@ -958,7 +958,7 @@ export default function HybridVideoWorkspace({
         const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : scene.cameraMotion || "zoom";
-        const motion = requestedMotion === "pan" || requestedMotion === "rack-focus" ? "zoom" : requestedMotion;
+        const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
         const eased = progress * progress * (3 - 2 * progress);
@@ -1019,7 +1019,7 @@ export default function HybridVideoWorkspace({
             const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
               ? scene.environmentEffectOverride
               : scene.environmentEffect || "none";
-            const effect = requestedEffect === "dust" || requestedEffect === "fog" ? "none" : requestedEffect;
+            const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
             const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
             if (effect !== "none" && strength > 0.01) {
               let particles = ambientParticlesBySceneRef.current[scene.id];
@@ -3232,9 +3232,9 @@ export default function HybridVideoWorkspace({
                             </p>
                             <div className="flex gap-1">
                               <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">
-                                {scene.cameraMotion || "zoom"}
+                                {(scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom"}
                               </span>
-                              {scene.environmentEffect && scene.environmentEffect !== "none" && (
+                              {scene.environmentEffect && scene.environmentEffect !== "none" && (scene.environmentEffect as string) !== "dust" && (scene.environmentEffect as string) !== "fog" && (
                                 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                                   {scene.environmentEffect}
                                 </span>
