@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const BUCKET = "article-images";
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 
 type ValidImage = { bytes: Buffer; mime: "image/png" | "image/jpeg" | "image/webp"; ext: "png" | "jpg" | "webp" };
 
