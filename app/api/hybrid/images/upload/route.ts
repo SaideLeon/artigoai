@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 import { createClient } from "@/utils/supabase/server";
 import { isSolidBlackOrBlankImageBuffer } from "@/lib/image-generation";
 
-export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const BUCKET = "article-images";
