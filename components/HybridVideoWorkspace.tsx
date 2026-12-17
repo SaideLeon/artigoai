@@ -4147,16 +4147,16 @@ export default function HybridVideoWorkspace({
                         </button>
                       )}
                     </div>
-                    {scene.engine === "image" && scene.imageStatus === "error" && (
+                    {scene.engine === "image" && (scene.imageStatus === "error" || scene.imageStatus === "queued") && (
                       <div className="mt-3 space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900/70 dark:bg-amber-950/20">
                         <div className="flex items-start gap-2">
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                           <div>
                             <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                              A geração automática falhou
+                              {scene.imageStatus === "error" ? "A geração automática falhou" : "Imagem ainda não disponível"}
                             </p>
                             <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800 dark:text-amber-300">
-                              Copie o prompt, gere a imagem noutra plataforma e envie-a aqui. A imagem será associada automaticamente a esta cena.
+                              Copie o prompt, gere a imagem noutra plataforma e envie-a aqui. A imagem será associada automaticamente a esta cena. Também pode usar esta opção se a geração tiver ficado pendente após recuperar o projeto.
                             </p>
                           </div>
                         </div>
