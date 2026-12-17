@@ -2216,6 +2216,8 @@ export default function HybridVideoWorkspace({
       const response = await fetch("/api/hybrid/images", { method: "DELETE", cache: "no-store" });
       const parsed = await parseApiJsonResponse<{ deleted?: number; erro?: string }>(response);
       if (!parsed.ok) throw new Error(parsed.errorMessage || parsed.data?.erro || "Não foi possível eliminar as imagens guardadas.");
+      const cachedVideoId = videoIdRef.current || localStorage.getItem("hybrid-video:last-id") || "";
+      if (cachedVideoId) invalidateAllHybridVideoCache(cachedVideoId);
       setStatus(`${parsed.data?.deleted ?? 0} imagem(ns) eliminada(s). As imagens já abertas neste editor continuam visíveis até fechares ou atualizares o projeto.`);
       setConfirmDeleteImagesOpen(false);
     } catch (e) {
