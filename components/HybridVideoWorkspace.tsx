@@ -929,11 +929,6 @@ export default function HybridVideoWorkspace({
     const scene = list[index];
     if (!scene) return;
     const imageSceneIndex = list.slice(0, index + 1).filter((item) => item.engine === "image").length - 1;
-    const cinematicStyle = getCinematicSlideStyle(imageSceneIndex, {
-      composition: scene.imageCompositionOverride,
-      transition: scene.slideTransitionOverride,
-    });
-
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t);
     } else {
@@ -976,7 +971,6 @@ export default function HybridVideoWorkspace({
         const motion = (requestedMotion as string) === "pan" || (requestedMotion as string) === "rack-focus" ? "zoom" : requestedMotion;
         const direction = scene.cameraDirection || "right";
         const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
-        const introProgress = clamp((t - scene.startTime) / 0.45, 0, 1);
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
           composition: cycleStyle.composition,
