@@ -2241,7 +2241,7 @@ export default function HybridVideoWorkspace({
         savedImages = parsed.data;
         writeHybridVideoCache("images", savedVideoId, savedImages);
       }
-      if (!savedImages.images?.length) throw new Error("Não foram encontradas imagens guardadas para este vídeo.");
+      if (!savedImages?.images?.length) throw new Error("Não foram encontradas imagens guardadas para este vídeo.");
       const restored: Scene[] = savedImages.images.map((item, index) => ({
         id: item.scene_id || "saved-scene-" + index,
         startTime: Number(item.start_time || 0),
