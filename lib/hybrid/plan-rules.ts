@@ -24,10 +24,10 @@ export type HybridPlanScene = {
   visualGoal: string;
   kineticText: string;
   imagePrompt: string;
-  cameraMotion?: "zoom" | "pan" | "tilt" | "tracking" | "diagonal" | "parallax" | "rack-focus" | "light-sweep";
+  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
-  environmentEffect?: "none" | "dust" | "fog" | "rain" | "snow" | "smoke";
+  environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
   transition: "cut" | "fade" | "wipe";
   reason: string;
@@ -209,10 +209,10 @@ export function normalizeHybridScenes(
         kineticText: "",
         imagePrompt:
           scene.imagePrompt.trim() || buildFallbackImagePrompt(scene, format),
-        cameraMotion: scene.cameraMotion || "pan",
+        cameraMotion: scene.cameraMotion === "pan" || scene.cameraMotion === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom",
         cameraDirection: scene.cameraDirection || "right",
         cameraIntensity: Math.max(0.15, Math.min(0.65, Number(scene.cameraIntensity) || 0.3)),
-        environmentEffect: scene.environmentEffect || "none",
+        environmentEffect: scene.environmentEffect === "dust" || scene.environmentEffect === "fog" ? "none" : scene.environmentEffect || "none",
         environmentIntensity: Math.max(0, Math.min(0.5, Number(scene.environmentIntensity) || 0)),
       };
     }
