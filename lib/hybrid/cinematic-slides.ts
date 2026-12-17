@@ -85,9 +85,31 @@ type DrawOptions = {
   particleTime?: number;
   /** Tempo desde o início da cena narrativa; não reinicia a cada loop. */
   slideTime?: number;
+  /** Progresso monotónico da expansão da moldura. */
+  frameProgress?: number;
+  /** Progresso monotónico do zoom interno após a moldura estabilizar. */
+  imageZoomProgress?: number;
 };
 const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
+
+/**
+ * A composição "moldura" tem duas fases sequenciais:
+ * 1) a moldura cresce durante os primeiros 4 segundos;
+ * 2) depois fica imóvel e apenas a imagem interna aumenta lentamente o zoom.
+ * Nenhuma das fases regressa ao estado inicial dentro da mesma cena.
+ */
+export function getFrameGrowthTiming(localTime: number, sceneDuration: number, frameGrowthSeconds = 4) {
+  const time = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
+  const duration = Number.isFinite(sceneDuration) ? Math.max(0, sceneDuration) : 0;
+  const growthDuration = Math.max(0.25, frameGrowthSeconds);
+  const frameProgress = clamp01(time / growthDuration);
+  const imageZoomProgress = duration <= growthDuration
+    ? 0
+    : clamp01((time - growthDuration) / (duration - growthDuration));
+
+  return { frameProgress, imageZoomProgress };
+}
 // Curva cúbica idêntica à função ease(v) do HTML experimental.
 const easeInOut = (value: number) => {
   const p = clamp01(value);
@@ -246,8 +268,11 @@ export function drawCinematicSlide(
     ctx.restore();
     vignette(ctx, width, height, 0.8);
 
-    // O HTML aproxima simultaneamente a moldura e a imagem dentro dela.
-    const frameScale = 0.9 + 0.08 * speed * progress;
+    // Fase 1: a moldura cresce uma única vez. Fase 2: fica fixa enquanto
+    // apenas a imagem interna continua a aproximar-se, sem qualquer recuo no loop.
+    const frameMotion = easeInOut(clamp01(options.frameProgress ?? progress));
+    const innerZoomMotion = easeInOut(clamp01(options.imageZoomProgress ?? progress));
+    const frameScale = 0.9 + 0.08 * speed * frameMotion;
     const frameWidth = 900 * scaleX * frameScale;
     const frameHeight = 500 * scaleY * frameScale;
     const left = (width - frameWidth) / 2;
@@ -259,7 +284,8 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#eee";
     ctx.fillRect(left - 8 * scaleX, top - 8 * scaleY, frameWidth + 16 * scaleX, frameHeight + 16 * scaleY);
     ctx.shadowColor = "transparent";
-    cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, (1.02 + 0.1 * speed * dir) * extraZoom, 0.5, 0.5);
+    const innerImageZoom = (1.02 + 0.2 * innerZoomMotion) * extraZoom;
+    cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
     ctx.restore();
   } else {
     ctx.fillStyle = "#f2f0ec";
