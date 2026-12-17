@@ -100,7 +100,6 @@ const GEMINI_CATEGORY_FILTERS: Array<{
   { id: "text", label: "Texto & Vídeo" },
   { id: "image", label: "Imagens (Nano Banana)" },
   { id: "tts", label: "Voz / TTS" },
-  { id: "transcribe", label: "Transcrição" },
   { id: "live", label: "Live API" },
 ];
 
@@ -321,6 +320,7 @@ export default function UserApiKeysSettingsPanel({
   const filteredGeminiModels = useMemo(() => {
     const q = geminiSearch.trim().toLowerCase();
     return geminiModels.filter((m) => {
+      if (m.category === "transcribe") return false;
       if (
         geminiCategoryFilter !== "all" &&
         m.category !== geminiCategoryFilter
@@ -340,6 +340,7 @@ export default function UserApiKeysSettingsPanel({
   const filteredOpenAiModels = useMemo(() => {
     const q = openAiSearch.trim().toLowerCase();
     return openAiModels.filter((m) => {
+      if (m.category === "transcribe") return false;
       if (
         openAiCategoryFilter !== "all" &&
         m.category !== openAiCategoryFilter
