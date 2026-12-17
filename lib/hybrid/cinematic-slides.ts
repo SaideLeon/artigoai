@@ -89,7 +89,7 @@ type DrawOptions = PreviousSlideOptions & {
 };
 
 const transitionScratchCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-const CINEMATIC_PARTICLE_COUNT = 489;
+const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 // Curva cúbica idêntica à função ease(v) do HTML experimental.
 const easeInOut = (value: number) => {
@@ -141,8 +141,8 @@ function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, he
 
 function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, strength: number) {
   const gradient = ctx.createRadialGradient(
-    width / 2, height / 2, height * 0.28,
-    width / 2, height / 2, Math.max(width, height) * 0.72
+    width / 2, height / 2, height * 0.3,
+    width / 2, height / 2, height * 0.65
   );
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(1, `rgba(0,0,0,${strength})`);
@@ -151,12 +151,12 @@ function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, 
 }
 
 function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number, progress: number) {
-  const length = 58 * scale * easeInOut(progress / 0.45);
-  const insetX = width * 0.075;
-  const insetY = height * 0.075;
+  const length = 60 * scale * easeInOut(progress / 0.45);
+  const insetX = 60 * (width / 1280);
+  const insetY = 36 * (height / 720);
   ctx.save();
   ctx.strokeStyle = "#C4472F";
-  ctx.lineWidth = Math.max(2, 3 * scale);
+  ctx.lineWidth = 3 * scale;
   for (const [x, y, sx, sy] of [
     [insetX, insetY, 1, 1],
     [width - insetX, insetY, -1, 1],
@@ -367,7 +367,7 @@ export function drawCinematicSlide(
     const paperHeight = 540 * scaleY * paperScale;
     const angle = (alternating ? 1 : -1) * (0.05 - 0.012 * speed * progress);
     ctx.save();
-    ctx.translate(width / 2 + offsetX * 0.25, height / 2 + offsetY * 0.25);
+    ctx.translate(width / 2 + offsetX * 0.25, height / 2 - 10 * scaleY + offsetY * 0.25);
     ctx.rotate(angle + rotation * 0.25);
     ctx.shadowColor = "rgba(0,0,0,.28)";
     ctx.shadowBlur = 30 * scale;
@@ -378,8 +378,7 @@ export function drawCinematicSlide(
     cover(ctx, image, imageWidth, imageHeight, -paperWidth / 2, -paperHeight / 2, paperWidth, paperHeight, (1.01 + 0.08 * speed * dir) * extraZoom, 0.5, 0.5);
     ctx.restore();
 
-    const cornerProgress = clamp01((options.slideTime ?? 0) / 0.45);
-    drawPaperCorners(ctx, width, height, scale, cornerProgress);
+    drawPaperCorners(ctx, width, height, scale, options.slideTime ?? 0);
   }
 
   if (motion === "light-sweep") {
