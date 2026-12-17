@@ -12,9 +12,12 @@ type DrawOptions = {
   sceneIndex: number;
   transition?: CinematicSlideTransition;
   transitionProgress?: number;
+  /** Tempo local em segundos, para manter as partículas contínuas e determinísticas por cena. */
+  particleTime?: number;
 };
 
 const transitionScratchCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const CINEMATIC_PARTICLE_COUNT = 489;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOut = (value: number) => {
   const p = clamp01(value);
@@ -40,6 +43,27 @@ function cover(
   const sx = (imageWidth - sourceWidth) * clamp01(focusX);
   const sy = (imageHeight - sourceHeight) * clamp01(focusY);
   ctx.drawImage(image, sx, sy, sourceWidth, sourceHeight, x, y, width, height);
+}
+
+/**
+ * Partículas cinematográficas do HTML personalizado.
+ * Mantém os mesmos 489 pontos, cor, distribuição e velocidades do protótipo.
+ * A área virtual 1280x720 é escalada para qualquer resolução do vídeo.
+ */
+function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, height: number, time: number) {
+  const scaleX = width / 1280;
+  const scaleY = height / 720;
+  const radiusScale = Math.min(scaleX, scaleY);
+  ctx.save();
+  ctx.fillStyle = "rgba(255,220,160,.45)";
+  for (let i = 0; i < CINEMATIC_PARTICLE_COUNT; i++) {
+    const px = ((i * 197 + time * (6 + i % 7)) % 1280) * scaleX;
+    const py = (720 - ((i * 89 + time * (10 + i % 11)) % 720)) * scaleY;
+    ctx.beginPath();
+    ctx.arc(px, py, (1 + (i % 3) * 0.6) * radiusScale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, strength: number) {
@@ -143,7 +167,7 @@ function drawTransition(ctx: CanvasRenderingContext2D, type: CinematicSlideTrans
 /**
  * Recria as três composições de slides do protótipo HTML, adaptando-as
  * a qualquer proporção de vídeo e ao relógio global do Hybrid Video Engine.
- * Não desenha partículas/poeira nem títulos fora da narração sincronizada.
+ * Inclui as partículas decorativas do slide cinema; não adiciona títulos fora da narração sincronizada.
  */
 export function drawCinematicSlide(
   ctx: CanvasRenderingContext2D,
@@ -201,6 +225,7 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, width, Math.max(12, height * 0.05));
     ctx.fillRect(0, height - Math.max(12, height * 0.05), width, Math.max(12, height * 0.05));
+    drawCinematicParticles(ctx, width, height, Math.max(0, options.particleTime ?? 0) * 4);
   } else if (composition === "moldura") {
     ctx.save();
     ctx.filter = "blur(18px) brightness(.30) grayscale(.7)";
