@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { drawCinematicSlide, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import { drawCinematicSlide, getCinematicSlideStyle, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -40,6 +40,8 @@ type Scene = {
   imagePrompt: string;
   imageComposition?: CinematicImageComposition;
   slideTransition?: CinematicSlideTransition;
+  imageCompositionOverride?: CinematicImageComposition | "auto";
+  slideTransitionOverride?: CinematicSlideTransition | "auto";
   cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
@@ -926,6 +928,11 @@ export default function HybridVideoWorkspace({
     const index = activeSceneAt(t);
     const scene = list[index];
     if (!scene) return;
+    const imageSceneIndex = list.slice(0, index + 1).filter((item) => item.engine === "image").length - 1;
+    const cinematicStyle = getCinematicSlideStyle(imageSceneIndex, {
+      composition: scene.imageCompositionOverride,
+      transition: scene.slideTransitionOverride,
+    });
 
     if (scene.engine === "kinetic") {
       drawKinetic(ctx, t);
@@ -962,13 +969,13 @@ export default function HybridVideoWorkspace({
         const introProgress = clamp((t - scene.startTime) / 0.45, 0, 1);
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
-          composition: scene.imageComposition || "cinema",
+          composition: cinematicStyle.composition,
           motion: ENABLE_CAMERA_FX ? motion : "zoom",
           direction,
           intensity,
           progress,
           sceneIndex: index,
-          transition: scene.slideTransition || "none",
+          transition: cinematicStyle.transition,
           transitionProgress: introProgress,
           particleTime: Math.max(0, t - scene.startTime),
         });
@@ -3248,6 +3255,44 @@ export default function HybridVideoWorkspace({
                             </label>
                             <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400">
                               A escolha manual substitui apenas o efeito desta cena. Seleciona “Automático” para recuperar a decisão original do diretor.
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-900/70 sm:grid-cols-2">
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Composição cinematográfica
+                              <select
+                                value={scene.imageCompositionOverride || "auto"}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  imageCompositionOverride: event.target.value as Scene["imageCompositionOverride"],
+                                })}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              >
+                                <option value="auto">Automática — sequência cinematográfica</option>
+                                <option value="cinema">Cinema — ecrã inteiro</option>
+                                <option value="moldura">Moldura — fotografia central</option>
+                                <option value="papel">Papel — fotografia impressa</option>
+                              </select>
+                            </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Transição de entrada
+                              <select
+                                value={scene.slideTransitionOverride || "auto"}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  slideTransitionOverride: event.target.value as Scene["slideTransitionOverride"],
+                                })}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              >
+                                <option value="auto">Automática — alternância subtil</option>
+                                <option value="none">Sem transição</option>
+                                <option value="feixe">Feixe de luz</option>
+                                <option value="dourado">Luz dourada</option>
+                                <option value="empurrar">Empurrar</option>
+                                <option value="circulo">Abertura circular</option>
+                              </select>
+                            </label>
+                            <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400 sm:col-span-2">
+                              No modo automático, o motor alterna cinema, moldura e papel nas cenas de imagem. Uma escolha manual afeta apenas esta cena.
                             </p>
                           </div>
                           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
