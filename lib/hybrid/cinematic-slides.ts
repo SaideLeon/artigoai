@@ -14,6 +14,7 @@ type DrawOptions = {
   transitionProgress?: number;
 };
 
+const transitionScratchCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const easeInOut = (value: number) => {
   const p = clamp01(value);
@@ -103,15 +104,31 @@ function drawTransition(ctx: CanvasRenderingContext2D, type: CinematicSlideTrans
     ctx.fillRect(center - width * 0.32, 0, width * 0.64, height);
     ctx.restore();
   } else if (type === "empurrar") {
-    const remaining = width * (1 - p);
-    ctx.fillStyle = "rgba(0,0,0,0.96)";
-    ctx.fillRect(0, 0, remaining, height);
-    const edge = ctx.createLinearGradient(Math.max(0, remaining - 18), 0, remaining + 18, 0);
-    edge.addColorStop(0, "rgba(255,255,255,0)");
-    edge.addColorStop(0.5, `rgba(255,255,255,${0.5 * (1 - progress)})`);
-    edge.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = edge;
-    ctx.fillRect(remaining - 18, 0, 36, height);
+    let scratch = transitionScratchCanvases.get(ctx.canvas);
+    if (!scratch) {
+      scratch = document.createElement("canvas");
+      transitionScratchCanvases.set(ctx.canvas, scratch);
+    }
+    if (scratch.width !== width || scratch.height !== height) {
+      scratch.width = width;
+      scratch.height = height;
+    }
+    const scratchContext = scratch.getContext("2d");
+    if (scratchContext) {
+      scratchContext.clearRect(0, 0, width, height);
+      scratchContext.drawImage(ctx.canvas, 0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, width, height);
+      const offset = width * (1 - p);
+      ctx.drawImage(scratch, offset, 0, width, height);
+      const edge = ctx.createLinearGradient(Math.max(0, offset - 18), 0, offset + 18, 0);
+      edge.addColorStop(0, "rgba(255,255,255,0)");
+      edge.addColorStop(0.5, `rgba(255,255,255,${0.42 * (1 - progress)})`);
+      edge.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = edge;
+      ctx.fillRect(offset - 18, 0, 36, height);
+    }
   } else if (type === "circulo") {
     ctx.save();
     ctx.beginPath();
