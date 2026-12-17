@@ -8,7 +8,7 @@ import {
   Video, Volume2, VolumeX, X, Tv,
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
-import { drawCinematicSlide, getCinematicSlideStyle, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import { drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -959,7 +959,17 @@ export default function HybridVideoWorkspace({
         // O tempo local da cena deriva sempre do relógio global sincronizado com o áudio.
         const sceneEnd = index === list.length - 1 ? Math.max(scene.endTime, durationRef.current) : scene.endTime;
         const sceneDuration = Math.max(0.1, sceneEnd - scene.startTime);
-        const progress = clamp((t - scene.startTime) / sceneDuration, 0, 1);
+        // Reproduz o comportamento do HTML: cada slide anima durante 4s.
+        // Se a cena narrada durar mais, repetimos a MESMA imagem em novos ciclos
+        // cinematográficos até ao início da próxima cena, sem acelerar a narração.
+        const localSceneTime = clamp(t - scene.startTime, 0, sceneDuration);
+        const slideTiming = getCinematicSlideTiming(localSceneTime);
+        const cycleSceneIndex = imageSceneIndex + slideTiming.cycleIndex;
+        const cycleStyle = getCinematicSlideStyle(cycleSceneIndex, {
+          composition: scene.imageCompositionOverride,
+          transition: scene.slideTransitionOverride,
+        });
+        const progress = slideTiming.progress;
         const requestedMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
           ? scene.cameraMotionOverride
           : scene.cameraMotion || "zoom";
@@ -969,14 +979,14 @@ export default function HybridVideoWorkspace({
         const introProgress = clamp((t - scene.startTime) / 0.45, 0, 1);
 
         drawCinematicSlide(ctx, source, srcW, srcH, {
-          composition: cinematicStyle.composition,
+          composition: cycleStyle.composition,
           motion: ENABLE_CAMERA_FX ? motion : "zoom",
           direction,
           intensity,
           progress,
-          sceneIndex: index,
-          transition: cinematicStyle.transition,
-          transitionProgress: introProgress,
+          sceneIndex: cycleSceneIndex,
+          transition: cycleStyle.transition,
+          transitionProgress: slideTiming.transitionProgress,
           particleTime: Math.max(0, t - scene.startTime),
         });
 
