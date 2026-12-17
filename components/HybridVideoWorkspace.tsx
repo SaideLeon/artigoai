@@ -4196,7 +4196,7 @@ export default function HybridVideoWorkspace({
                           </label>
                         </div>
                         <p className="text-[10px] text-amber-800/80 dark:text-amber-300/80">
-                          PNG, JPG ou WebP · máximo 15 MB
+                          PNG, JPG ou WebP · máximo 4 MB
                         </p>
                       </div>
                     )}
