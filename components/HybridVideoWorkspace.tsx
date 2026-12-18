@@ -9,7 +9,18 @@ import {
 } from "lucide-react";
 import { parseApiJsonResponse } from "@/lib/http-json";
 import { readHybridVideoCache, writeHybridVideoCache, invalidateAllHybridVideoCache } from "@/lib/hybrid/local-cache";
-import { CINEMATIC_HTML_MOTION_SPEED, drawCinematicSlide, getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming, type CinematicImageComposition, type CinematicSlideTransition } from "@/lib/hybrid/cinematic-slides";
+import {
+  CINEMATIC_HTML_MOTION_SPEED,
+  CINEMATIC_TRANSITION_SECONDS,
+  drawCinematicSlide,
+  drawCinematicTransition,
+  getCinematicSlideStyle,
+  getGlobalCinemaFadeAlpha,
+  getHtmlSlideProgress,
+  getHtmlTransitionForSceneIndex,
+  type CinematicImageComposition,
+  type CinematicSlideTransition,
+} from "@/lib/hybrid/cinematic-slides";
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
@@ -30,6 +41,27 @@ import {
   WHITEBOARD_PREVIEW_SAMPLE_RATE,
 } from "@/lib/whiteboard/trilhas-synth";
 
+function createUniqueVideoId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `video-${Date.now()}`;
+}
+
+function getDirectorRunId(): number {
+  return Date.now();
+}
+
+function formatSceneImagePrompt(
+  scene: Scene,
+  format: VideoFormat,
+  imageStyle: ImageStyleId,
+  notes: string
+): string {
+  const activeDims = getVideoDimensions(format);
+  return `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`;
+}
+
 type Scene = {
   id: string;
   startTime: number;
@@ -43,6 +75,8 @@ type Scene = {
   slideTransition?: CinematicSlideTransition;
   imageCompositionOverride?: CinematicImageComposition | "auto";
   slideTransitionOverride?: CinematicSlideTransition | "auto";
+  slideTitle?: string;
+  slideSubtitle?: string;
   cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
@@ -485,6 +519,7 @@ export default function HybridVideoWorkspace({
   onConsumeExternalPackage,
 }: HybridVideoWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const transitionCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const bgmRef = useRef<HTMLAudioElement>(null);
   const exportAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -919,176 +954,180 @@ export default function HybridVideoWorkspace({
     ctx.restore();
   }, []);
 
+  const renderSingleScene = useCallback((
+    ctx: CanvasRenderingContext2D,
+    list: Scene[],
+    targetIndex: number,
+    t: number
+  ) => {
+    const scene = list[targetIndex];
+    if (!scene) return;
+    const W = ctx.canvas.width;
+    const H = ctx.canvas.height;
+    const priorImageScenes = list.slice(0, targetIndex).filter(item => item.engine === "image").length;
+    if (scene.engine === "kinetic") {
+      drawKinetic(ctx, t);
+      return;
+    }
+
+    const source = preparedImageRefs.current[scene.id] || imageRefs.current[scene.id];
+    const srcW = source
+      ? source instanceof HTMLImageElement
+        ? source.naturalWidth
+        : source.width
+      : 0;
+    const srcH = source
+      ? source instanceof HTMLImageElement
+        ? source.naturalHeight
+        : source.height
+      : 0;
+    const sourceReady = Boolean(
+      source &&
+        srcW > 0 &&
+        srcH > 0 &&
+        (!(source instanceof HTMLImageElement) || source.complete)
+    );
+
+    if (!source || !sourceReady) {
+      ctx.fillStyle = "#08080B";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#A78BFA";
+      ctx.font = "bold 42px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", W / 2, H / 2);
+      return;
+    }
+
+    const localSceneTime = Math.max(0, t - scene.startTime);
+    const sceneDuration = Math.max(0.25, scene.endTime - scene.startTime);
+    const slideProgress = getHtmlSlideProgress(localSceneTime, sceneDuration);
+    const cycleStyle = getCinematicSlideStyle(priorImageScenes, {
+      composition: scene.imageCompositionOverride,
+    });
+    const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+      ? scene.cameraMotionOverride
+      : undefined;
+    const motion = manualMotion || "zoom";
+    const direction = cycleStyle.direction;
+    const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
+    const motionSpeed = scene.cameraIntensityOverride !== undefined
+      ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
+      : CINEMATIC_HTML_MOTION_SPEED;
+
+    drawCinematicSlide(ctx, source, srcW, srcH, {
+      composition: cycleStyle.composition,
+      motion: ENABLE_CAMERA_FX ? motion : "zoom",
+      direction,
+      intensity,
+      speed: motionSpeed,
+      progress: slideProgress,
+      presentationMode: "html",
+      sceneIndex: priorImageScenes,
+      slideTime: localSceneTime,
+      particleTime: localSceneTime,
+      title: scene.slideTitle,
+      subtitle: scene.slideSubtitle,
+    });
+
+    const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+      ? scene.environmentEffectOverride
+      : scene.environmentEffect || "none";
+    const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
+    const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
+    if (effect !== "none" && strength > 0.01) {
+      try {
+        let particles = ambientParticlesBySceneRef.current[scene.id];
+        if (!particles) {
+          particles = buildSceneAmbientParticles(scene.id, W, H);
+          ambientParticlesBySceneRef.current[scene.id] = particles;
+        }
+        const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        for (let i = 0; i < count; i++) {
+          const particle = particles[i];
+          const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : 0.045) + particle.y0 / H) % 1 + 1) % 1;
+          const px = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
+          const py = effect === "smoke"
+            ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
+            : (particle.y0 + phase * H) % H;
+          ctx.globalAlpha = Math.min(0.88, particle.alpha * strength * (effect === "smoke" ? 5.5 : 3.2));
+          if (effect === "rain") {
+            ctx.strokeStyle = "rgba(205,225,255,.85)";
+            ctx.lineWidth = Math.max(1, particle.radius * 0.18);
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 5, py + 24); ctx.stroke();
+          } else if (effect === "snow") {
+            ctx.fillStyle = "rgba(255,255,255,.92)";
+            ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
+          } else if (effect === "smoke") {
+            ctx.fillStyle = "rgba(205,205,205,.62)";
+            ctx.beginPath(); ctx.arc(px, py, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+      } catch {
+        // Um efeito ambiental nunca pode interromper a composição do vídeo.
+      }
+    }
+  }, [drawKinetic]);
+
   const renderFrame = useCallback((time: number) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const list = scenesRef.current;
     if (!list.length) return;
-    const t = clamp(time, 0, Math.max(0, durationRef.current));
+    const totalDur = Math.max(0, durationRef.current);
+    const t = clamp(time, 0, totalDur);
     const index = activeSceneAt(t);
     const scene = list[index];
     if (!scene) return;
-    // Cada cena de imagem recebe um único índice visual. A duração da cena
-    // nunca altera a composição escolhida para ela.
-    const priorImageScenes = list.slice(0, index).filter(item => item.engine === "image").length;
-    if (scene.engine === "kinetic") {
-      drawKinetic(ctx, t);
-    } else {
-      const source = preparedImageRefs.current[scene.id] || imageRefs.current[scene.id];
-      const srcW = source
-        ? source instanceof HTMLImageElement
-          ? source.naturalWidth
-          : source.width
-        : 0;
-      const srcH = source
-        ? source instanceof HTMLImageElement
-          ? source.naturalHeight
-          : source.height
-        : 0;
-      const sourceReady = Boolean(
-        source &&
-          srcW > 0 &&
-          srcH > 0 &&
-          (!(source instanceof HTMLImageElement) || source.complete)
-      );
-      if (source && sourceReady) {
-        const W = canvas.width, H = canvas.height;
-        // A composição e a direção são escolhidas uma única vez por cena.
-        // O relógio de 4s controla apenas um loop periódico da câmara, nunca um novo slide.
-        const localSceneTime = Math.max(0, t - scene.startTime);
-        const slideTiming = getCinematicSlideTiming(localSceneTime);
-        const cycleStyle = getCinematicSlideStyle(priorImageScenes, {
-          composition: scene.imageCompositionOverride,
-        });
-        const frameTiming = cycleStyle.composition === "moldura"
-          ? getFrameGrowthTiming(localSceneTime, Math.max(0, scene.endTime - scene.startTime))
-          : undefined;
-        const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
-          ? scene.cameraMotionOverride
-          : undefined;
-        const motion = manualMotion || "zoom";
-        const direction = cycleStyle.direction;
-        const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
-        const motionSpeed = scene.cameraIntensityOverride !== undefined
-          ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
-          : CINEMATIC_HTML_MOTION_SPEED;
 
-        drawCinematicSlide(ctx, source, srcW, srcH, {
-          composition: cycleStyle.composition,
-          motion: ENABLE_CAMERA_FX ? motion : "zoom",
-          direction,
-          intensity,
-          speed: motionSpeed,
-          progress: slideTiming.progress,
-          // Na moldura, a expansão acontece uma vez; depois só a imagem interna aumenta o zoom.
-          frameProgress: frameTiming?.frameProgress,
-          imageZoomProgress: frameTiming?.imageZoomProgress,
-          // O índice não muda dentro da cena, portanto moldura/papel/cinema não alternam.
-          sceneIndex: priorImageScenes,
-          // Cantoneiras e partículas seguem o tempo da cena, sem reiniciar a cada 4s.
-          slideTime: localSceneTime,
-          particleTime: localSceneTime,
-        });
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        // Mantém apenas os efeitos ambientais aprovados: chuva, neve e fumo.
-        const requestedEffect = scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
-          ? scene.environmentEffectOverride
-          : scene.environmentEffect || "none";
-        const effect = (requestedEffect as string) === "dust" || (requestedEffect as string) === "fog" ? "none" : requestedEffect;
-        const strength = clamp(scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0, 0, 0.5);
-        if (effect !== "none" && strength > 0.01) {
-          try {
-            let particles = ambientParticlesBySceneRef.current[scene.id];
-            if (!particles) {
-              particles = buildSceneAmbientParticles(scene.id, W, H);
-              ambientParticlesBySceneRef.current[scene.id] = particles;
-            }
-            const count = Math.min(particles.length, Math.max(8, Math.round(particles.length * strength / 0.3)));
-            ctx.save();
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
-            for (let i = 0; i < count; i++) {
-              const particle = particles[i];
-              const phase = ((t * (effect === "rain" ? 0.85 : effect === "snow" ? 0.12 : 0.045) + particle.y0 / H) % 1 + 1) % 1;
-              const px = (particle.x0 + Math.sin(t * particle.swayFreq + particle.swayPhase) * particle.swayAmp + W) % W;
-              const py = effect === "smoke"
-                ? H - phase * H * 0.72 - Math.sin(t * 0.7 + particle.swayPhase) * 24
-                : (particle.y0 + phase * H) % H;
-              ctx.globalAlpha = Math.min(0.88, particle.alpha * strength * (effect === "smoke" ? 5.5 : 3.2));
-              if (effect === "rain") {
-                ctx.strokeStyle = "rgba(205,225,255,.85)";
-                ctx.lineWidth = Math.max(1, particle.radius * 0.18);
-                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 5, py + 24); ctx.stroke();
-              } else if (effect === "snow") {
-                ctx.fillStyle = "rgba(255,255,255,.92)";
-                ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, particle.radius * 0.45), 0, Math.PI * 2); ctx.fill();
-              } else if (effect === "smoke") {
-                ctx.fillStyle = "rgba(205,205,205,.62)";
-                ctx.beginPath(); ctx.arc(px, py, particle.radius * (4 + phase * 4), 0, Math.PI * 2); ctx.fill();
-              }
-            }
-            ctx.restore();
-          } catch {
-            // Um efeito ambiental nunca pode interromper a composição do vídeo.
-          }
-        }
-      } else {
-        ctx.fillStyle = "#08080B"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = "#A78BFA"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
-        ctx.fillText(scene.imageStatus === "error" ? "Imagem indisponível" : "A preparar imagem…", canvas.width / 2, canvas.height / 2);
-      }
-    }
-
-    // Transições curtas e reais entre os dois renderizadores.
-    const transitionDuration = Math.min(.42, Math.max(.18, (scene.endTime - scene.startTime) * .16));
+    const sceneDur = Math.max(0.25, scene.endTime - scene.startTime);
+    const trDuration = Math.min(CINEMATIC_TRANSITION_SECONDS, Math.max(0.18, sceneDur * 0.45));
     const local = t - scene.startTime;
-    if (index > 0 && scene.transition !== "cut" && local >= 0 && local < transitionDuration) {
-      const p = clamp(local / transitionDuration, 0, 1);
-      if (scene.transition === "fade") {
-        ctx.fillStyle = `rgba(0,0,0,${(1 - p) * .72})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      } else {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, canvas.width * p, canvas.height);
-        ctx.clip();
-        const previous = list[index - 1];
-        if (previous.engine === "kinetic") drawKinetic(ctx, Math.max(0, scene.startTime - .03));
-        else {
-          const previousImage = preparedImageRefs.current[previous.id] || imageRefs.current[previous.id];
-          const prevW = previousImage
-            ? previousImage instanceof HTMLImageElement
-              ? previousImage.naturalWidth
-              : previousImage.width
-            : 0;
-          const prevH = previousImage
-            ? previousImage instanceof HTMLImageElement
-              ? previousImage.naturalHeight
-              : previousImage.height
-            : 0;
-          const prevReady = Boolean(
-            previousImage &&
-              prevW > 0 &&
-              prevH > 0 &&
-              (!(previousImage instanceof HTMLImageElement) || previousImage.complete)
-          );
-          if (previousImage && prevReady) {
-            const W = canvas.width, H = canvas.height;
-            const prevScale = Math.max(W / prevW, H / prevH);
-            const drawW = prevW * prevScale;
-            const drawH = prevH * prevScale;
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(previousImage, (W - drawW) / 2, (H - drawH) / 2, drawW, drawH);
-          }
-        }
-        ctx.restore();
+
+    const resolvedTransition: CinematicSlideTransition =
+      index <= 0
+        ? "none"
+        : scene.slideTransitionOverride && scene.slideTransitionOverride !== "auto"
+        ? scene.slideTransitionOverride
+        : scene.slideTransition && scene.slideTransition !== "none"
+        ? scene.slideTransition
+        : getHtmlTransitionForSceneIndex(index);
+
+    if (index > 0 && resolvedTransition !== "none" && local >= 0 && local < trDuration) {
+      renderSingleScene(ctx, list, index - 1, t);
+
+      let offCanvas = transitionCanvasRef.current;
+      if (!offCanvas) {
+        offCanvas = document.createElement("canvas");
+        transitionCanvasRef.current = offCanvas;
       }
+      if (offCanvas.width !== canvas.width || offCanvas.height !== canvas.height) {
+        offCanvas.width = canvas.width;
+        offCanvas.height = canvas.height;
+      }
+      const offCtx = offCanvas.getContext("2d");
+      if (offCtx) {
+        offCtx.clearRect(0, 0, offCanvas.width, offCanvas.height);
+        renderSingleScene(offCtx, list, index, t);
+        drawCinematicTransition(ctx, offCanvas, resolvedTransition, local / trDuration);
+      } else {
+        renderSingleScene(ctx, list, index, t);
+      }
+    } else {
+      renderSingleScene(ctx, list, index, t);
     }
+
     if (scene.engine !== "kinetic" && showCaptionsRef.current) {
       drawImageSubtitle(ctx, t);
     }
+
     if (showWatermarkRef.current) {
       const W = canvas.width;
       const H = canvas.height;
@@ -1121,7 +1160,14 @@ export default function HybridVideoWorkspace({
       ctx.restore();
     }
 
-  }, [activeSceneAt, drawImageSubtitle, drawKinetic]);
+    if (totalDur > 0.8) {
+      const globalFade = getGlobalCinemaFadeAlpha(t, totalDur);
+      if (globalFade > 0) {
+        ctx.fillStyle = `rgba(0,0,0,${globalFade})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+  }, [activeSceneAt, drawImageSubtitle, renderSingleScene]);
 
 
   async function createPersistentProject(file: File, projectWords: WhiteboardWord[], projectDuration: number, titleOverride?: string) {
@@ -1733,7 +1779,7 @@ export default function HybridVideoWorkspace({
       if (!metadataParsed.ok || !metadataParsed.data?.title) throw new Error(metadataParsed.errorMessage || metadataParsed.data?.erro || "Não foi possível gerar os metadados.");
       setYoutubeMetadata(metadataParsed.data);
       setStatus("Metadados prontos. A gerar a thumbnail horizontal 16:9…");
-      const videoId = videoIdRef.current || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "video-" + Date.now());
+      const videoId = videoIdRef.current || createUniqueVideoId();
       videoIdRef.current = videoId;
       try { localStorage.setItem("hybrid-video:last-id", videoId); } catch {}
       const thumbnailPrompt = `Crie uma thumbnail profissional para YouTube em formato horizontal 16:9, com impacto visual forte e composição limpa. Tema do vídeo: ${metadataParsed.data.title}. Contexto fiel à narração: ${metadataParsed.data.description.slice(0, 700)}. Use uma cena cinematográfica que represente o assunto, contraste claro, assunto principal grande e legível em ecrãs pequenos. Deixe espaço visual para um título curto, mas NÃO escreva texto, letras, números, marcas ou logótipos na imagem.`;
@@ -1909,9 +1955,8 @@ export default function HybridVideoWorkspace({
     }
   }
 
-  function buildSceneImagePrompt(scene: Scene) {
-    const activeDims = getVideoDimensions(videoFormatRef.current);
-    return `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`;
+  function buildSceneImagePrompt(scene: Scene, formatOverride?: VideoFormat) {
+    return formatSceneImagePrompt(scene, formatOverride ?? videoFormatRef.current, imageStyle, notes);
   }
 
   async function copySceneImagePrompt(scene: Scene) {
@@ -2588,7 +2633,7 @@ export default function HybridVideoWorkspace({
       setError("Os intervalos das imagens precisam cobrir a cena inteira, sem lacunas ou sobreposições.");
       return;
     }
-    const runId = Date.now();
+    const runId = getDirectorRunId();
     const directedScenes: Scene[] = parts.map((part, index) => {
       const partWords = wordsRef.current.filter(word => word.ini < part.endTime && word.fim > part.startTime);
       return {
@@ -3359,14 +3404,51 @@ export default function HybridVideoWorkspace({
                                 })}
                                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               >
-                                <option value="auto">Automática — decisão por cena</option>
+                                <option value="auto">Automática — alterna Cinema / Moldura / Papel</option>
                                 <option value="cinema">Cinema — ecrã inteiro</option>
-                                <option value="moldura">Moldura — fotografia central</option>
-                                <option value="papel">Papel — fotografia impressa</option>
+                                <option value="moldura">Moldura — moldura escura desfocada</option>
+                                <option value="papel">Papel — papel claro com cantoneiras</option>
                               </select>
                             </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Transição do slide
+                              <select
+                                value={scene.slideTransitionOverride || "auto"}
+                                onChange={(event) => updateSceneById(scene.id, {
+                                  slideTransitionOverride: event.target.value as Scene["slideTransitionOverride"],
+                                })}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              >
+                                <option value="auto">Automática — Feixe / Dourado / Empurrar / Círculo</option>
+                                <option value="none">Nenhuma (corte direto)</option>
+                                <option value="feixe">Feixe luminoso</option>
+                                <option value="dourado">Dourado (luz lateral)</option>
+                                <option value="empurrar">Empurrar (deslize)</option>
+                                <option value="circulo">Círculo (íris)</option>
+                              </select>
+                            </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Título do slide (opcional)
+                              <input
+                                type="text"
+                                value={scene.slideTitle || ""}
+                                onChange={(event) => updateSceneById(scene.id, { slideTitle: event.target.value })}
+                                placeholder="Ex.: Capítulo I"
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              />
+                            </label>
+                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                              Subtítulo do slide (opcional)
+                              <input
+                                type="text"
+                                value={scene.slideSubtitle || ""}
+                                onChange={(event) => updateSceneById(scene.id, { slideSubtitle: event.target.value })}
+                                placeholder="Ex.: A origem da história"
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                              />
+                            </label>
                             <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400 sm:col-span-2">
-                              A composição é escolhida uma vez por cena. O movimento repete-se num loop contínuo de 4 segundos, sem trocar moldura, papel ou enquadramento enquanto a narração continua. As transições são reservadas à passagem entre cenas narrativas.
+                              Apresentação cinematográfica fiel ao modo de slides: alternância automática entre Cinema, Moldura e Papel, movimento contínuo com arranque suave, partículas douradas no modo Cinema, transições de 0,45s (Feixe, Dourado, Empurrar e Círculo) e fade inicial/final.
                             </p>
                           </div>
                           <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -4151,7 +4233,7 @@ export default function HybridVideoWorkspace({
                         <textarea
                           readOnly
                           aria-label={`Prompt da imagem da cena ${index + 1}`}
-                          value={buildSceneImagePrompt(scene)}
+                          value={formatSceneImagePrompt(scene, videoFormat, imageStyle, notes)}
                           rows={4}
                           onFocus={(event) => event.currentTarget.select()}
                           className="w-full resize-y rounded-lg border border-amber-200 bg-white p-2 text-[11px] leading-relaxed text-slate-700 dark:border-amber-900 dark:bg-slate-950 dark:text-slate-200"

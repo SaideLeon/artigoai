@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { getAsymmetricCinemaZoomProgress, getCinematicSlideStyle, getCinematicSlideTiming, getFrameGrowthTiming } from "../lib/hybrid/cinematic-slides";
+import {
+  getAsymmetricCinemaZoomProgress,
+  getCinematicSlideStyle,
+  getCinematicSlideTiming,
+  getFrameGrowthTiming,
+  getGlobalCinemaFadeAlpha,
+  getHtmlSlideProgress,
+  getHtmlTransitionForSceneIndex,
+} from "../lib/hybrid/cinematic-slides";
 
 describe("Direção automática de slides cinematográficos", () => {
   test("alterna cinema, moldura e papel sem depender da resposta da IA", () => {
@@ -126,5 +134,23 @@ describe("Direção automática de slides cinematográficos", () => {
   test("ignora índices negativos e não finitos com segurança", () => {
     assert.equal(getCinematicSlideStyle(-4).composition, "cinema");
     assert.equal(getCinematicSlideStyle(Number.NaN).composition, "cinema");
+  });
+
+  test("replica a curva de arranque rápido e as transições do documento HTML", () => {
+    assert.equal(getHtmlSlideProgress(0, 4), 0);
+    const mid = getHtmlSlideProgress(2.225, 4);
+    assert.ok(mid > 0.5 && mid < 1, "arranque rápido deve avançar mais que linear a meio");
+    assert.equal(getHtmlSlideProgress(4.45, 4), 1);
+
+    assert.equal(getHtmlTransitionForSceneIndex(0), "none");
+    assert.equal(getHtmlTransitionForSceneIndex(1), "feixe");
+    assert.equal(getHtmlTransitionForSceneIndex(2), "dourado");
+    assert.equal(getHtmlTransitionForSceneIndex(3), "empurrar");
+    assert.equal(getHtmlTransitionForSceneIndex(4), "circulo");
+    assert.equal(getHtmlTransitionForSceneIndex(5), "feixe");
+
+    assert.equal(getGlobalCinemaFadeAlpha(0, 10), 1);
+    assert.equal(getGlobalCinemaFadeAlpha(1, 10), 0);
+    assert.equal(getGlobalCinemaFadeAlpha(10, 10), 1);
   });
 });

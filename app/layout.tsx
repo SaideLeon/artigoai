@@ -3,6 +3,7 @@ import {
   Plus_Jakarta_Sans,
   Source_Serif_4,
   JetBrains_Mono,
+  Cormorant_Garamond,
 } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { FullscreenProvider } from "@/components/FullscreenProvider";
@@ -40,6 +41,13 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-jetbrains",
+  display: "swap",
+});
+
+const cormorantGaramond = Cormorant_Garamond({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-cormorant",
   display: "swap",
 });
 
@@ -106,7 +114,7 @@ export default function RootLayout({
     <html
       lang="pt"
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${sourceSerif.variable} ${jetbrainsMono.variable}`}
+      className={`${plusJakarta.variable} ${sourceSerif.variable} ${jetbrainsMono.variable} ${cormorantGaramond.variable}`}
     >
       <body className="min-h-screen bg-[#F4F6FB] text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-150">
         <script

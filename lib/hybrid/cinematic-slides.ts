@@ -10,9 +10,50 @@ export type CinematicCameraDirection = "left" | "right" | "up" | "down" | "diago
 
 /** Duração padrão do loop cinematográfico contínuo. */
 export const CINEMATIC_SLIDE_SECONDS = 4;
-/** Duração histórica das transições do protótipo; mantida para compatibilidade. */
+/** Duração exata das transições do documento HTML (0.45s). */
 export const CINEMATIC_TRANSITION_SECONDS = 0.45;
 export const CINEMATIC_HTML_MOTION_SPEED = 2.5;
+
+export const HTML_SLIDE_TRANSITIONS: readonly Exclude<CinematicSlideTransition, "none">[] = [
+  "feixe",
+  "dourado",
+  "empurrar",
+  "circulo",
+];
+
+/**
+ * Curva de progresso do slide no documento HTML: arranque rápido com desaceleração suave
+ * ao longo de toda a duração do slide (`dur + TR`).
+ */
+export function getHtmlSlideProgress(
+  localTime: number,
+  slideDuration: number,
+  transitionDuration = CINEMATIC_TRANSITION_SECONDS
+): number {
+  const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
+  const safeDuration = Number.isFinite(slideDuration) ? Math.max(0.25, slideDuration) : CINEMATIC_SLIDE_SECONDS;
+  const safeTr = Number.isFinite(transitionDuration) ? Math.max(0, transitionDuration) : CINEMATIC_TRANSITION_SECONDS;
+  const l = clamp01(safeTime / Math.max(0.25, safeDuration + safeTr));
+  return 0.4 * l + 0.6 * (1 - Math.pow(1 - l, 3));
+}
+
+/**
+ * Sequência exata das transições entre slides do documento HTML:
+ * slide 0 sem transição; os seguintes alternam `feixe`, `dourado`, `empurrar`, `circulo`.
+ */
+export function getHtmlTransitionForSceneIndex(sceneIndex: number): CinematicSlideTransition {
+  const index = Number.isFinite(sceneIndex) ? Math.floor(sceneIndex) : 0;
+  if (index <= 0) return "none";
+  return HTML_SLIDE_TRANSITIONS[(index - 1) % HTML_SLIDE_TRANSITIONS.length];
+}
+
+/**
+ * Fade de entrada (0.3s) e saída (0.4s) do documento HTML.
+ */
+export function getGlobalCinemaFadeAlpha(time: number, totalDuration: number): number {
+  if (!Number.isFinite(time) || !Number.isFinite(totalDuration) || totalDuration <= 0) return 0;
+  return clamp01(Math.max(1 - time / 0.3, 1 - (totalDuration - time) / 0.4, 0));
+}
 
 export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMATIC_SLIDE_SECONDS) {
   const safeTime = Number.isFinite(localTime) ? Math.max(0, localTime) : 0;
@@ -85,11 +126,17 @@ type DrawOptions = {
   particleTime?: number;
   /** Tempo desde o início da cena narrativa; não reinicia a cada loop. */
   slideTime?: number;
-  /** Progresso monotónico da expansão da moldura. */
+  /** Modo de apresentação: "html" replica fielmente o protótipo HTML; "loop" mantém curvas legadas. */
+  presentationMode?: "html" | "loop";
+  /** Título e subtítulo opcionais estilo HTML (Cormorant Garamond + barra dourada/vermelha). */
+  title?: string;
+  subtitle?: string;
+  /** Progresso monotónico da expansão da moldura (usado apenas no modo "loop"). */
   frameProgress?: number;
-  /** Progresso monotónico do zoom interno após a moldura estabilizar. */
+  /** Progresso monotónico do zoom interno após a moldura estabilizar (usado apenas no modo "loop"). */
   imageZoomProgress?: number;
 };
+
 const CINEMATIC_PARTICLE_COUNT = 45;
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -108,8 +155,6 @@ export function getAsymmetricCinemaZoomProgress(
   const fraction = Math.max(0.25, Math.min(0.45, zoomInFraction));
   const phase = (safeTime % safeDuration) / safeDuration;
 
-  // Curva cossenoidal: velocidade progressiva e contínua, sem arrancada súbita.
-  // A aproximação dura 38% do ciclo; o retorno, mais lento, ocupa os 62% restantes.
   if (phase < fraction) {
     const approach = phase / fraction;
     return 0.5 - 0.5 * Math.cos(Math.PI * approach);
@@ -119,23 +164,11 @@ export function getAsymmetricCinemaZoomProgress(
   return 0.5 + 0.5 * Math.cos(Math.PI * returnPhase);
 }
 
-/**
- * A composição "moldura" tem duas fases sequenciais:
- * 1) a moldura cresce durante os primeiros 4 segundos;
- * 2) depois fica imóvel e apenas a imagem interna aumenta lentamente o zoom.
- * Nenhuma das fases regressa ao estado inicial dentro da mesma cena.
- */
 const smootherStep = (value: number) => {
   const p = clamp01(value);
   return p * p * p * (p * (p * 6 - 15) + 10);
 };
 
-/**
- * Na composição moldura, a moldura cresce uma única vez. Depois de estabilizar,
- * a imagem interna faz uma aproximação progressiva e um retorno ainda mais lento.
- * O ciclo ocupa exatamente o tempo restante da cena e termina no enquadramento
- * inicial, sem reiniciar nem alterar a moldura.
- */
 export function getFrameGrowthTiming(
   localTime: number,
   sceneDuration: number,
@@ -168,6 +201,7 @@ export function getFrameGrowthTiming(
     imageZoomProgress: 0.5 + 0.5 * Math.cos(Math.PI * returnPhase),
   };
 }
+
 // Curva cúbica idêntica à função ease(v) do HTML experimental.
 const easeInOut = (value: number) => {
   const p = clamp01(value);
@@ -196,16 +230,16 @@ function cover(
 }
 
 /**
- * Partículas cinematográficas do HTML personalizado.
- * Mantém os mesmos 45 pontos, cor, distribuição e velocidades do protótipo.
- * A área virtual 1280x720 é escalada para qualquer resolução do vídeo.
+ * Partículas cinematográficas douradas do documento HTML (`rgba(255,220,160,.45)`).
+ * Mantém os mesmos 45 pontos, distribuição e velocidades do protótipo, escalados
+ * da área virtual 1280x720 para qualquer resolução do vídeo.
  */
 function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, height: number, time: number) {
   const scaleX = width / 1280;
   const scaleY = height / 720;
   const radiusScale = Math.min(scaleX, scaleY);
   ctx.save();
-  ctx.fillStyle = "rgba(175,180,185,.38)";
+  ctx.fillStyle = "rgba(255,220,160,.45)";
   for (let i = 0; i < CINEMATIC_PARTICLE_COUNT; i++) {
     const px = ((i * 197 + time * (6 + i % 7)) % 1280) * scaleX;
     const py = (720 - ((i * 89 + time * (10 + i % 11)) % 720)) * scaleY;
@@ -217,9 +251,10 @@ function drawCinematicParticles(ctx: CanvasRenderingContext2D, width: number, he
 }
 
 function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, strength: number) {
+  const outerRadius = Math.max(width, height) * 0.65;
   const gradient = ctx.createRadialGradient(
     width / 2, height / 2, height * 0.3,
-    width / 2, height / 2, height * 0.65
+    width / 2, height / 2, outerRadius
   );
   gradient.addColorStop(0, "rgba(0,0,0,0)");
   gradient.addColorStop(1, `rgba(0,0,0,${strength})`);
@@ -227,18 +262,21 @@ function vignette(ctx: CanvasRenderingContext2D, width: number, height: number, 
   ctx.fillRect(0, 0, width, height);
 }
 
-function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number, progress: number) {
-  const length = 60 * scale * easeInOut(progress / 0.45);
-  const insetX = 60 * (width / 1280);
-  const insetY = 36 * (height / 720);
+function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: number, scale: number, slideTime: number) {
+  const scaleX = width / 1280;
+  const scaleY = height / 720;
+  const length = 60 * scale * easeInOut(clamp01(slideTime / 0.45));
+  const insetX = 60 * scaleX;
+  const topY = 36 * scaleY;
+  const bottomY = height - 56 * scaleY;
   ctx.save();
-  ctx.strokeStyle = "#C4472F";
+  ctx.strokeStyle = "#c4472f";
   ctx.lineWidth = 3 * scale;
   for (const [x, y, sx, sy] of [
-    [insetX, insetY, 1, 1],
-    [width - insetX, insetY, -1, 1],
-    [insetX, height - insetY, 1, -1],
-    [width - insetX, height - insetY, -1, -1],
+    [insetX, topY, 1, 1],
+    [width - insetX, topY, -1, 1],
+    [insetX, bottomY, 1, -1],
+    [width - insetX, bottomY, -1, -1],
   ]) {
     ctx.beginPath();
     ctx.moveTo(x + length * sx, y);
@@ -249,11 +287,67 @@ function drawPaperCorners(ctx: CanvasRenderingContext2D, width: number, height: 
   ctx.restore();
 }
 
+function drawSlideTitles(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  title: string,
+  subtitle: string,
+  slideTime: number,
+  px: number,
+  py: number,
+  darkText: boolean
+) {
+  const cleanTitle = title.trim();
+  const cleanSub = subtitle.trim();
+  if (!cleanTitle && !cleanSub) return;
+
+  const scaleX = width / 1280;
+  const scaleY = height / 720;
+  const scale = Math.min(scaleX, scaleY);
+  const a = easeInOut(clamp01((slideTime - 0.3) / 0.35));
+  if (a <= 0.001) return;
+
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.translate(px - (1 - a) * 40 * scaleX, py);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = darkText ? "#1d1a16" : "#f3ede0";
+  ctx.shadowColor = darkText ? "transparent" : "rgba(0,0,0,.9)";
+  ctx.shadowBlur = darkText ? 0 : 14 * scale;
+
+  const titleSize = Math.round(46 * scale);
+  ctx.font = `500 ${titleSize}px "Cormorant Garamond", Georgia, serif`;
+  if ("letterSpacing" in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(3 * scale).toFixed(2)}px`;
+  }
+  if (cleanTitle) {
+    ctx.fillText(cleanTitle.toLocaleUpperCase(), 0, 0, Math.round(900 * scaleX));
+  }
+
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = darkText ? "#c4472f" : "#c9a96a";
+  ctx.fillRect(0, 16 * scaleY, 140 * scaleX * a, Math.max(1.5, 2 * scaleY));
+
+  if (cleanSub) {
+    const subSize = Math.round(20 * scale);
+    ctx.fillStyle = darkText ? "#1d1a16" : "#f3ede0";
+    ctx.shadowColor = darkText ? "transparent" : "rgba(0,0,0,.9)";
+    ctx.shadowBlur = darkText ? 0 : 14 * scale;
+    ctx.font = `500 ${subSize}px system-ui, sans-serif`;
+    if ("letterSpacing" in ctx) {
+      (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(6 * scale).toFixed(2)}px`;
+    }
+    ctx.fillText(cleanSub.toLocaleUpperCase(), 0, 48 * scaleY, Math.round(900 * scaleX));
+  }
+  ctx.restore();
+}
 
 /**
- * Recria as três composições de slides do protótipo HTML, adaptando-as
- * a qualquer proporção de vídeo e ao relógio global do Hybrid Video Engine.
- * Inclui as partículas decorativas do slide cinema; não adiciona títulos fora da narração sincronizada.
+ * Recria fielmente as três composições de slides do documento HTML (`cinema`, `moldura`, `papel`),
+ * adaptadas para qualquer proporção de vídeo (16:9, 9:16, 1:1) e qualidade de exportação.
  */
 export function drawCinematicSlide(
   ctx: CanvasRenderingContext2D,
@@ -275,9 +369,9 @@ export function drawCinematicSlide(
   const scaleX = width / 1280;
   const scaleY = height / 720;
   const scale = Math.min(scaleX, scaleY);
+  const slideTime = Math.max(0, options.slideTime ?? progress * CINEMATIC_SLIDE_SECONDS);
+  const useHtmlMode = options.presentationMode !== "loop";
 
-  // Movimentos adicionais só entram quando o utilizador escolhe explicitamente
-  // um efeito de câmara; o modo automático reproduz os movimentos nativos do HTML.
   const eased = easeInOut(progress);
   const pulse = Math.sin(progress * Math.PI);
   const travelX = width * intensity * 0.12;
@@ -305,10 +399,15 @@ export function drawCinematicSlide(
   ctx.imageSmoothingQuality = "high";
 
   if (composition === "cinema") {
-    const cinemaZoomProgress = getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * 8);
-    const focusX = alternating ? 0.9 - 0.8 * cinemaZoomProgress : 0.1 + 0.8 * cinemaZoomProgress;
-    // Amplitude mais discreta para tornar o movimento legível, sem parecer um salto.
-    const imageZoom = (1.02 + 0.035 * speed * cinemaZoomProgress) * extraZoom;
+    const cinemaProgress = useHtmlMode
+      ? progress
+      : getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * 8);
+    const cinemaDir = alternating ? 1 - cinemaProgress : cinemaProgress;
+    const focusX = alternating ? 0.9 - 0.8 * cinemaProgress : 0.1 + 0.8 * cinemaProgress;
+    const imageZoom = useHtmlMode
+      ? (1.02 + 0.14 * speed * cinemaDir) * extraZoom
+      : (1.02 + 0.035 * speed * cinemaProgress) * extraZoom;
+
     ctx.save();
     ctx.translate(width / 2 + offsetX, height / 2 + offsetY);
     ctx.rotate(rotation);
@@ -319,19 +418,21 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, width, 36 * scaleY);
     ctx.fillRect(0, height - 36 * scaleY, width, 36 * scaleY);
-    drawCinematicParticles(ctx, width, height, Math.max(0, options.particleTime ?? 0) * 4);
+    drawCinematicParticles(ctx, width, height, Math.max(0, options.particleTime ?? slideTime) * 4);
+    if (options.title || options.subtitle) {
+      drawSlideTitles(ctx, width, height, options.title || "", options.subtitle || "", slideTime, 70 * scaleX, height - 175 * scaleY, false);
+    }
   } else if (composition === "moldura") {
     ctx.save();
     ctx.filter = "blur(18px) brightness(.3) grayscale(.7)";
-    cover(ctx, image, imageWidth, imageHeight, -40 * scaleX, -40 * scaleY, width + 80 * scaleX, height + 80 * scaleY, 1.1);
+    cover(ctx, image, imageWidth, imageHeight, -40 * scaleX, -40 * scaleY, width + 80 * scaleX, height + 80 * scaleY, 1.1, 0.5, 0.5);
     ctx.filter = "none";
     ctx.restore();
     vignette(ctx, width, height, 0.8);
 
-    // Fase 1: a moldura cresce uma única vez. Fase 2: fica fixa enquanto
-    // apenas a imagem interna continua a aproximar-se, sem qualquer recuo no loop.
-    const frameMotion = smootherStep(clamp01(options.frameProgress ?? progress));
-    const innerZoomMotion = smootherStep(clamp01(options.imageZoomProgress ?? progress));
+    const frameMotion = useHtmlMode
+      ? progress
+      : smootherStep(clamp01(options.frameProgress ?? progress));
     const frameScale = 0.9 + 0.08 * speed * frameMotion;
     const frameWidth = 900 * scaleX * frameScale;
     const frameHeight = 500 * scaleY * frameScale;
@@ -344,9 +445,14 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#eee";
     ctx.fillRect(left - 8 * scaleX, top - 8 * scaleY, frameWidth + 16 * scaleX, frameHeight + 16 * scaleY);
     ctx.shadowColor = "transparent";
-    const innerImageZoom = (1.02 + 0.14 * innerZoomMotion) * extraZoom;
+    const innerImageZoom = useHtmlMode
+      ? (1.02 + 0.1 * speed * dir) * extraZoom
+      : (1.02 + 0.14 * smootherStep(clamp01(options.imageZoomProgress ?? progress))) * extraZoom;
     cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
     ctx.restore();
+    if (options.title || options.subtitle) {
+      drawSlideTitles(ctx, width, height, options.title || "", options.subtitle || "", slideTime, 70 * scaleX, 80 * scaleY, false);
+    }
   } else {
     ctx.fillStyle = "#f2f0ec";
     ctx.fillRect(0, 0, width, height);
@@ -366,7 +472,10 @@ export function drawCinematicSlide(
     cover(ctx, image, imageWidth, imageHeight, -paperWidth / 2, -paperHeight / 2, paperWidth, paperHeight, (1.01 + 0.08 * speed * dir) * extraZoom, 0.5, 0.5);
     ctx.restore();
 
-    drawPaperCorners(ctx, width, height, scale, options.slideTime ?? 0);
+    drawPaperCorners(ctx, width, height, scale, slideTime);
+    if (options.title || options.subtitle) {
+      drawSlideTitles(ctx, width, height, options.title || "", options.subtitle || "", slideTime, 90 * scaleX, height - 90 * scaleY, true);
+    }
   }
 
   if (motion === "light-sweep") {
@@ -377,6 +486,109 @@ export function drawCinematicSlide(
     sweep.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = sweep;
     ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
+}
+
+function drawFlare(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  y: number,
+  cx: number,
+  alpha: number
+) {
+  const scaleX = width / 1280;
+  const scaleY = height / 720;
+  const halfSpan = 500 * scaleX;
+  const gr = ctx.createLinearGradient(cx - halfSpan, 0, cx + halfSpan, 0);
+  gr.addColorStop(0, "rgba(120,170,255,0)");
+  gr.addColorStop(0.5, `rgba(210,230,255,${alpha})`);
+  gr.addColorStop(1, "rgba(120,170,255,0)");
+  ctx.save();
+  ctx.fillStyle = gr;
+  ctx.fillRect(cx - halfSpan, y - 3 * scaleY, halfSpan * 2, 6 * scaleY);
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(cx - halfSpan, y - 16 * scaleY, halfSpan * 2, 32 * scaleY);
+  ctx.restore();
+}
+
+/**
+ * Transições cinematográficas exatas do documento HTML (`empurrar`, `circulo`, `dourado`, `feixe`).
+ * Assume que o slide que sai já foi desenhado em `ctx` e o novo slide está em `incomingCanvas`.
+ */
+export function drawCinematicTransition(
+  ctx: CanvasRenderingContext2D,
+  incomingCanvas: CanvasImageSource,
+  transition: CinematicSlideTransition,
+  rawProgress: number
+) {
+  if (transition === "none") {
+    ctx.drawImage(incomingCanvas, 0, 0, ctx.canvas.width, ctx.canvas.height);
+    return;
+  }
+
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  const scaleX = width / 1280;
+  const scale = Math.min(scaleX, height / 720);
+  const p = clamp01(rawProgress);
+  const e = easeInOut(p);
+
+  ctx.save();
+  if (transition === "empurrar") {
+    ctx.drawImage(incomingCanvas, width * (1 - e), 0, width, height);
+  } else if (transition === "circulo") {
+    const maxRadius = Math.hypot(width / 2, height / 2) * 1.03;
+    const radius = e * maxRadius;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(incomingCanvas, 0, 0, width, height);
+    ctx.restore();
+    if (p < 1) {
+      ctx.lineWidth = 14 * scale * (1 - e);
+      ctx.strokeStyle = "#111";
+      ctx.beginPath();
+      ctx.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (transition === "dourado") {
+    if (p > 0.5) {
+      ctx.drawImage(incomingCanvas, 0, 0, width, height);
+    }
+    const cx = -500 * scaleX + e * (width + 1000 * scaleX);
+    const alpha = Math.sin(Math.PI * p);
+    const halfBeam = 450 * scaleX;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.transform(1, 0, 0.25, 1, -90 * scaleX, 0);
+    const gr = ctx.createLinearGradient(cx - halfBeam, 0, cx + halfBeam, 0);
+    gr.addColorStop(0, "rgba(255,190,70,0)");
+    gr.addColorStop(0.5, `rgba(255,235,160,${alpha})`);
+    gr.addColorStop(1, "rgba(255,190,70,0)");
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - halfBeam, 0, halfBeam * 2, height);
+    ctx.restore();
+  } else {
+    // feixe: escurece, passa a linha de luz azul-prateada, revela
+    ctx.fillStyle = `rgba(0,0,0,${Math.min(1, p * 2.2)})`;
+    ctx.fillRect(0, 0, width, height);
+    if (p > 0.5) {
+      ctx.save();
+      ctx.globalAlpha = easeInOut((p - 0.5) * 2);
+      ctx.drawImage(incomingCanvas, 0, 0, width, height);
+      ctx.restore();
+    }
+    drawFlare(
+      ctx,
+      width,
+      height,
+      height / 2,
+      -300 * scaleX + e * (width + 600 * scaleX),
+      Math.sin(Math.PI * p)
+    );
   }
   ctx.restore();
 }
