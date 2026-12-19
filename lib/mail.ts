@@ -100,7 +100,7 @@ export async function sendMailboxMessage(admin: SupabaseClient, params: {
     from: box.display_name ? `${sanitizeHeaderField(box.display_name)} <${box.address}>` : box.address,
     to, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}),
     subject, text, html: plainTextToHtml(text),
-    ...(params.replyTo && isValidEmailAddress(params.replyTo) ? { replyTo: params.replyTo } : {}),
+    replyTo: box.address,
     ...(Object.keys(headers).length ? { headers } : {}),
   });
   if (error || !data?.id) throw new Error(error?.message ?? "EMAIL_SEND_FAILED");
@@ -110,7 +110,7 @@ export async function sendMailboxMessage(admin: SupabaseClient, params: {
     mailbox_id: box.id, provider_message_id: `sent:${data.id}`,
     direction:"outbound", folder:"sent", is_read:true,
     from_email:box.address, from_name:box.display_name || box.address.split("@")[0],
-    to_emails:to, cc_emails:cc, bcc_emails:bcc, reply_to:params.replyTo ?? box.address,
+    to_emails:to, cc_emails:cc, bcc_emails:bcc, reply_to:box.address,
     subject, text_body:text, html_body:plainTextToHtml(text),
     in_reply_to:params.inReplyTo ?? null, received_at:now,
   }).select("*").single();
