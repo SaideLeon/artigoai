@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertCircle, Captions, Check, CheckCircle2, Clipboard, Clock3, Download, FileArchive, FileAudio,
+  AlertCircle, Captions, Check, CheckCircle2, ChevronDown, Clipboard, Clock3, Copy, Download, FileArchive, FileAudio,
   Film, Image as ImageIcon, Loader2, Maximize2, Minimize2, Mic, Monitor, Music, Palette, Pause, Pencil, Play,
   RefreshCw, RotateCcw, Settings, SlidersHorizontal, Trash2, Smartphone, Sparkles, Square, Type, Upload,
   Video, Volume2, VolumeX, X, Tv,
@@ -52,6 +52,22 @@ function getDirectorRunId(): number {
   return Date.now();
 }
 
+function appendCacheBust(url: string): string {
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}v=${Date.now()}`;
+}
+
+function getImageFormatPromptDescription(format: VideoFormat, quality: ExportQuality = "1080p"): string {
+  const dims = getVideoDimensions(format, quality);
+  if (format === "horizontal") {
+    return `Formato da imagem: horizontal widescreen ${dims.aspectLabel} (orientação paisagem), dimensões recomendadas ${dims.imgW}×${dims.imgH} px ou ${dims.W}×${dims.H} px.`;
+  }
+  if (format === "square") {
+    return `Formato da imagem: quadrado ${dims.aspectLabel}, dimensões recomendadas ${dims.imgW}×${dims.imgH} px ou ${dims.W}×${dims.H} px.`;
+  }
+  return `Formato da imagem: vertical ${dims.aspectLabel} (orientação retrato), dimensões recomendadas ${dims.imgW}×${dims.imgH} px ou ${dims.W}×${dims.H} px.`;
+}
+
 function formatSceneImagePrompt(
   scene: Scene,
   format: VideoFormat,
@@ -60,6 +76,92 @@ function formatSceneImagePrompt(
 ): string {
   const activeDims = getVideoDimensions(format);
   return `${scene.imagePrompt || scene.visualGoal}. Estilo visual: ${getImageStyle(imageStyle).description}. ${activeDims.promptDesc}, composição clara, sem texto, sem letras, sem logótipos. ${notes}`;
+}
+
+function formatCopyableSceneImagePrompt(
+  scene: Scene,
+  format: VideoFormat,
+  quality: ExportQuality,
+  imageStyle: ImageStyleId,
+  notes: string
+): string {
+  const basePrompt = (scene.imagePrompt || scene.visualGoal || "").trim().replace(/\.+$/, "");
+  const styleDesc = getImageStyle(imageStyle).description;
+  const formatDesc = getImageFormatPromptDescription(format, quality);
+  const cleanNotes = notes.trim();
+  return [
+    basePrompt ? `${basePrompt}.` : "",
+    `Estilo visual: ${styleDesc}.`,
+    formatDesc,
+    "Composição clara e nítida, sem texto, sem letras, sem legendas, sem marcas d'água e sem logótipos.",
+    cleanNotes,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function getCameraMotionLabel(motion?: Scene["cameraMotion"] | "auto"): string {
+  switch (motion) {
+    case "tilt": return "Tilt";
+    case "tracking": return "Tracking";
+    case "diagonal": return "Diagonal";
+    case "parallax": return "Parallax";
+    case "light-sweep": return "Light sweep";
+    case "zoom": return "Zoom";
+    default: return "Zoom";
+  }
+}
+
+function getEnvironmentEffectLabel(effect?: Scene["environmentEffect"] | "auto"): string | null {
+  switch (effect) {
+    case "rain": return "Chuva";
+    case "snow": return "Neve";
+    case "smoke": return "Fumo";
+    default: return null;
+  }
+}
+
+function getCompositionLabel(composition?: Scene["imageCompositionOverride"]): string {
+  switch (composition) {
+    case "cinema": return "Cinema";
+    case "moldura": return "Moldura";
+    case "papel": return "Papel";
+    default: return "Auto";
+  }
+}
+
+function getTransitionLabel(transition?: Scene["slideTransitionOverride"]): string {
+  switch (transition) {
+    case "none": return "Corte";
+    case "feixe": return "Feixe";
+    case "dourado": return "Dourado";
+    case "empurrar": return "Empurrar";
+    case "circulo": return "Círculo";
+    default: return "Auto";
+  }
+}
+
+async function copyTextWithFallback(text: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fallback abaixo para iframes ou WebViews com permissão restrita.
+    }
+  }
+  const helper = document.createElement("textarea");
+  helper.value = text;
+  helper.setAttribute("readonly", "true");
+  helper.style.position = "fixed";
+  helper.style.opacity = "0";
+  document.body.appendChild(helper);
+  helper.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(helper);
+  if (!ok) {
+    throw new Error("Não foi possível copiar automaticamente.");
+  }
 }
 
 type Scene = {
@@ -587,6 +689,7 @@ export default function HybridVideoWorkspace({
   const [imageGenerationPaused, setImageGenerationPaused] = useState(false);
   const [copiedImagePromptSceneId, setCopiedImagePromptSceneId] = useState<string | null>(null);
   const [uploadingImageSceneId, setUploadingImageSceneId] = useState<string | null>(null);
+  const [expandedSceneSettings, setExpandedSceneSettings] = useState<Record<string, boolean>>({});
   const [deletingSavedImages, setDeletingSavedImages] = useState(false);
   const [confirmDeleteImagesOpen, setConfirmDeleteImagesOpen] = useState(false);
   const [voicePromptSceneId, setVoicePromptSceneId] = useState<string | null>(null);
@@ -1959,25 +2062,79 @@ export default function HybridVideoWorkspace({
     return formatSceneImagePrompt(scene, formatOverride ?? videoFormatRef.current, imageStyle, notes);
   }
 
-  async function copySceneImagePrompt(scene: Scene) {
+  async function copySceneImagePrompt(scene: Scene, sceneNumber?: number) {
     try {
-      await navigator.clipboard.writeText(buildSceneImagePrompt(scene));
+      const promptWithFormat = formatCopyableSceneImagePrompt(
+        scene,
+        videoFormatRef.current,
+        exportQualityRef.current,
+        imageStyle,
+        notes
+      );
+      await copyTextWithFallback(promptWithFormat);
+      const dims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
       setCopiedImagePromptSceneId(scene.id);
       window.setTimeout(() => setCopiedImagePromptSceneId(current => current === scene.id ? null : current), 2200);
-      setStatus(`Prompt da cena ${scene.id} copiado. Gere a imagem num serviço externo e envie-a nesta mesma cena.`);
+      setStatus(
+        `Prompt ${sceneNumber ? `da cena ${sceneNumber}` : `da cena ${scene.id}`} copiado com formato ${dims.aspectLabel} (${dims.imgW}×${dims.imgH} px).`
+      );
     } catch {
       setError("Não foi possível copiar automaticamente. Selecione e copie o prompt apresentado.");
     }
   }
 
-  async function uploadExternalSceneImage(scene: Scene, file: File) {
-    if (!videoIdRef.current) {
-      setError("Guarde primeiro o projeto antes de enviar uma imagem externa.");
+  async function uploadExternalSceneImage(scene: Scene, file: File, sceneNumber?: number) {
+    const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      setError("Formato não suportado. Selecione uma imagem PNG, JPG ou WebP.");
       return;
     }
+    if (file.size === 0 || file.size > 4 * 1024 * 1024) {
+      setError("A imagem selecionada está vazia ou excede o limite de 4 MB.");
+      return;
+    }
+
     setUploadingImageSceneId(scene.id);
     setError("");
+    const activeDims = getVideoDimensions(videoFormatRef.current, exportQualityRef.current);
+
+    const applyLoadedImage = async (resolvedUrl: string, notice: string, savedToCloud: boolean) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = resolvedUrl;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("A imagem foi recebida, mas não foi possível carregá-la no editor."));
+      });
+      if (isRenderedImageSolidBlack(img)) throw new Error("A imagem enviada está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
+      const nextScenes = scenesRef.current.map(item => item.id === scene.id
+        ? { ...item, engine: "image" as const, imageUrl: resolvedUrl, imageStatus: "ready" as const, imagePauseReason: undefined }
+        : item);
+      scenesRef.current = nextScenes;
+      setScenes(nextScenes);
+      setImageProgress(current => ({
+        done: nextScenes.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
+        total: Math.max(current.total, nextScenes.filter(item => item.engine === "image").length),
+      }));
+      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
+      setStatus(notice);
+      if (savedToCloud) setProjectSaveState("saved");
+    };
+
     try {
+      const label = sceneNumber ? `cena ${sceneNumber}` : `cena ${scene.id}`;
+      if (!videoIdRef.current) {
+        const localUrl = URL.createObjectURL(file);
+        await applyLoadedImage(
+          localUrl,
+          `Imagem do dispositivo aplicada localmente à ${label}. Guarde o projeto para sincronizar na nuvem.`,
+          false
+        );
+        return;
+      }
+
       const form = new FormData();
       form.set("file", file);
       form.set("videoId", videoIdRef.current);
@@ -1992,32 +2149,14 @@ export default function HybridVideoWorkspace({
       }
 
       invalidateAllHybridVideoCache(videoIdRef.current);
-      const uploadedImageUrl = parsed.data.url;
-      const activeDims = getVideoDimensions(videoFormatRef.current);
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.src = uploadedImageUrl;
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error("A imagem foi guardada, mas não foi possível carregá-la no editor."));
-      });
-      if (isRenderedImageSolidBlack(img)) throw new Error("A imagem enviada está totalmente preta.");
-      imageRefs.current[scene.id] = img;
-      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, activeDims.W, activeDims.H);
-      const nextScenes = scenesRef.current.map(item => item.id === scene.id
-        ? { ...item, engine: "image" as const, imageUrl: uploadedImageUrl, imageStatus: "ready" as const, imagePauseReason: undefined }
-        : item);
-      scenesRef.current = nextScenes;
-      setScenes(nextScenes);
-      setImageProgress(current => ({
-        done: nextScenes.filter(item => item.engine === "image" && item.imageStatus === "ready").length,
-        total: Math.max(current.total, nextScenes.filter(item => item.engine === "image").length),
-      }));
-      requestAnimationFrame(() => renderFrame(audioRef.current?.currentTime ?? 0));
-      setStatus(`Imagem externa aplicada à cena ${scene.id}. O projeto já pode continuar a ser editado e exportado.`);
-      setProjectSaveState("saved");
+      const bustedUrl = appendCacheBust(parsed.data.url);
+      await applyLoadedImage(
+        bustedUrl,
+        `Imagem atualizada na ${label} a partir do dispositivo.`,
+        true
+      );
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "Falha ao enviar imagem externa.");
+      setError(uploadError instanceof Error ? uploadError.message : "Falha ao enviar imagem do dispositivo.");
     } finally {
       setUploadingImageSceneId(current => current === scene.id ? null : current);
     }
@@ -3210,19 +3349,20 @@ export default function HybridVideoWorkspace({
                   </div>
                 </div>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
                 <div>
-                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    Biblioteca de imagens ({scenes.filter((s) => s.imagePrompt || s.imageStatus).length})
+                  <h3 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                    Biblioteca de imagens
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Revê, dita por voz ou reimagina cada cena com o Diretor Visual.
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {scenes.filter((s) => s.imagePrompt || s.imageStatus).length} cenas
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    {imageProgress.done}/{imageProgress.total} processadas
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    Formato {canvasDims.aspectLabel} ({canvasDims.imgW}×{canvasDims.imgH})
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                    {imageProgress.done}/{imageProgress.total} processadas
-                  </span>
                   {scenes.some(
                     (s) =>
                       s.engine === "image" &&
@@ -3235,7 +3375,7 @@ export default function HybridVideoWorkspace({
                       type="button"
                       onClick={() => void continueImageGeneration()}
                       disabled={imageQueueBusy || busy}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${imageQueueBusy ? "animate-spin" : ""}`} />
                       <span>Continuar pendentes</span>
@@ -3245,11 +3385,11 @@ export default function HybridVideoWorkspace({
                     type="button"
                     onClick={() => setConfirmDeleteImagesOpen(true)}
                     disabled={deletingSavedImages || imageQueueBusy || busy || exporting}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+                    className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-950/70"
                     title="Elimina todas as imagens persistidas dos projetos de vídeo desta conta"
                   >
                     {deletingSavedImages ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
-                    {deletingSavedImages ? "A eliminar…" : "Excluir imagens guardadas"}
+                    <span>{deletingSavedImages ? "A eliminar…" : "Excluir guardadas"}</span>
                   </button>
                   <button
                     type="button"
@@ -3257,7 +3397,7 @@ export default function HybridVideoWorkspace({
                       setVisualTab("preview");
                       setEditorTab("video");
                     }}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="shrink-0 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     Voltar ao leitor
                   </button>
@@ -3265,260 +3405,432 @@ export default function HybridVideoWorkspace({
               </div>
 
               {scenes.some((scene) => scene.imagePrompt || scene.imageStatus) ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                   {scenes
                     .filter((scene) => scene.imagePrompt || scene.imageStatus)
-                    .map((scene, index) => (
-                      <article
-                        key={scene.id}
-                        className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/60"
-                      >
-                        <div className={`relative ${canvasDims.aspectClass} bg-slate-900`}>
-                          {scene.imageUrl ? (
-                            <img
-                              src={scene.imageUrl}
-                              alt={`Imagem da cena ${index + 1}`}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-xs text-slate-400">
-                              {scene.imageStatus === "generating" ? (
-                                <Loader2 className="h-6 w-6 animate-spin" />
-                              ) : (
-                                <ImageIcon className="h-7 w-7" />
-                              )}
-                              <span>
-                                {scene.imageStatus === "error"
-                                  ? "Falha na geração"
-                                  : scene.imageStatus === "generating"
-                                  ? "A gerar imagem…"
-                                  : "Na fila"}
-                              </span>
-                            </div>
-                          )}
-                          <span
-                            className={
-                              "absolute left-2 top-2 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase " +
-                              (scene.imageStatus === "ready"
-                                ? "bg-emerald-600 text-white"
-                                : scene.imageStatus === "error"
-                                ? "bg-rose-600 text-white"
-                                : "bg-amber-400 text-slate-950")
-                            }
-                          >
-                            {scene.imageStatus === "ready"
-                              ? "Pronta"
-                              : scene.imageStatus === "error"
-                              ? "Erro"
-                              : scene.imageStatus === "generating"
-                              ? "Gerando"
-                              : "Na fila"}
-                          </span>
-                        </div>
-                        <div className="space-y-2 p-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                              Cena {index + 1} · {stamp(scene.startTime)}–{stamp(scene.endTime)}
-                            </p>
-                            <div className="flex gap-1">
-                              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950 dark:text-sky-300">
-                                {(scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus" ? "zoom" : scene.cameraMotion || "zoom"}
-                              </span>
-                              {scene.environmentEffect && scene.environmentEffect !== "none" && (scene.environmentEffect as string) !== "dust" && (scene.environmentEffect as string) !== "fog" && (
-                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                                  {scene.environmentEffect}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="space-y-2 rounded-lg border border-slate-200 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-900/70">
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">Movimento da imagem</p>
-                              <span className="text-[9px] text-slate-500 dark:text-slate-400">Diretor automático por padrão</span>
-                            </div>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Efeito de câmara
-                              <select
-                                value={scene.cameraMotionOverride || "auto"}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  cameraMotionOverride: event.target.value as Scene["cameraMotionOverride"],
-                                  cameraIntensityOverride: event.target.value === "auto" ? undefined : scene.cameraIntensityOverride,
-                                })}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              >
-                                <option value="auto">Automático — decisão do diretor</option>
-                                <option value="zoom">Zoom cinematográfico</option>
-                                <option value="tilt">Tilt — inclinação vertical</option>
-                                <option value="tracking">Tracking — aproximação dinâmica</option>
-                                <option value="diagonal">Movimento diagonal</option>
-                                <option value="parallax">Parallax — profundidade simulada</option>
-                                <option value="light-sweep">Light sweep — passagem de luz</option>
-                              </select>
-                            </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Intensidade do movimento
-                              <input
-                                type="range"
-                                min="0.15"
-                                max="0.65"
-                                step="0.05"
-                                value={scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  cameraIntensityOverride: Number(event.target.value),
-                                })}
-                                className="mt-1 w-full accent-indigo-600"
+                    .map((scene, index) => {
+                      const sceneNumber = index + 1;
+                      const isExpanded = Boolean(expandedSceneSettings[scene.id]);
+                      const isUploading = uploadingImageSceneId === scene.id;
+                      const isCopied = copiedImagePromptSceneId === scene.id;
+                      const isGenerating = scene.imageStatus === "generating";
+                      const rawMotion =
+                        scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
+                          ? scene.cameraMotionOverride
+                          : (scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus"
+                          ? "zoom"
+                          : scene.cameraMotion || "zoom";
+                      const rawEffect =
+                        scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
+                          ? scene.environmentEffectOverride
+                          : scene.environmentEffect || "none";
+                      const effectLabel = getEnvironmentEffectLabel(rawEffect);
+                      const motionLabel = getCameraMotionLabel(rawMotion);
+                      const compLabel = getCompositionLabel(scene.imageCompositionOverride);
+                      const trLabel = getTransitionLabel(scene.slideTransitionOverride);
+                      const durationSec = Math.max(0, scene.endTime - scene.startTime);
+                      const statusLabel =
+                        scene.imageStatus === "ready"
+                          ? "Pronta"
+                          : scene.imageStatus === "error"
+                          ? "Erro"
+                          : scene.imageStatus === "generating"
+                          ? "A gerar"
+                          : "Na fila";
+
+                      return (
+                        <article
+                          key={scene.id}
+                          className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+                        >
+                          {/* Pré-visualização da imagem com scrim e atalho rápido para upload */}
+                          <div className={`relative overflow-hidden ${canvasDims.aspectClass} bg-slate-900`}>
+                            {scene.imageUrl ? (
+                              <img
+                                src={scene.imageUrl}
+                                alt={`Imagem da cena ${sceneNumber}`}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                               />
-                              <span className="mt-0.5 block text-right font-mono text-[10px] text-slate-500">
-                                {Math.round((scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3) * 100)}%
+                            ) : (
+                              <div className="flex h-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-800 to-slate-950 p-4 text-center text-xs text-slate-300">
+                                {isGenerating ? (
+                                  <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
+                                ) : (
+                                  <ImageIcon className="h-7 w-7 text-slate-500" />
+                                )}
+                                <span className="font-medium">
+                                  {scene.imageStatus === "error"
+                                    ? "Falha na geração"
+                                    : isGenerating
+                                    ? "A gerar imagem…"
+                                    : "Aguardando imagem"}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Scrim inferior legível (WCAG) */}
+                            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+
+                            <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white">
+                                {scene.imageStatus === "ready" ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                                ) : scene.imageStatus === "error" ? (
+                                  <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+                                ) : isGenerating ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-300" />
+                                ) : (
+                                  <Clock3 className="h-3.5 w-3.5 text-amber-300" />
+                                )}
+                                <span>{statusLabel}</span>
                               </span>
-                            </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Efeito ambiental
-                              <select
-                                value={scene.environmentEffectOverride || "auto"}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  environmentEffectOverride: event.target.value as Scene["environmentEffectOverride"],
-                                  environmentIntensityOverride: event.target.value === "auto" ? undefined : event.target.value === "none" ? 0 : (scene.environmentIntensityOverride ?? scene.environmentIntensity ?? 0.2),
-                                })}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+
+                              <label
+                                title="Atualizar imagem enviando um ficheiro PNG, JPG ou WebP do dispositivo (máx. 4 MB)"
+                                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-[11px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-slate-950/90 ${
+                                  isUploading || busy || exporting ? "pointer-events-none opacity-60" : ""
+                                }`}
                               >
-                                <option value="auto">Automático — decisão do diretor</option>
-                                <option value="none">Sem efeito ambiental</option>
-                                <option value="rain">Chuva</option>
-                                <option value="snow">Neve</option>
-                                <option value="smoke">Fumo</option>
-                              </select>
-                            </label>
-                            <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400">
-                              A escolha manual substitui apenas o efeito desta cena. Seleciona “Automático” para recuperar a decisão original do diretor.
-                            </p>
+                                {isUploading ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Upload className="h-3.5 w-3.5" />
+                                )}
+                                <span>{isUploading ? "A enviar…" : scene.imageUrl ? "Trocar foto" : "Enviar foto"}</span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp"
+                                  className="sr-only"
+                                  disabled={isUploading || busy || exporting}
+                                  onChange={(event) => {
+                                    const file = event.currentTarget.files?.[0];
+                                    event.currentTarget.value = "";
+                                    if (file) void uploadExternalSceneImage(scene, file, sceneNumber);
+                                  }}
+                                />
+                              </label>
+                            </div>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white/80 p-2.5 dark:border-slate-700 dark:bg-slate-900/70 sm:grid-cols-2">
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Composição cinematográfica
-                              <select
-                                value={scene.imageCompositionOverride || "auto"}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  imageCompositionOverride: event.target.value as Scene["imageCompositionOverride"],
-                                })}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              >
-                                <option value="auto">Automática — alterna Cinema / Moldura / Papel</option>
-                                <option value="cinema">Cinema — ecrã inteiro</option>
-                                <option value="moldura">Moldura — moldura escura desfocada</option>
-                                <option value="papel">Papel — papel claro com cantoneiras</option>
-                              </select>
-                            </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Transição do slide
-                              <select
-                                value={scene.slideTransitionOverride || "auto"}
-                                onChange={(event) => updateSceneById(scene.id, {
-                                  slideTransitionOverride: event.target.value as Scene["slideTransitionOverride"],
-                                })}
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              >
-                                <option value="auto">Automática — Feixe / Dourado / Empurrar / Círculo</option>
-                                <option value="none">Nenhuma (corte direto)</option>
-                                <option value="feixe">Feixe luminoso</option>
-                                <option value="dourado">Dourado (luz lateral)</option>
-                                <option value="empurrar">Empurrar (deslize)</option>
-                                <option value="circulo">Círculo (íris)</option>
-                              </select>
-                            </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Título do slide (opcional)
-                              <input
-                                type="text"
-                                value={scene.slideTitle || ""}
-                                onChange={(event) => updateSceneById(scene.id, { slideTitle: event.target.value })}
-                                placeholder="Ex.: Capítulo I"
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              />
-                            </label>
-                            <label className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              Subtítulo do slide (opcional)
-                              <input
-                                type="text"
-                                value={scene.slideSubtitle || ""}
-                                onChange={(event) => updateSceneById(scene.id, { slideSubtitle: event.target.value })}
-                                placeholder="Ex.: A origem da história"
-                                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                              />
-                            </label>
-                            <p className="text-[9px] leading-relaxed text-slate-500 dark:text-slate-400 sm:col-span-2">
-                              Apresentação cinematográfica fiel ao modo de slides: alternância automática entre Cinema, Moldura e Papel, movimento contínuo com arranque suave, partículas douradas no modo Cinema, transições de 0,45s (Feixe, Dourado, Empurrar e Círculo) e fade inicial/final.
+                          {/* Metadados limpos (sem pills) */}
+                          <div className="flex flex-1 flex-col p-4">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                                Cena {sceneNumber}
+                              </h4>
+                              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                {stamp(scene.startTime)}–{stamp(scene.endTime)} · {durationSec.toFixed(1).replace(".", ",")}s
+                              </span>
+                            </div>
+
+                            <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                              {motionLabel}
+                              {effectLabel ? ` · ${effectLabel}` : ""}
+                              {` · ${compLabel}`}
+                              {` · ${canvasDims.aspectLabel}`}
                             </p>
-                          </div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                            Prompt da cena
-                            <textarea
-                              value={scene.imagePrompt || ""}
-                              onChange={(event) =>
-                                setScenes((currentList) =>
-                                  currentList.map((item) =>
-                                    item.id === scene.id
-                                      ? { ...item, imagePrompt: event.target.value }
-                                      : item
+
+                            {/* Prompt da cena + botão copiar com formato */}
+                            <div className="mt-3.5 border-t border-slate-100 pt-3.5 dark:border-slate-800/80">
+                              <div className="mb-1.5 flex items-center justify-between gap-2">
+                                <label
+                                  htmlFor={`scene-prompt-${scene.id}`}
+                                  className="text-xs font-semibold text-slate-700 dark:text-slate-200"
+                                >
+                                  Prompt da cena
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => void copySceneImagePrompt(scene, sceneNumber)}
+                                  title={`Copiar prompt com estilo e formato ${canvasDims.aspectLabel} (${canvasDims.imgW}×${canvasDims.imgH} px)`}
+                                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
+                                    isCopied
+                                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                      : "text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                                  }`}
+                                >
+                                  {isCopied ? (
+                                    <Check className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>{isCopied ? "Copiado" : "Copiar c/ formato"}</span>
+                                </button>
+                              </div>
+                              <textarea
+                                id={`scene-prompt-${scene.id}`}
+                                value={scene.imagePrompt || ""}
+                                onChange={(event) =>
+                                  setScenes((currentList) =>
+                                    currentList.map((item) =>
+                                      item.id === scene.id
+                                        ? { ...item, imagePrompt: event.target.value }
+                                        : item
+                                    )
                                   )
-                                )
-                              }
-                              rows={3}
-                              placeholder="Descreva como esta cena deve ser…"
-                              className="mt-1 w-full resize-y rounded-lg border border-slate-200 bg-white p-2 text-xs font-normal text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                            />
-                          </label>
-                          <div className="grid grid-cols-2 gap-1.5">
+                                }
+                                rows={3}
+                                placeholder="Descreva o que deve aparecer nesta cena…"
+                                className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs leading-relaxed text-slate-800 outline-none transition-colors focus:border-indigo-500 focus:bg-white dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-100 dark:focus:bg-slate-950"
+                              />
+                              <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                                Formato incluído ao copiar: {canvasDims.aspectLabel} ({canvasDims.imgW}×{canvasDims.imgH} px)
+                              </p>
+                            </div>
+
+                            {/* Ajustes expansíveis (sem caixas aninhadas nem truncamentos) */}
+                            <div className="mt-3 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSceneSettings((current) => ({
+                                    ...current,
+                                    [scene.id]: !current[scene.id],
+                                  }))
+                                }
+                                aria-expanded={isExpanded}
+                                className="flex min-h-[36px] w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-xs font-semibold text-slate-700 transition-colors hover:text-slate-950 dark:text-slate-200 dark:hover:text-white"
+                              >
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                  <span className="truncate">Movimento e slide</span>
+                                </span>
+                                <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                  <span>
+                                    {compLabel} · {trLabel}
+                                  </span>
+                                  <ChevronDown
+                                    className={`h-4 w-4 transition-transform duration-200 ${
+                                      isExpanded ? "rotate-180" : ""
+                                    }`}
+                                  />
+                                </span>
+                              </button>
+
+                              {isExpanded && (
+                                <div className="mt-2.5 space-y-3 pb-1">
+                                  <div className="space-y-2.5">
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Efeito de câmara
+                                      <select
+                                        value={scene.cameraMotionOverride || "auto"}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, {
+                                            cameraMotionOverride: event.target.value as Scene["cameraMotionOverride"],
+                                            cameraIntensityOverride:
+                                              event.target.value === "auto"
+                                                ? undefined
+                                                : scene.cameraIntensityOverride,
+                                          })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      >
+                                        <option value="auto">Automático (diretor)</option>
+                                        <option value="zoom">Zoom cinematográfico</option>
+                                        <option value="tilt">Tilt vertical</option>
+                                        <option value="tracking">Tracking dinâmico</option>
+                                        <option value="diagonal">Movimento diagonal</option>
+                                        <option value="parallax">Parallax de profundidade</option>
+                                        <option value="light-sweep">Passagem de luz</option>
+                                      </select>
+                                    </label>
+
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      <span className="flex items-center justify-between gap-2">
+                                        <span>Intensidade</span>
+                                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                          {Math.round(
+                                            (scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3) * 100
+                                          )}
+                                          %
+                                        </span>
+                                      </span>
+                                      <input
+                                        type="range"
+                                        min="0.15"
+                                        max="0.65"
+                                        step="0.05"
+                                        value={scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, {
+                                            cameraIntensityOverride: Number(event.target.value),
+                                          })
+                                        }
+                                        className="mt-1.5 w-full accent-indigo-600"
+                                      />
+                                    </label>
+
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Efeito ambiental
+                                      <select
+                                        value={scene.environmentEffectOverride || "auto"}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, {
+                                            environmentEffectOverride: event.target.value as Scene["environmentEffectOverride"],
+                                            environmentIntensityOverride:
+                                              event.target.value === "auto"
+                                                ? undefined
+                                                : event.target.value === "none"
+                                                ? 0
+                                                : (scene.environmentIntensityOverride ??
+                                                    scene.environmentIntensity ??
+                                                    0.2),
+                                          })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      >
+                                        <option value="auto">Automático (diretor)</option>
+                                        <option value="none">Sem efeito</option>
+                                        <option value="rain">Chuva</option>
+                                        <option value="snow">Neve</option>
+                                        <option value="smoke">Fumo</option>
+                                      </select>
+                                    </label>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 gap-2.5 border-t border-slate-100 pt-3 sm:grid-cols-2 dark:border-slate-800/80">
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Composição
+                                      <select
+                                        value={scene.imageCompositionOverride || "auto"}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, {
+                                            imageCompositionOverride: event.target.value as Scene["imageCompositionOverride"],
+                                          })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      >
+                                        <option value="auto">Auto (alterna)</option>
+                                        <option value="cinema">Cinema</option>
+                                        <option value="moldura">Moldura</option>
+                                        <option value="papel">Papel</option>
+                                      </select>
+                                    </label>
+
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Transição
+                                      <select
+                                        value={scene.slideTransitionOverride || "auto"}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, {
+                                            slideTransitionOverride: event.target.value as Scene["slideTransitionOverride"],
+                                          })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      >
+                                        <option value="auto">Auto (alterna)</option>
+                                        <option value="none">Corte direto</option>
+                                        <option value="feixe">Feixe</option>
+                                        <option value="dourado">Dourado</option>
+                                        <option value="empurrar">Empurrar</option>
+                                        <option value="circulo">Círculo</option>
+                                      </select>
+                                    </label>
+
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Título (opcional)
+                                      <input
+                                        type="text"
+                                        value={scene.slideTitle || ""}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, { slideTitle: event.target.value })
+                                        }
+                                        placeholder="Capítulo I"
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      />
+                                    </label>
+
+                                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                      Subtítulo (opcional)
+                                      <input
+                                        type="text"
+                                        value={scene.slideSubtitle || ""}
+                                        onChange={(event) =>
+                                          updateSceneById(scene.id, { slideSubtitle: event.target.value })
+                                        }
+                                        placeholder="A origem"
+                                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                      />
+                                    </label>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Rodapé de ações do card */}
+                          <div className="mt-auto space-y-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 dark:border-slate-800/80 dark:bg-slate-950/40">
+                            <div className="grid grid-cols-3 gap-2">
+                              <label
+                                title="Atualizar imagem enviando ficheiro PNG, JPG ou WebP do dispositivo (máx. 4 MB)"
+                                className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 ${
+                                  isUploading || busy || exporting ? "pointer-events-none opacity-55" : ""
+                                }`}
+                              >
+                                {isUploading ? (
+                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                                ) : (
+                                  <Upload className="h-3.5 w-3.5 shrink-0" />
+                                )}
+                                <span>{isUploading ? "Enviando…" : "Enviar"}</span>
+                                <input
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp"
+                                  className="sr-only"
+                                  disabled={isUploading || busy || exporting}
+                                  onChange={(event) => {
+                                    const file = event.currentTarget.files?.[0];
+                                    event.currentTarget.value = "";
+                                    if (file) void uploadExternalSceneImage(scene, file, sceneNumber);
+                                  }}
+                                />
+                              </label>
+
+                              <button
+                                type="button"
+                                onClick={() => startVoiceImagePrompt(scene.id)}
+                                disabled={voicePromptSceneId !== null}
+                                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                              >
+                                <Mic className="h-3.5 w-3.5 shrink-0" />
+                                <span>{voicePromptSceneId === scene.id ? "Ouvindo…" : "Voz"}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openSceneDirector(scene)}
+                                disabled={busy || exporting || imageQueueBusy || isGenerating}
+                                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800/80 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950/80"
+                              >
+                                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                <span>Diretor</span>
+                              </button>
+                            </div>
+
                             <button
                               type="button"
-                              onClick={() => startVoiceImagePrompt(scene.id)}
-                              disabled={voicePromptSceneId !== null}
-                              className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              onClick={() => void regenerateSceneImage(scene)}
+                              disabled={imageQueueBusy || busy || exporting || isGenerating}
+                              className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
                             >
-                              <Mic className="h-3.5 w-3.5" />
-                              {voicePromptSceneId === scene.id ? "A ouvir…" : "Voz"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openSceneDirector(scene)}
-                              disabled={
-                                busy ||
-                                exporting ||
-                                imageQueueBusy ||
-                                scene.imageStatus === "generating"
-                              }
-                              className="flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
-                            >
-                              <Sparkles className="h-3.5 w-3.5" />
-                              Diretor
+                              {isGenerating ? (
+                                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                              ) : (
+                                <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {isGenerating
+                                  ? "A gerar imagem…"
+                                  : scene.imageUrl
+                                  ? "Gerar novamente"
+                                  : "Gerar imagem"}
+                              </span>
                             </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => void regenerateSceneImage(scene)}
-                            disabled={
-                              imageQueueBusy ||
-                              busy ||
-                              exporting ||
-                              scene.imageStatus === "generating"
-                            }
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:opacity-50"
-                          >
-                            {scene.imageStatus === "generating" ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <RefreshCw className="h-3.5 w-3.5" />
-                            )}
-                            {scene.imageStatus === "generating"
-                              ? "A gerar…"
-                              : scene.imageUrl
-                              ? "Gerar novamente"
-                              : "Tentar novamente"}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
