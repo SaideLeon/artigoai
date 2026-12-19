@@ -10,6 +10,12 @@ export async function POST(req:NextRequest) {
   try{body=await req.json();}catch{return NextResponse.json({erro:"JSON inválido."},{status:400});}
   const strings=(value:unknown)=>Array.isArray(value)?value.filter((v):v is string=>typeof v==="string").slice(0,20):[];
   if(typeof body.mailboxId!=="string" || typeof body.subject!=="string" || typeof body.text!=="string") return NextResponse.json({erro:"Preencha remetente, assunto e mensagem."},{status:400});
+  const {data:ownedBox,error:boxError}=await ctx.supabase.from("mailboxes").select("id")
+    .eq("id",body.mailboxId).eq("owner_id",ctx.user.id).eq("status","active").maybeSingle();
+  if(boxError || !ownedBox) return NextResponse.json({erro:"Caixa de correio não encontrada."},{status:404});
+  const {data:quotaAllowed,error:quotaError}=await ctx.supabase.rpc("reserve_artificializar_mail_send");
+  if(quotaError) return NextResponse.json({erro:"Não foi possível validar o limite de envio."},{status:503});
+  if(quotaAllowed!==true) return NextResponse.json({erro:"Atingiste o limite de 50 e-mails enviados hoje."},{status:429});
   const admin=getSupabaseAdminClient();
   if(!admin) return NextResponse.json({erro:"Serviço de dados indisponível."},{status:503});
   try {
