@@ -97,7 +97,7 @@ export async function sendMailboxMessage(admin: SupabaseClient, params: {
 
   const resend = new Resend(apiKey);
   const { data, error } = await resend.emails.send({
-    from: box.address,
+    from: box.display_name ? `${sanitizeHeaderField(box.display_name)} <${box.address}>` : box.address,
     to, ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}),
     subject, text, html: plainTextToHtml(text),
     ...(params.replyTo && isValidEmailAddress(params.replyTo) ? { replyTo: params.replyTo } : {}),
