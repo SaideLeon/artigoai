@@ -172,6 +172,16 @@ export default function Sidebar({
             );
           })}
 
+          <Link
+            href="/mail"
+            onClick={onCloseMobile}
+            className="group mt-2 flex w-full items-center gap-3 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2.5 text-sm font-semibold text-indigo-100 transition hover:border-indigo-400/40 hover:bg-indigo-500/20"
+          >
+            <Mail className="h-[18px] w-[18px] shrink-0 text-indigo-300" />
+            <span>Artificializar Mail</span>
+            <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-indigo-300" />
+          </Link>
+
           {isAdmin && (
             <div className="mt-3 border-t border-white/10 pt-3 space-y-1.5">
               <p className="px-3.5 text-[10px] font-bold uppercase tracking-wider text-indigo-300/80">
