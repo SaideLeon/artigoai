@@ -13,16 +13,17 @@ export async function POST(req:NextRequest) {
   const {data:ownedBox,error:boxError}=await ctx.supabase.from("mailboxes").select("id")
     .eq("id",body.mailboxId).eq("owner_id",ctx.user.id).eq("status","active").maybeSingle();
   if(boxError || !ownedBox) return NextResponse.json({erro:"Caixa de correio não encontrada."},{status:404});
+  const admin=getSupabaseAdminClient();
+  if(!admin) return NextResponse.json({erro:"Serviço de dados indisponível."},{status:503});
   const {data:quotaAllowed,error:quotaError}=await ctx.supabase.rpc("reserve_artificializar_mail_send");
   if(quotaError) return NextResponse.json({erro:"Não foi possível validar o limite de envio."},{status:503});
   if(quotaAllowed!==true) return NextResponse.json({erro:"Atingiste o limite de 50 e-mails enviados hoje."},{status:429});
-  const admin=getSupabaseAdminClient();
-  if(!admin) return NextResponse.json({erro:"Serviço de dados indisponível."},{status:503});
   try {
     const result=await sendMailboxMessage(admin,{userId:ctx.user.id,mailboxId:body.mailboxId,to:strings(body.to),cc:strings(body.cc),bcc:strings(body.bcc),subject:body.subject,text:body.text,replyTo:typeof body.replyTo==="string"?body.replyTo:undefined,inReplyTo:typeof body.inReplyTo==="string"?body.inReplyTo:undefined});
     return NextResponse.json({ok:true,id:result.id,message:result.message});
   } catch(err) {
     const message=err instanceof Error?err.message:"EMAIL_SEND_FAILED";
+    if(message.startsWith("EMAIL_SENT_BUT_NOT_SAVED:")) return NextResponse.json({ok:true,sent:true,warning:"O e-mail foi enviado, mas não foi possível guardar a cópia na pasta Enviados."},{status:202});
     const status=message==="MAILBOX_NOT_FOUND"?404:message==="EMAIL_SERVICE_UNCONFIGURED"?503:message==="RECIPIENT_REQUIRED"||message==="SUBJECT_AND_BODY_REQUIRED"?400:502;
     return NextResponse.json({erro:message==="EMAIL_SERVICE_UNCONFIGURED"?"O envio de e-mails não está configurado.":message},{status});
   }
