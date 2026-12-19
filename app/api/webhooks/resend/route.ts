@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { ingestInboundResendEmail } from "@/lib/admin-inbox";
+import { ingestInboundMailboxEmail } from "@/lib/mail";
 import { getSupabaseAdminClient } from "@/lib/cakto-fulfillment";
 import { getResendApiKey } from "@/lib/email";
 
@@ -97,9 +98,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await ingestInboundResendEmail(admin, fullEmail);
+    const mailboxResult = await ingestInboundMailboxEmail(admin, fullEmail);
     return NextResponse.json({
       ok: true,
       inserted: result.inserted,
+      mailboxInserted: mailboxResult.inserted,
+      mailboxSkipped: mailboxResult.skipped,
       threadId: result.threadId ?? null,
     });
   } catch (err) {
