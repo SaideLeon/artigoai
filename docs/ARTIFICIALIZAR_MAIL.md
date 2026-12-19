@@ -39,7 +39,7 @@ A chave do fornecedor e a service-role do Supabase permanecem exclusivamente no 
 - As mensagens são persistidas e apresentadas pelo painel; isto não provisiona caixas IMAP/POP3 externas nem oferece acesso por clientes de e-mail tradicionais.
 - Anexos recebidos são guardados como metadados nesta fase; download/armazenamento seguro de ficheiros ainda precisa de ser implementado.
 - O compositor envia texto e HTML simples; anexos no envio, rascunhos persistentes, encaminhamento, responder a todos e visualização HTML isolada ainda não estão concluídos.
-- A atualização da lista é manual nesta fase; subscrição Supabase Realtime/push e sincronização em segundo plano ainda precisam de ser ligadas.
+- A lista atualiza automaticamente por polling a cada 30 segundos enquanto o painel está aberto; subscrição Supabase Realtime/push e sincronização em segundo plano ainda precisam de ser ligadas.
 - O painel administrativo de quotas, suspensão e auditoria de caixas ainda não está incluído.
 
 ## Endpoints
