@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, ArrowLeft, ArrowUpRight, Check, ChevronDown, Inbox, Mail, MailPlus, PenLine, RefreshCw, Search, Send, Star, Trash2, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, ChevronDown, Inbox, Mail, MailPlus, PenLine, RefreshCw, Search, Send, Star, Trash2, X } from "lucide-react";
 
 type Mailbox={id:string;address:string;display_name:string;status:string};
 type Message={id:string;mailbox_id:string;direction:"inbound"|"outbound";folder:string;is_read:boolean;is_starred:boolean;from_email:string;from_name:string;to_emails:string[];cc_emails:string[];subject:string;text_body:string;received_at:string;rfc_message_id:string|null;in_reply_to:string|null;attachments:unknown[]};
@@ -42,6 +42,11 @@ export default function MailWorkspace(){
  },[boxId,folder,search]);
  useEffect(()=>{loadBoxes().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[loadBoxes]);
  useEffect(()=>{loadMessages();},[loadMessages]);
+ useEffect(()=>{
+   if(!boxId) return;
+   const timer=window.setInterval(()=>{loadMessages();},30000);
+   return ()=>window.clearInterval(timer);
+ },[boxId,loadMessages]);
 
  async function createMailbox(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{const r=await fetch("/api/mailboxes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({localPart})});const d=await r.json();if(!r.ok)throw new Error(d.erro);await loadBoxes();setBoxId(d.mailbox.id);setFolder("inbox");setCreateOpen(false);setLocalPart("");}catch(e){setError(e instanceof Error?e.message:"Não foi possível criar o endereço.");}finally{setBusy(false);}}
  async function updateMessage(message:Message,patch:Record<string,unknown>){const r=await fetch("/api/mail/messages",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:message.id,...patch})});const d=await r.json();if(!r.ok){setError(d.erro||"Falha ao atualizar mensagem.");return;}await loadMessages();if(selected?.id===message.id)setSelected({...message,...patch} as Message);}
