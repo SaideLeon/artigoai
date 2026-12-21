@@ -233,13 +233,14 @@ type VideoFormat = "vertical" | "horizontal" | "square";
 type ExportQuality = "1080p" | "720p" | "480p";
 type ExportContainer = "auto" | "mp4" | "webm";
 type VisualPresetId = "dossier" | "noir";
-type ImageStyleId = "cinematic" | "photorealistic" | "documentary";
+type ImageStyleId = "biblical_classical" | "cinematic" | "photorealistic" | "documentary";
 const VISUAL_PRESETS: Array<{id: VisualPresetId; label: string; description: string; hint: string}> = [
   { id: "dossier", label: "Dossiê de Mesa", hint: "Arquivo editorial, papel e fotografias", description: "Dossiê de Mesa: identidade editorial de arquivo, fundo azul-marinho profundo, folhas de papel marfim com grelha subtil, fotografias documentais em cartões com moldura clara e sombra discreta, etiquetas de arquivo, carimbos, linhas de ligação e números serifados dourados. Movimento de câmera lento e deliberado; composição limpa, sem ilustrações ou desenhos." },
   { id: "noir", label: "Documentário Noir", hint: "Carvão, contraste e destaques âmbar", description: "Documentário Noir: fundo carvão quase preto, textura/grão e grelha muito discretos, tipografia editorial e datilografada, destaques âmbar, verde-água e coral usados com moderação, tarjas documentais, números em foco, círculos e linhas de marcação. Movimento lento, cortes e fusões discretas; sem ilustrações ou desenhos." },
 ];
 function getVisualPreset(id: VisualPresetId) { return VISUAL_PRESETS.find(item => item.id === id) ?? VISUAL_PRESETS[0]; }
 const IMAGE_STYLES: Array<{ id: ImageStyleId; label: string; description: string; hint: string }> = [
+{ id: "biblical_classical", label: "Pintura bíblica clássica envelhecida", description: "pintura a óleo bíblica e histórica de aparência antiga, como uma obra clássica preservada durante séculos; textura de tela envelhecida claramente visível, pinceladas tradicionais, pigmentos irregulares e desbotados, pátina, manchas sutis, grãos, craquelado e pequenas rachaduras no verniz, desgaste natural, aspecto de reprodução de uma pintura antiga, paleta terrosa e cores históricas, composição narrativa teatral e simbólica, figuras humanas e vestimentas próprias da época representada. NÃO parecer fotografia, NÃO usar fotorrealismo, pele hiper-realista, renderização 3D ou acabamento digital moderno.", hint: "Tela antiga, pátina, craquelado e pinceladas clássicas" },
 { id: "cinematic", label: "Cinematográfico", description: "fotografia cinematográfica realista, iluminação dramática natural, profundidade de campo, composição de filme e cores sofisticadas", hint: "Realista, dramático e envolvente" },
 { id: "photorealistic", label: "Fotorrealista", description: "fotorrealismo de alta definição, aparência de fotografia profissional, detalhes naturais, texturas autênticas e luz fisicamente plausível", hint: "Aparência de fotografia real" },
 { id: "documentary", label: "Documental", description: "fotografia documental espontânea, realismo observacional, luz ambiente, enquadramentos naturais e sensação de reportagem autêntica", hint: "Natural, jornalístico e sóbrio" },
@@ -256,7 +257,7 @@ function getVideoDimensions(format: VideoFormat, quality: ExportQuality = "1080p
       imgH: 768,
       aspectLabel: "16:9",
       aspectClass: "aspect-video",
-      promptDesc: "Fotografia cinematográfica horizontal widescreen 16:9",
+      promptDesc: "Pintura bíblica clássica envelhecida, composição horizontal 16:9",
     };
   }
   if (format === "square") {
@@ -267,7 +268,7 @@ function getVideoDimensions(format: VideoFormat, quality: ExportQuality = "1080p
       imgH: 1024,
       aspectLabel: "1:1",
       aspectClass: "aspect-square",
-      promptDesc: "Fotografia cinematográfica quadrada 1:1",
+      promptDesc: "Pintura bíblica clássica envelhecida, composição quadrada 1:1",
     };
   }
   return {
@@ -277,7 +278,7 @@ function getVideoDimensions(format: VideoFormat, quality: ExportQuality = "1080p
     imgH: 1344,
     aspectLabel: "9:16",
     aspectClass: "aspect-[9/16]",
-    promptDesc: "Fotografia cinematográfica vertical 9:16",
+    promptDesc: "Pintura bíblica clássica envelhecida, composição vertical 9:16",
   };
 }
 
@@ -669,7 +670,7 @@ export default function HybridVideoWorkspace({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [autoYoutubePack, setAutoYoutubePack] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
-  const [imageStyle, setImageStyle] = useState<ImageStyleId>("cinematic");
+  const [imageStyle, setImageStyle] = useState<ImageStyleId>("biblical_classical");
   const [visualPreset, setVisualPreset] = useState<VisualPresetId>("noir");
   const visualPresetRef = useRef<VisualPresetId>("noir");
   const videoFormatRef = useRef<VideoFormat>("horizontal");
@@ -1480,7 +1481,7 @@ export default function HybridVideoWorkspace({
       if (typeof settings.selectedTrack === "number") setSelectedTrack(settings.selectedTrack);
       if (typeof settings.soundtrackVolume === "number") setSoundtrackVolume(settings.soundtrackVolume);
       if (typeof settings.duckOnVoice === "boolean") setDuckOnVoice(settings.duckOnVoice);
-      if (typeof settings.imageStyle === "string" && IMAGE_STYLES.some(item => item.id === settings.imageStyle)) setImageStyle(settings.imageStyle as ImageStyleId);
+      if (typeof settings.imageStyle === "string" && IMAGE_STYLES.some(item => item.id === settings.imageStyle)) setImageStyle(settings.imageStyle === "cinematic" || settings.imageStyle === "photorealistic" || settings.imageStyle === "documentary" ? "biblical_classical" : settings.imageStyle as ImageStyleId);
       if (typeof settings.autoYoutubePack === "boolean") setAutoYoutubePack(settings.autoYoutubePack);
 
       setRestoreProgress(current => ({ ...current, stage: 3, detail: "A restaurar áudio, palavras e sincronização…" }));
