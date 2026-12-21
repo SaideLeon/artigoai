@@ -2416,6 +2416,36 @@ export default function HybridVideoWorkspace({
       setDeletingSavedImages(false);
     }
   }
+  async function refreshImportedSceneImages() {
+    const projectId = videoIdRef.current;
+    if (!projectId) throw new Error("O projeto atual ainda não está guardado.");
+    const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(projectId), { cache: "no-store" });
+    const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
+    if (!parsed.ok || !parsed.data?.images) throw new Error(parsed.errorMessage || "Não foi possível atualizar as imagens importadas.");
+    const byScene = new Map(parsed.data.images.map(item => [item.scene_id, item]));
+    const nextScenes = scenesRef.current.map(scene => {
+      const saved = byScene.get(scene.id);
+      return saved ? { ...scene, engine: "image" as const, imageUrl: saved.url, imagePrompt: saved.prompt || scene.imagePrompt, imageStatus: "ready" as const, imagePauseReason: undefined } : scene;
+    });
+    imageRefs.current = {};
+    preparedImageRefs.current = {};
+    const imageScenes = nextScenes.filter(scene => scene.imageUrl);
+    await Promise.all(imageScenes.map(async scene => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = scene.imageUrl || "";
+      await img.decode();
+      if (isRenderedImageSolidBlack(img)) throw new Error("Uma imagem importada está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, canvasDims.W, canvasDims.H);
+    }));
+    scenesRef.current = nextScenes;
+    setScenes(nextScenes);
+    setImageProgress({ done: imageScenes.length, total: imageScenes.length });
+    writeHybridVideoCache("images", projectId, parsed.data);
+    requestAnimationFrame(() => renderFrame(current));
+  }
+
   async function restoreSavedImages() {
     setError("");
     setStatus("A recuperar imagens guardadas…");
@@ -3246,7 +3276,7 @@ export default function HybridVideoWorkspace({
         duration={duration}
         scenes={scenes}
         words={words}
-        onImported={async () => { await restoreSavedImages(); }}
+        onImported={refreshImportedSceneImages}
       />
 
 
