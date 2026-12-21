@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
 import {
+  DEFAULT_BIBLICAL_ART_DIRECTION,
   CONTEXTUAL_IMAGE_DIRECTION_RULES,
   normalizeHybridScenes,
   type HybridPlanScene,
@@ -90,7 +91,7 @@ CRITÉRIOS DE DIREÇÃO:
 - KINETIC: use com moderação no gancho inicial (2s a 5s), MAS É OBRIGATÓRIO para toda citação literal, versículo bíblico citado textualmente e citação direta de qualquer pessoa. Nunca transforme uma citação literal em imagem. Preserve integralmente as palavras citadas em kineticText/narration, dividindo em blocos animados quando necessário, sem resumir nem reescrever.
 - IMAGE: deve continuar a ser o motor predominante em todo o desenvolvimento, explicações, exemplos, contextos, ambientes e fechamento. As cenas IMAGE devem ser maioria sempre que isso não exigir apagar ou converter citações obrigatórias.
 - IMAGE: use em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Cada imagem deve ficar em cena pelo tempo necessário para acompanhar a fala, sem cortes excessivamente rápidos.
-- imagePrompt deve descrever uma imagem ${formatDesc}, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
+- imagePrompt deve descrever uma ilustração ${formatDesc} em pintura bíblica clássica, gravura histórica ou arte religiosa antiga; nunca fotografia realista. Descrever personagens, ação, cenário, vestuário e cultura historicamente coerentes. Se a cena mencionar um objeto ou elemento material, incluir uma pessoa visível a interagir com ele; nunca mostrar objetos isolados. Sem texto, letras ou logótipos.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. A primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal e contínuo da transcrição, com os timestamps correspondentes.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
