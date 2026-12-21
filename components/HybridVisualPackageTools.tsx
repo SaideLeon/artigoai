@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Archive, FileJson, Loader2, Upload } from "lucide-react";
 import { unzipSync, strFromU8 } from "fflate";
 
-type Scene = { id: string; startTime: number; endTime: number; engine: "kinetic" | "image"; narration: string; visualGoal?: string; imagePrompt?: string; imageUrl?: string; cameraMotion?: string; cameraDirection?: string; cameraIntensity?: number; imageComposition?: string; slideTransition?: string; environmentEffect?: string; environmentIntensity?: number };
+type Scene = { id: string; startTime: number; endTime: number; engine: "kinetic" | "image"; narration: string; visualGoal?: string; imagePrompt?: string; promptForExport?: string; imageUrl?: string; cameraMotion?: string; cameraDirection?: string; cameraIntensity?: number; imageComposition?: string; slideTransition?: string; environmentEffect?: string; environmentIntensity?: number };
 type Word = { w?: string; word?: string; ini?: number; fim?: number; start?: number; end?: number };
 type ManifestImage = { image_id: string; scene_id: string; file: string; prompt: string; start_time: number; end_time: number };
 type Props = { projectId: string; projectTitle: string; format: string; duration: number; scenes: Scene[]; words: Word[]; onImported: () => Promise<void> | void };
@@ -26,7 +26,7 @@ export default function HybridVisualPackageTools(props: Props) {
     if (!props.projectId) { setError("Guarde primeiro o projeto para obter identificadores permanentes."); return; }
     const images = props.scenes.filter(s => s.engine === "image").map(s => ({
       image_id: "image_" + s.id, scene_id: s.id, file: "images/" + slug(s.id) + ".png",
-      prompt: s.imagePrompt || s.visualGoal || "", start_time: s.startTime, end_time: s.endTime,
+      prompt: s.promptForExport || s.imagePrompt || s.visualGoal || "", start_time: s.startTime, end_time: s.endTime,
       narration: s.narration, visual_goal: s.visualGoal || "", current_image_url: s.imageUrl || null,
     }));
     const manifest = {
@@ -35,7 +35,7 @@ export default function HybridVisualPackageTools(props: Props) {
       timeline: props.scenes.map((s, i) => ({
         order: i + 1, scene_id: s.id, engine: s.engine, start_time: s.startTime, end_time: s.endTime,
         duration_seconds: Number((s.endTime - s.startTime).toFixed(3)), narration: s.narration,
-        visual_goal: s.visualGoal || "", image_prompt: s.engine === "image" ? s.imagePrompt || s.visualGoal || "" : "",
+        visual_goal: s.visualGoal || "", image_prompt: s.engine === "image" ? s.promptForExport || s.imagePrompt || s.visualGoal || "" : "",
         image_id: s.engine === "image" ? "image_" + s.id : null, image_url: s.imageUrl || null,
         camera: s.engine === "image" ? { motion: s.cameraMotion || "zoom", direction: s.cameraDirection || "right", intensity: s.cameraIntensity ?? 0.3 } : null,
         composition: s.imageComposition || null, slide_transition: s.slideTransition || null,
