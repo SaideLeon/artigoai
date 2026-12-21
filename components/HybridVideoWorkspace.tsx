@@ -3274,7 +3274,7 @@ export default function HybridVideoWorkspace({
         projectTitle={projectTitle}
         format={videoFormat}
         duration={duration}
-        scenes={scenes}
+        scenes={scenes.map(scene => ({ ...scene, promptForExport: scene.engine === "image" ? buildSceneImagePrompt(scene) : "" }))}
         words={words}
         onImported={refreshImportedSceneImages}
       />
