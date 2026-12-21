@@ -24,8 +24,8 @@ export default function HybridVisualPackageTools(props: Props) {
 
   function exportProject() {
     if (!props.projectId) { setError("Guarde primeiro o projeto para obter identificadores permanentes."); return; }
-    const images = props.scenes.filter(s => s.engine === "image").map(s => ({
-      image_id: "image_" + s.id, scene_id: s.id, file: "images/" + slug(s.id) + ".png",
+    const images = props.scenes.filter(s => s.engine === "image").map((s, index) => ({
+      image_id: "image_" + s.id, scene_id: s.id, file: "images/scene_" + String(index + 1).padStart(3, "0") + "_" + slug(s.id) + ".png",
       prompt: s.promptForExport || s.imagePrompt || s.visualGoal || "", start_time: s.startTime, end_time: s.endTime,
       narration: s.narration, visual_goal: s.visualGoal || "", current_image_url: s.imageUrl || null,
     }));
@@ -73,10 +73,14 @@ export default function HybridVisualPackageTools(props: Props) {
       if (manifest.schema_version !== "ohona.visual-project.v1" || !Array.isArray(manifest.images)) throw new Error("Formato de manifesto não suportado.");
       if (manifest.project_id !== props.projectId) throw new Error("Este pacote pertence a outro projeto. Exporte o manifesto a partir do projeto que pretende atualizar.");
       if (!manifest.images.length || manifest.images.length > 300) throw new Error("O pacote deve conter entre 1 e 300 imagens.");
-      const known = new Set(props.scenes.map(s => s.id)); const seen = new Set<string>();
+      const known = new Map(props.scenes.filter(s => s.engine === "image").map(s => [s.id, s])); const seen = new Set<string>(); const seenImageIds = new Set<string>();
       const tasks = manifest.images.map(item => {
         if (!item || !item.scene_id || !item.image_id || !item.file || typeof item.prompt !== "string") throw new Error("Existe uma entrada incompleta no manifesto.");
-        if (!known.has(item.scene_id)) throw new Error("Cena não encontrada no projeto: " + item.scene_id);
+        const targetScene = known.get(item.scene_id);
+        if (!targetScene) throw new Error("Cena de imagem não encontrada no projeto: " + item.scene_id);
+        if (seenImageIds.has(item.image_id)) throw new Error("O manifesto contém um image_id duplicado: " + item.image_id);
+        seenImageIds.add(item.image_id);
+        if (!Number.isFinite(item.start_time) || !Number.isFinite(item.end_time) || Math.abs(item.start_time - targetScene.startTime) > 0.05 || Math.abs(item.end_time - targetScene.endTime) > 0.05) throw new Error("Os tempos da imagem não correspondem à timeline original da cena " + item.scene_id + ".");
         if (seen.has(item.scene_id)) throw new Error("Há mais de uma imagem para a mesma cena. Esta versão associa uma imagem por cena.");
         seen.add(item.scene_id);
         const path = item.file.replaceAll(String.fromCharCode(92), "/");
