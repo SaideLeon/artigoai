@@ -34,7 +34,8 @@ O fluxo de ZIP e o planeamento em blocos devem obedecer às mesmas regras de dir
 | “Na época de Abraão, antes de Cristo...” | Pessoas com vestuário, arquitetura e objetos plausíveis para a Antiguidade; sem elementos modernos. |
 | “Uma família perdeu a sua casa.” | Família em situação humana coerente com a perda e o contexto narrado. |
 | “A esperança começou a nascer.” | Pode usar pessoas, luz, natureza ou metáfora, conforme o restante do trecho. |
-| “O rei ergueu o cálice durante o banquete.” | Rei visível a segurar o cálice, com vestuário e salão coerentes com a época. |\n| “A chuva começou a cair sobre a floresta.” | Floresta e chuva; não é necessário inserir pessoas se não houver objeto ou ação humana descrita. |
+| “O rei ergueu o cálice durante o banquete.” | Rei visível a segurar o cálice, com vestuário e salão coerentes com a época. |
+| “A chuva começou a cair sobre a floresta.” | Floresta e chuva; não é necessário inserir pessoas se não houver objeto ou ação humana descrita. |
 
 ## Implementação nesta alteração
 
