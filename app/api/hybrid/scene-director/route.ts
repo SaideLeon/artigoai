@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
-import { CONTEXTUAL_IMAGE_DIRECTION_RULES } from "@/lib/hybrid/plan-rules";
+import { DEFAULT_BIBLICAL_ART_DIRECTION, CONTEXTUAL_IMAGE_DIRECTION_RULES } from "@/lib/hybrid/plan-rules";
 import { pickUserTextProvider, resolveUserRuntimeKeysForRequest } from "@/lib/user-api-keys";
 
 export const maxDuration = 60;
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
         : body.format === "square"
         ? "quadrado 1:1"
         : "horizontal 16:9";
-    const style = typeof body.style === "string" ? body.style.slice(0, 500) : "fotografia cinematográfica realista";
+    const style = typeof body.style === "string" ? body.style.slice(0, 500) : "pintura bíblica clássica e gravura histórica";
     const command = typeof body.command === "string" ? body.command.slice(0, 1500) : "";
     const narration = typeof scene.narration === "string" ? scene.narration.slice(0, 5000) : "";
     const timedWords = words.map(word => word.word + " [" + word.start.toFixed(2) + "-" + word.end.toFixed(2) + "s]").join(" ");
@@ -68,14 +68,15 @@ export async function POST(req: Request) {
       "CENA ORIGINAL: " + String(scene.id || "cena").slice(0, 80),
       "INTERVALO TOTAL: " + start.toFixed(2) + "–" + end.toFixed(2) + " segundos.",
       "NARRAÇÃO ORIGINAL: " + narration,
+      DEFAULT_BIBLICAL_ART_DIRECTION,
       CONTEXTUAL_IMAGE_DIRECTION_RULES,
       "PALAVRAS COM TIMESTAMPS: " + (timedWords || "Não disponível"),
-      "FORMATO: " + format + ". ESTILO VISUAL GLOBAL: " + style + ".",
+      "FORMATO: " + format + ". ESTILO VISUAL PADRÃO OBRIGATÓRIO: pintura bíblica clássica, gravura histórica e ilustração religiosa antiga. PREFERÊNCIA COMPLEMENTAR: " + style + ". A preferência não pode remover a identidade visual padrão.",
       "COMANDO ADICIONAL DO UTILIZADOR: " + (command || "Nenhum comando adicional."),
       "O utilizador decidiu a quantidade de imagens e escreveu uma descrição individual para CADA uma. Respeita rigorosamente essas descrições: não substituas a ideia criativa, não acrescentes personagens ou acontecimentos contraditórios. Podes enriquecer a descrição para produzir um prompt visual completo, claro e coerente com a narração.",
       "Devolve exatamente " + parts.length + " elementos, na mesma ordem, um por cada entrada abaixo. Não juntes, não elimines e não acrescentes imagens.",
-      "Para cada elemento mantém exatamente startTime e endTime recebidos; cria imagePrompt completo, baseado prioritariamente na descrição do utilizador e no contexto da narração, com sujeito, cenário, composição e luz, sem texto, letras, legendas ou logótipos.",
-      "Escolhe imageComposition alternando entre cinema, moldura e papel. cinema: imagem em ecrã inteiro com barras cinematográficas e partículas douradas; moldura: fotografia central com moldura clara e fundo desfocado escuro; papel: fotografia impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos nem partículas no prompt.",
+      "Para cada elemento mantém exatamente startTime e endTime recebidos; cria imagePrompt completo, baseado na descrição do utilizador e no contexto da narração, em pintura clássica, gravura histórica ou ilustração religiosa antiga, nunca fotografia realista. Se a descrição mencionar objeto ou elemento material, inclui pelo menos uma pessoa visível a interagir com ele; nunca gerar o objeto isolado. Vestuário, acessórios, arquitetura e ambiente devem corresponder à época e cultura narradas. Sem texto, letras, legendas ou logótipos.",
+      "Escolhe imageComposition alternando entre cinema, moldura e papel. cinema: pintura em ecrã inteiro com barras cinematográficas e partículas douradas; moldura: pintura central com moldura clara e fundo desfocado escuro; papel: ilustração impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos nem partículas no prompt.",
       "Escolhe slideTransition alternando entre feixe, dourado, empurrar e circulo (usando none apenas na primeira parte se não houver corte prévio).",
       "Escolhe cameraMotion entre zoom, tilt, tracking, diagonal, parallax e light-sweep. Não uses pan nem rack-focus. cameraDirection entre left, right, up, down e diagonal; cameraIntensity entre 0.15 e 0.65.",
       "Escolhe environmentEffect entre none, rain, snow e smoke. Nunca uses dust nem fog. Usa none se não houver justificação visual/narrativa. environmentIntensity entre 0 e 0.5.",

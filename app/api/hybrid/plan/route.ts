@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateArticleText } from "@/lib/ai-providers";
 import {
+  DEFAULT_BIBLICAL_ART_DIRECTION,
   CONTEXTUAL_IMAGE_DIRECTION_RULES,
   normalizeHybridScenes,
   type HybridPlanScene,
@@ -69,12 +70,12 @@ export async function POST(req: Request) {
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
     expectedMinimumImages = minimumImageScenes;
 
-    const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
+    const prompt = `Você é o diretor visual e diretor de arte do Ohona Video. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
-PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
+PREFERÊNCIAS COMPLEMENTARES (não substituem o estilo padrão): ${notes || "Nenhuma."}
 
-${CONTEXTUAL_IMAGE_DIRECTION_RULES}
+${DEFAULT_BIBLICAL_ART_DIRECTION}\n\n${CONTEXTUAL_IMAGE_DIRECTION_RULES}
 
 QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Crie NO MÍNIMO ${minimumImageScenes} cenas distintas com motor "image" (4 imagens por minuto; um vídeo de 5 minutos deve ter pelo menos 20 imagens).
@@ -90,13 +91,13 @@ CRITÉRIOS DE DIREÇÃO:
 - KINETIC: use com moderação no gancho inicial (2s a 5s), MAS É OBRIGATÓRIO para toda citação literal, versículo bíblico citado textualmente e citação direta de qualquer pessoa. Nunca transforme uma citação literal em imagem. Preserve integralmente as palavras citadas em kineticText/narration, dividindo em blocos animados quando necessário, sem resumir nem reescrever.
 - IMAGE: deve continuar a ser o motor predominante em todo o desenvolvimento, explicações, exemplos, contextos, ambientes e fechamento. As cenas IMAGE devem ser maioria sempre que isso não exigir apagar ou converter citações obrigatórias.
 - IMAGE: use em todo o desenvolvimento da história, situações, explicações, contextos, exemplos e fechamento. Cada imagem deve ficar em cena pelo tempo necessário para acompanhar a fala, sem cortes excessivamente rápidos.
-- imagePrompt deve descrever uma imagem ${formatDesc}, cinematográfica, sem texto, sem letras, sem logótipos, com composição clara e coerência estética entre cenas.
+- imagePrompt deve descrever uma ilustração ${formatDesc} em pintura bíblica clássica, gravura histórica ou arte religiosa antiga; nunca fotografia realista. Descrever personagens, ação, cenário, vestuário e cultura historicamente coerentes. Se a cena mencionar um objeto ou elemento material, incluir uma pessoa visível a interagir com ele; nunca mostrar objetos isolados. Sem texto, letras ou logótipos.
 - Cortes em pausas/fronteiras de frases, sem perder palavras. A primeira cena começa em 0. Cada cena deve ter pelo menos 1.8s, salvo quando a duração total for menor.
 - Não invente fala: narration deve ser um trecho literal e contínuo da transcrição, com os timestamps correspondentes.
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
 - imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
-- COMPOSIÇÃO DE SLIDE (somente IMAGE): imageComposition deve alternar entre cinema, moldura e papel. cinema: fotografia em ecrã inteiro com barras cinematográficas, vinheta e partículas douradas; moldura: fotografia central com moldura clara e fundo desfocado escuro; papel: fotografia impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos ou partículas no prompt.
+- COMPOSIÇÃO DE SLIDE (somente IMAGE): imageComposition deve alternar entre cinema, moldura e papel. cinema: fotografia em ecrã inteiro com barras cinematográficas, vinheta e partículas douradas; moldura: pintura central com moldura clara e fundo desfocado escuro; papel: ilustração impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos ou partículas no prompt.
 - ANIMAÇÃO DE ENTRADA (somente IMAGE): slideTransition deve alternar entre feixe, dourado, empurrar e circulo (usando none apenas na primeira cena). Evita repetir a mesma transição consecutivamente.
 - DIREÇÃO CINEMATOGRÁFICA (somente IMAGE): cameraMotion: zoom, tilt, tracking, diagonal, parallax ou light-sweep. Não uses pan nem rack-focus. Varie movimentos consecutivos considerando composição, sujeito, emoção e duração; evite repetir o mesmo movimento em cenas adjacentes. cameraDirection: left, right, up, down ou diagonal. cameraIntensity: número 0.15–0.65, preferencialmente subtil.
 - environmentEffect: none, rain, snow ou smoke. Não uses dust nem fog em nenhuma circunstância. Use none quando não houver justificação física/narrativa. Chuva apenas em contexto chuvoso/temporal; neve apenas em cenário frio/neve; fumo apenas com fonte plausível (fogo, combustão ou indústria). environmentIntensity: número 0–0.5. Efeitos são opcionais e não devem aparecer em todas as cenas.

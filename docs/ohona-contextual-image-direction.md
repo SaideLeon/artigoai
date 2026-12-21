@@ -21,7 +21,7 @@ O fluxo de ZIP e o planeamento em blocos devem obedecer às mesmas regras de dir
 - **Contexto histórico:** se a narração situar um acontecimento antes de Cristo, na Antiguidade, no período bíblico ou noutra época, as pessoas, roupas, arquitetura, objetos e ambiente devem ser historicamente plausíveis. Não introduzir elementos modernos.
 - **Sem invenção histórica:** não atribuir uma cultura, local, personagem ou detalhe específico que a narração não sustente. Representar a época de forma plausível quando os dados forem limitados.
 - **Simbolismo equilibrado:** plantas, objetos, paisagens e metáforas continuam permitidos para ideias abstratas, fé, esperança, natureza e conceitos sem sujeito concreto. Não podem substituir sistematicamente pessoas quando a narração descreve experiências humanas.
-- **Sem regra artificial de pessoas em todas as cenas:** o elemento visual principal deve ser o que melhor representa o trecho. A direção deve evitar tanto a ausência de pessoas em contextos humanos como a inclusão forçada de pessoas em conceitos abstratos.
+- **Presença humana em cenas de objetos:** quando um objeto ou elemento material for descrito, incluir pelo menos uma pessoa visível a interagir com ele; não produzir objetos isolados. Conceitos puramente abstratos e fenómenos naturais sem objeto humano podem continuar a ser representados simbolicamente sem pessoas.
 - **Continuidade:** manter coerência de personagens, idade, aparência, vestuário, época e cenário entre cenas do mesmo acontecimento.
 - **Teste de pertinência:** se a imagem for apenas atmosférica, genérica ou esteticamente bonita, mas não ajudar a compreender o trecho, o prompt deve ser refeito.
 
@@ -34,7 +34,8 @@ O fluxo de ZIP e o planeamento em blocos devem obedecer às mesmas regras de dir
 | “Na época de Abraão, antes de Cristo...” | Pessoas com vestuário, arquitetura e objetos plausíveis para a Antiguidade; sem elementos modernos. |
 | “Uma família perdeu a sua casa.” | Família em situação humana coerente com a perda e o contexto narrado. |
 | “A esperança começou a nascer.” | Pode usar pessoas, luz, natureza ou metáfora, conforme o restante do trecho. |
-| “A chuva começou a cair sobre a floresta.” | Floresta e chuva; não é necessário inserir pessoas. |
+| “O rei ergueu o cálice durante o banquete.” | Rei visível a segurar o cálice, com vestuário e salão coerentes com a época. |
+| “A chuva começou a cair sobre a floresta.” | Floresta e chuva; não é necessário inserir pessoas se não houver objeto ou ação humana descrita. |
 
 ## Implementação nesta alteração
 
@@ -43,7 +44,7 @@ As regras partilhadas ficam em `lib/hybrid/plan-rules.ts` e são incluídas nos 
 - planeamento por blocos em `lib/hybrid/chunked-plan.ts`;
 - aperfeiçoamento manual em `app/api/hybrid/scene-director/route.ts`.
 
-Os testes em `tests/hybrid-plan-rules.test.ts` verificam a presença das regras centrais.
+Os testes em `tests/hybrid-plan-rules.test.ts` verificam a identidade artística padrão e as regras de presença humana e fidelidade histórica.
 
 ## Critérios de aceitação
 

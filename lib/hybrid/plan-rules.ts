@@ -1,7 +1,18 @@
 /**
- * Regras partilhadas para manter cada imagem fiel ao trecho de narração.
+ * Direção artística padrão e regras partilhadas do Ohona Video.
  * Usadas pelo planeador inicial, pelo planeador em blocos e pelo diretor manual.
  */
+export const DEFAULT_BIBLICAL_ART_DIRECTION = [
+  "IDENTIDADE VISUAL PADRÃO DO OHONA VIDEO: contar narrativas religiosas e bíblicas através de ilustrações históricas, pinturas clássicas a óleo, gravuras antigas, iluminuras e representações simbólicas de arte sacra. A imagem deve parecer uma obra ilustrada histórica, nunca fotografia moderna, render 3D, anime, cartoon ou imagem publicitária.",
+  "LINGUAGEM ARTÍSTICA: composição narrativa de pintura clássica, pinceladas e textura de tela ou papel antigo, pigmentos ricos e ligeiramente envelhecidos, iluminação dramática pictórica, anatomia e expressões humanas naturais, cenários com profundidade e enquadramento cinematográfico. Variar entre pintura a óleo clássica, gravura/entalhe histórico e ilustração religiosa antiga conforme o acontecimento.",
+  "PRESENÇA HUMANA OBRIGATÓRIA EM CENAS DE OBJETOS: quando a narração ou o objetivo visual mencionar um objeto, utensílio, arma, vestígio, artefacto, alimento, edifício ou elemento material como foco da cena, mostrar também pelo menos uma pessoa visível a interagir com ele, a segurá-lo, utilizá-lo, observá-lo, transportá-lo ou a estar envolvida no acontecimento. Nunca representar o objeto sozinho, isolado como fotografia de produto, natureza-morta ou item flutuante. O ser humano deve fazer parte da composição e da ação, não ser uma silhueta decorativa distante.",
+  "VESTUÁRIO E CULTURA DA ÉPOCA: todas as pessoas devem usar roupas, calçados, penteados, acessórios e adornos coerentes com o período, região e cultura narrados. Para acontecimentos bíblicos antigos, usar vestes plausíveis do antigo Oriente Próximo ou da região explicitamente indicada; não usar armaduras medievais europeias, roupas renascentistas, fatos modernos ou misturas anacrónicas.",
+  "FIDELIDADE HISTÓRICA: respeitar época, geografia, arquitetura, materiais, ferramentas e costumes. Não inventar uma identidade cultural, personagem ou detalhe histórico específico que a narração não sustente. Quando houver incerteza, escolher uma representação antiga plausível e discreta, sem anacronismos.",
+  "SIMBOLISMO NARRATIVO: conceitos espirituais, profecias, juízo, fé, esperança, corrupção e acontecimentos sobrenaturais podem ser representados por símbolos visuais integrados numa composição artística coerente. Quando o trecho também descreve pessoas ou ações concretas, o símbolo não pode substituir os seres humanos da narrativa.",
+  "COERÊNCIA ENTRE CENAS: manter aparência, idade, vestuário, acessórios, arquitetura, paleta e identidade das personagens consistentes ao longo do mesmo acontecimento.",
+  "SEM TEXTO NA IMAGEM: não gerar palavras, letras, legendas, inscrições inventadas, logótipos ou marcas de água. Inscrições históricas só quando forem essenciais e explicitamente pedidas; nesses casos, preferir reservar o texto para a tipografia cinética do vídeo."
+].join("\n");
+
 export const CONTEXTUAL_IMAGE_DIRECTION_RULES = [
   "FIDELIDADE AO QUE É DITO (REGRA PRIORITÁRIA): antes de escrever imagePrompt, interpreta o trecho literal de narration e identifica o sujeito principal, a ação, a situação, a época e o lugar quando estiverem explícitos ou forem claramente necessários.",
   "Correspondência concreta: se a narração mencionar uma pessoa, mostra uma pessoa; se mencionar uma criança, mostra uma criança; se mencionar um idoso, mostra uma pessoa idosa; se mencionar uma família, mostra uma família. Não substituas pessoas mencionadas por plantas, chávenas, livros, estradas ou objetos simbólicos.",
@@ -9,7 +20,7 @@ export const CONTEXTUAL_IMAGE_DIRECTION_RULES = [
   "Época histórica: se a narração situar os acontecimentos na Antiguidade, antes de Cristo, no período bíblico ou noutra época histórica, representa pessoas com vestuário, arquitetura, objetos e ambiente historicamente plausíveis para esse período. Não uses roupa, edifícios, tecnologia ou objetos modernos nessas cenas.",
   "Não inventes detalhes históricos específicos que a narração não sustente. Quando a época estiver indicada mas a localização/cultura não estiver, usa uma representação antiga plausível e visualmente coerente, sem afirmar uma identidade histórica não mencionada.",
   "Abstração e simbolismo: para ideias abstratas, fé, esperança, passagem do tempo ou conceitos sem sujeito concreto, podes usar paisagens, natureza, objetos ou metáforas. O simbolismo deve esclarecer ou aprofundar a narração, nunca desviar o assunto principal.",
-  "Proporção: não forces pessoas em todas as cenas. Escolhe o elemento visual que melhor corresponde ao trecho. Porém, quando a narração descreve experiências humanas, pessoas devem ser o foco visual principal, não apenas silhuetas distantes ou elementos decorativos.",
+  "Proporção: não forces pessoas em conceitos puramente abstratos ou fenómenos naturais sem objeto humano. Porém, quando a cena mencionar qualquer objeto ou elemento material, inclui obrigatoriamente pelo menos uma pessoa visível a interagir com ele; quando descrever experiências humanas, as pessoas devem ser o foco principal.",
   "Continuidade: mantém coerência de época, personagens, vestuário, cenário e aparência entre cenas consecutivas que pertencem ao mesmo acontecimento. Evita trocar inexplicavelmente a idade, identidade visual ou contexto.",
   "Teste antes de finalizar: pergunta se alguém que apenas vê a imagem consegue perceber a que parte da narração ela corresponde. Se a relação for vaga, genérica ou apenas estética, reescreve imagePrompt para ficar mais específico.",
   "Cada imagePrompt deve descrever o sujeito principal, ação, cenário e detalhes visuais relevantes. Não basta escrever apenas emoções genéricas como tristeza, esperança ou sofrimento."
@@ -74,8 +85,8 @@ function buildFallbackImagePrompt(
       ? "quadrado 1:1"
       : "vertical 9:16";
   return base
-    ? `Fotografia cinematográfica ${orientation} representando: ${base}. Iluminação natural dramática, profundidade de campo, sem texto, sem letras, sem logótipos.`
-    : `Fotografia cinematográfica ${orientation} atmosférica e realista, sem texto, sem letras, sem logótipos.`;
+    ? `${DEFAULT_BIBLICAL_ART_DIRECTION} Composição ${orientation} representando: ${base}. Se houver objeto ou elemento material, inclui uma pessoa visível a interagir com ele. Sem texto, letras ou logótipos.`
+    : `${DEFAULT_BIBLICAL_ART_DIRECTION} Composição narrativa ${orientation}, com personagens humanas historicamente vestidas num acontecimento bíblico coerente. Sem texto, letras ou logótipos.`;
 }
 
 export function normalizeHybridScenes(
