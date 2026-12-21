@@ -24,6 +24,7 @@ import {
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
+import HybridVisualPackageTools from "@/components/HybridVisualPackageTools";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
   startSoundtrackPreview,
@@ -2415,6 +2416,36 @@ export default function HybridVideoWorkspace({
       setDeletingSavedImages(false);
     }
   }
+  async function refreshImportedSceneImages() {
+    const projectId = videoIdRef.current;
+    if (!projectId) throw new Error("O projeto atual ainda não está guardado.");
+    const response = await fetch("/api/hybrid/images?videoId=" + encodeURIComponent(projectId), { cache: "no-store" });
+    const parsed = await parseApiJsonResponse<SavedHybridImagesResponse>(response);
+    if (!parsed.ok || !parsed.data?.images) throw new Error(parsed.errorMessage || "Não foi possível atualizar as imagens importadas.");
+    const byScene = new Map(parsed.data.images.map(item => [item.scene_id, item]));
+    const nextScenes = scenesRef.current.map(scene => {
+      const saved = byScene.get(scene.id);
+      return saved ? { ...scene, engine: "image" as const, imageUrl: saved.url, imagePrompt: saved.prompt || scene.imagePrompt, imageStatus: "ready" as const, imagePauseReason: undefined } : scene;
+    });
+    imageRefs.current = {};
+    preparedImageRefs.current = {};
+    const imageScenes = nextScenes.filter(scene => scene.imageUrl);
+    await Promise.all(imageScenes.map(async scene => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.src = scene.imageUrl || "";
+      await img.decode();
+      if (isRenderedImageSolidBlack(img)) throw new Error("Uma imagem importada está totalmente preta.");
+      imageRefs.current[scene.id] = img;
+      preparedImageRefs.current[scene.id] = await prepareOptimizedSceneImage(img, canvasDims.W, canvasDims.H);
+    }));
+    scenesRef.current = nextScenes;
+    setScenes(nextScenes);
+    setImageProgress({ done: imageScenes.length, total: imageScenes.length });
+    writeHybridVideoCache("images", projectId, parsed.data);
+    requestAnimationFrame(() => renderFrame(current));
+  }
+
   async function restoreSavedImages() {
     setError("");
     setStatus("A recuperar imagens guardadas…");
@@ -3238,6 +3269,16 @@ export default function HybridVideoWorkspace({
           </button>
         </div>
       </header>
+      <HybridVisualPackageTools
+        projectId={videoIdRef.current}
+        projectTitle={projectTitle}
+        format={videoFormat}
+        duration={duration}
+        scenes={scenes.map(scene => ({ ...scene, promptForExport: scene.engine === "image" ? buildSceneImagePrompt(scene) : "" }))}
+        words={words}
+        onImported={refreshImportedSceneImages}
+      />
+
 
       {projectListOpen && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
