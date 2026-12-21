@@ -13,7 +13,7 @@ function saveText(name: string, text: string, type: string) {
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   URL.revokeObjectURL(url);
 }
-function slug(value: string) { return value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "projeto"; }
+function slug(value: string) { return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "projeto"; }
 function mimeFor(path: string) { const ext = path.toLowerCase().split(".").pop(); return ext === "png" ? "image/png" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : ""; }
 
 export default function HybridVisualPackageTools(props: Props) {
@@ -79,11 +79,11 @@ export default function HybridVisualPackageTools(props: Props) {
         if (!known.has(item.scene_id)) throw new Error("Cena não encontrada no projeto: " + item.scene_id);
         if (seen.has(item.scene_id)) throw new Error("Há mais de uma imagem para a mesma cena. Esta versão associa uma imagem por cena.");
         seen.add(item.scene_id);
-        const path = item.file.replace(/\\\\/g, "/");
+        const path = item.file.replaceAll(String.fromCharCode(92), "/");
         if (path.startsWith("/") || path.split("/").includes("..")) throw new Error("Caminho de imagem inválido no manifesto.");
         const bytes = zip[path]; const mime = mimeFor(path);
         if (!bytes || !mime) throw new Error("Imagem ausente ou formato não suportado: " + path);
-        if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw new Error("A imagem excede 4 MB ou está vazia: " + path);
+        if (!bytes.length || bytes.length > 15 * 1024 * 1024) throw new Error("A imagem excede 15 MB ou está vazia: " + path);
         const blob = new Blob([bytes.slice().buffer as ArrayBuffer], { type: mime });
         return { item, file: new File([blob], path.split("/").pop() || "scene-image", { type: mime }) };
       });
