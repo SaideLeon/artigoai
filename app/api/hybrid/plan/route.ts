@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     const minimumImageScenes = Math.max(1, Math.ceil(duration / 15));
     expectedMinimumImages = minimumImageScenes;
 
-    const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
+    const prompt = `Você é o diretor visual e diretor de arte do Ohona Video. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
 PREFERÊNCIAS COMPLEMENTARES (não substituem o estilo padrão): ${notes || "Nenhuma."}
@@ -97,7 +97,7 @@ CRITÉRIOS DE DIREÇÃO:
 - kineticText deve ser curto e composto apenas por palavras presentes no trecho.
 - imagePrompt deve ser um prompt visual completo e específico. Em cenas kinetic, imagePrompt deve ser vazio.
 - reason explica em uma frase por que o motor escolhido comunica melhor aquele trecho.
-- COMPOSIÇÃO DE SLIDE (somente IMAGE): imageComposition deve alternar entre cinema, moldura e papel. cinema: fotografia em ecrã inteiro com barras cinematográficas, vinheta e partículas douradas; moldura: fotografia central com moldura clara e fundo desfocado escuro; papel: fotografia impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos ou partículas no prompt.
+- COMPOSIÇÃO DE SLIDE (somente IMAGE): imageComposition deve alternar entre cinema, moldura e papel. cinema: fotografia em ecrã inteiro com barras cinematográficas, vinheta e partículas douradas; moldura: pintura central com moldura clara e fundo desfocado escuro; papel: ilustração impressa em papel claro, ligeiramente inclinada, com cantoneiras vermelhas. Não acrescentes títulos ou partículas no prompt.
 - ANIMAÇÃO DE ENTRADA (somente IMAGE): slideTransition deve alternar entre feixe, dourado, empurrar e circulo (usando none apenas na primeira cena). Evita repetir a mesma transição consecutivamente.
 - DIREÇÃO CINEMATOGRÁFICA (somente IMAGE): cameraMotion: zoom, tilt, tracking, diagonal, parallax ou light-sweep. Não uses pan nem rack-focus. Varie movimentos consecutivos considerando composição, sujeito, emoção e duração; evite repetir o mesmo movimento em cenas adjacentes. cameraDirection: left, right, up, down ou diagonal. cameraIntensity: número 0.15–0.65, preferencialmente subtil.
 - environmentEffect: none, rain, snow ou smoke. Não uses dust nem fog em nenhuma circunstância. Use none quando não houver justificação física/narrativa. Chuva apenas em contexto chuvoso/temporal; neve apenas em cenário frio/neve; fumo apenas com fonte plausível (fogo, combustão ou indústria). environmentIntensity: número 0–0.5. Efeitos são opcionais e não devem aparecer em todas as cenas.
