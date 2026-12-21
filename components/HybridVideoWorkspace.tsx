@@ -24,6 +24,7 @@ import {
 import { HybridProcessingRoadmap, type HybridProcessingStage } from "@/components/HybridProcessingRoadmap";
 import { createClient as createSupabaseBrowserClient } from "@/utils/supabase/client";
 import ConfirmActionModal from "@/components/ConfirmActionModal";
+import HybridVisualPackageTools from "@/components/HybridVisualPackageTools";
 import { IDIOMAS, type PlanoGeracao } from "@/lib/types";
 import {
   startSoundtrackPreview,
@@ -3238,6 +3239,16 @@ export default function HybridVideoWorkspace({
           </button>
         </div>
       </header>
+      <HybridVisualPackageTools
+        projectId={videoIdRef.current}
+        projectTitle={projectTitle}
+        format={videoFormat}
+        duration={duration}
+        scenes={scenes}
+        words={words}
+        onImported={async () => { await restoreSavedImages(); }}
+      />
+
 
       {projectListOpen && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
