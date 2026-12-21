@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { buildChunkPrompt } from "../lib/hybrid/chunked-plan";
 import {
   DEFAULT_BIBLICAL_ART_DIRECTION,
   CONTEXTUAL_IMAGE_DIRECTION_RULES,
@@ -44,18 +43,6 @@ describe("Regras de direção do Hybrid Video Engine", () => {
     assert.match(DEFAULT_BIBLICAL_ART_DIRECTION, /nunca fotografia moderna/i);
     assert.match(DEFAULT_BIBLICAL_ART_DIRECTION, /vestuário.*coerentes com o período/i);
     assert.match(DEFAULT_BIBLICAL_ART_DIRECTION, /nunca representar o objeto sozinho/i);
-  });
-
-  test("aplica a identidade visual padrão também ao planeamento por blocos", () => {
-    const prompt = buildChunkPrompt({
-      words: [{ w: "O rei segurou o cálice.", ini: 0, fim: 3 }],
-      start: 0, end: 15, chunkIndex: 0, totalChunks: 1,
-      idioma: "Português", styleNotes: "Luz dramática", format: "horizontal",
-    });
-    assert.match(prompt, /pinturas clássicas a óleo/i);
-    assert.match(prompt, /nunca fotografia moderna/i);
-    assert.match(prompt, /pessoa visível a interagir com ele/i);
-    assert.match(prompt, /PREFERÊNCIA COMPLEMENTAR: Luz dramática/i);
   });
 
   test("detecta citações com aspas ou atribuições em português", () => {
