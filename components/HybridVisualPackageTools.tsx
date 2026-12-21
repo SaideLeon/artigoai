@@ -31,7 +31,7 @@ export default function HybridVisualPackageTools(props: Props) {
     }));
     const manifest = {
       schema_version: "ohona.visual-project.v1", exported_at: new Date().toISOString(), project_id: props.projectId,
-      project: { title: props.projectTitle, format: props.format, duration_seconds: props.duration, visual_style: "biblical_historical_classical" },
+      project: { title: props.projectTitle, format: props.format, duration_seconds: props.duration, visual_style: "aged_classical_biblical_painting" },
       timeline: props.scenes.map((s, i) => ({
         order: i + 1, scene_id: s.id, engine: s.engine, start_time: s.startTime, end_time: s.endTime,
         duration_seconds: Number((s.endTime - s.startTime).toFixed(3)), narration: s.narration,
@@ -50,7 +50,7 @@ export default function HybridVisualPackageTools(props: Props) {
       "# Instruções para gerar imagens do projeto Ohona",
       "",
       "Leia o manifesto JSON completo e gere uma imagem individual para cada entrada da lista images.",
-      "Respeite o prompt, a narração e os tempos. Use pintura bíblica clássica, gravura histórica ou ilustração religiosa antiga. Pessoas, vestuário, acessórios, arquitetura e ambiente devem corresponder à época e cultura narradas. Quando um objeto for o foco, mostre uma pessoa visível a interagir com ele; nunca entregue objetos isolados.",
+      "Respeite o prompt, a narração e os tempos. Use obrigatoriamente pintura bíblica clássica envelhecida, com aparência de obra de arte antiga: textura de tela visível, pinceladas tradicionais, manchas, grãos, pigmentos irregulares e desbotados, pátina, craquelado, pequenas rachaduras e desgaste natural de verniz. A imagem deve parecer uma pintura histórica preservada durante séculos, não uma fotografia antiga apenas filtrada. NÃO gerar realismo cinematográfico, fotografia moderna, fotorrealismo, pele hiper-realista, renderização 3D ou acabamento digital contemporâneo. Pessoas, vestuário, acessórios, arquitetura e ambiente devem corresponder à época e cultura narradas. Quando um objeto for o foco, mostre uma pessoa visível a interagir com ele; nunca entregue objetos isolados.",
       "Não altere project_id, scene_id, image_id, start_time, end_time, narração nem ordem.",
       "",
       "Entregue um ZIP com images/ (um ficheiro individual por imagem, usando exatamente o caminho indicado em images[].file), ohona_import_manifest.json e INSTRUCOES_IMPORTACAO.md.",
