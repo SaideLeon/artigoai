@@ -73,9 +73,9 @@ export async function POST(req: Request) {
     const prompt = `Você é o diretor visual e diretor de fotografia de um Hybrid Video Engine. Divida a narração em cenas contínuas e escolha, para cada cena, exatamente um motor: "kinetic" ou "image". Para cada cena IMAGE, escolha composição cinematográfica, animação de entrada, movimento de câmara e, se justificado, um efeito ambiental.
 NARRAÇÃO COM TEMPOS (segundos): ${narration}
 DURAÇÃO TOTAL: ${duration.toFixed(2)}s. IDIOMA: ${idioma}.
-PREFERÊNCIAS: ${notes || "Escolha o estilo mais adequado ao significado."}
+PREFERÊNCIAS COMPLEMENTARES (não substituem o estilo padrão): ${notes || "Nenhuma."}
 
-${CONTEXTUAL_IMAGE_DIRECTION_RULES}
+${DEFAULT_BIBLICAL_ART_DIRECTION}\n\n${CONTEXTUAL_IMAGE_DIRECTION_RULES}
 
 QUANTIDADE DE IMAGENS (REGRA PRIORITÁRIA E OBRIGATÓRIA):
 - Crie NO MÍNIMO ${minimumImageScenes} cenas distintas com motor "image" (4 imagens por minuto; um vídeo de 5 minutos deve ter pelo menos 20 imagens).
