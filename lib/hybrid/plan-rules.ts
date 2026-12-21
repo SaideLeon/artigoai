@@ -11,7 +11,7 @@ export const DEFAULT_BIBLICAL_ART_DIRECTION = [
   "SIMBOLISMO NARRATIVO: conceitos espirituais, profecias, juízo, fé, esperança, corrupção e acontecimentos sobrenaturais podem ser representados por símbolos visuais integrados numa composição artística coerente. Quando o trecho também descreve pessoas ou ações concretas, o símbolo não pode substituir os seres humanos da narrativa.",
   "COERÊNCIA ENTRE CENAS: manter aparência, idade, vestuário, acessórios, arquitetura, paleta e identidade das personagens consistentes ao longo do mesmo acontecimento.",
   "SEM TEXTO NA IMAGEM: não gerar palavras, letras, legendas, inscrições inventadas, logótipos ou marcas de água. Inscrições históricas só quando forem essenciais e explicitamente pedidas; nesses casos, preferir reservar o texto para a tipografia cinética do vídeo."
-].join("\\n");
+].join("\n");
 
 export const CONTEXTUAL_IMAGE_DIRECTION_RULES = [
   "FIDELIDADE AO QUE É DITO (REGRA PRIORITÁRIA): antes de escrever imagePrompt, interpreta o trecho literal de narration e identifica o sujeito principal, a ação, a situação, a época e o lugar quando estiverem explícitos ou forem claramente necessários.",
