@@ -107,7 +107,8 @@ function getCameraMotionLabel(motion?: Scene["cameraMotion"] | "auto"): string {
     case "tracking": return "Tracking";
     case "diagonal": return "Diagonal";
     case "parallax": return "Parallax";
-    case "light-sweep": return "Light sweep";
+    case "light-sweep": return "Passagem de luz";
+    case "slide-zoom": return "Entrada lateral + zoom";
     case "zoom": return "Zoom";
     default: return "Zoom";
   }
@@ -180,12 +181,12 @@ type Scene = {
   slideTransitionOverride?: CinematicSlideTransition | "auto";
   slideTitle?: string;
   slideSubtitle?: string;
-  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
+  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
   environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "auto";
+  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom" | "auto";
   cameraIntensityOverride?: number;
   environmentEffectOverride?: "none" | "rain" | "snow" | "smoke" | "auto";
   environmentIntensityOverride?: number;
@@ -3004,7 +3005,14 @@ export default function HybridVideoWorkspace({
         }
       }
 
-      const videoStream = canvas.captureStream(30);
+      // A captura automática do canvas pode perder frames quando a composição
+      // demora mais do que um ciclo. Capturamos cada frame depois de o desenhar,
+      // usando o relógio do áudio como fonte única de sincronização.
+      const manualVideoStream = canvas.captureStream(0);
+      const manualVideoTrack = manualVideoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+      const useManualFrameCapture = typeof manualVideoTrack?.requestFrame === "function";
+      const videoStream = useManualFrameCapture ? manualVideoStream : canvas.captureStream(30);
+      const videoTrack = videoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const audioStream = exportTargetAudio.captureStream!();
       const stream = new MediaStream([
         ...videoStream.getVideoTracks(),
@@ -3034,15 +3042,35 @@ export default function HybridVideoWorkspace({
         recorder.onstop = () => resolve();
         recorder.onerror = () => reject(new Error("Falha ao gravar a composição híbrida."));
       });
-      recorder.start(400);
-      await exportTargetAudio.play();
-      setPlaying(true);
-      await new Promise<void>((resolve, reject) => {
-        const timeout = window.setTimeout(() => reject(new Error("A exportação excedeu o tempo esperado.")), Math.max(90_000, (duration + 30) * 1000));
-        exportTargetAudio.onended = () => { window.clearTimeout(timeout); resolve(); };
-      });
+      recorder.start(1000);
+      let exportFrameCount = 0;
+      let exportFrameTimer: number | null = null;
+      const renderExportFrame = () => {
+        const audioTime = Number.isFinite(exportTargetAudio.currentTime) ? exportTargetAudio.currentTime : 0;
+        renderFrame(clamp(audioTime, 0, durationRef.current));
+        if (useManualFrameCapture) videoTrack.requestFrame?.();
+        exportFrameCount += 1;
+        if (exportFrameCount % 6 === 0) setCurrent(clamp(audioTime, 0, durationRef.current));
+      };
+      // Entrega um frame inicial antes de iniciar a reprodução do áudio.
+      renderExportFrame();
+      exportFrameTimer = window.setInterval(renderExportFrame, 1000 / 30);
+      try {
+        await exportTargetAudio.play();
+        await new Promise<void>((resolve, reject) => {
+          const timeout = window.setTimeout(() => reject(new Error("A exportação excedeu o tempo esperado.")), Math.max(90_000, (duration + 30) * 1000));
+          exportTargetAudio.onended = () => { window.clearTimeout(timeout); resolve(); };
+        });
+      } finally {
+        if (exportFrameTimer !== null) window.clearInterval(exportFrameTimer);
+      }
+      // Fecha com o último frame e deixa o gravador finalizar os dados pendentes.
+      renderFrame(durationRef.current);
+      if (useManualFrameCapture) videoTrack.requestFrame?.();
       recorder.stop();
       await finished;
+      videoStream.getTracks().forEach(track => track.stop());
+      audioStream.getTracks().forEach(track => track.stop());
       const type = mime.includes("mp4") ? "video/mp4" : "video/webm";
       const blob = new Blob(chunks, { type });
       const url = URL.createObjectURL(blob);
@@ -3675,6 +3703,7 @@ export default function HybridVideoWorkspace({
                                         <option value="diagonal">Movimento diagonal</option>
                                         <option value="parallax">Parallax de profundidade</option>
                                         <option value="light-sweep">Passagem de luz</option>
+                                        <option value="slide-zoom">Entrada da direita + zoom</option>
                                       </select>
                                     </label>
 
