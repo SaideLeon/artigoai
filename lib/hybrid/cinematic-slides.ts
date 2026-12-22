@@ -1,11 +1,19 @@
 export type CinematicImageComposition = "cinema" | "moldura" | "papel";
 export type CinematicSlideTransition = "none" | "feixe" | "dourado" | "empurrar" | "circulo";
 
-type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom";
+type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom";
 
 export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
 export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
 export type CinematicCameraMotion = CameraMotion;
+
+/** Migra valores persistidos em projetos antigos para movimentos suportados. */
+export function normalizeCinematicCameraMotion(motion?: string | null): CinematicCameraMotion {
+  if (motion === "parallax" || motion === "pan" || motion === "rack-focus") return "slide-zoom";
+  return (CINEMATIC_MOTIONS as readonly string[]).includes(motion || "")
+    ? (motion as CinematicCameraMotion)
+    : "zoom";
+}
 export type CinematicCameraDirection = "left" | "right" | "up" | "down" | "diagonal";
 
 /** Duração padrão do loop cinematográfico contínuo. */
@@ -77,7 +85,7 @@ export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMA
 
 const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
 const CINEMATIC_MOTIONS: readonly CinematicCameraMotion[] = [
-  "zoom", "tracking", "diagonal", "tilt", "parallax", "light-sweep", "slide-zoom",
+  "zoom", "tracking", "diagonal", "tilt", "light-sweep", "slide-zoom",
 ];
 const CINEMATIC_DIRECTIONS: readonly CinematicCameraDirection[] = [
   "right", "left", "diagonal", "up", "down", "right",
@@ -362,7 +370,7 @@ export function drawCinematicSlide(
   const progress = clamp01(options.progress);
   const speed = Math.max(1, Math.min(4, options.speed ?? CINEMATIC_HTML_MOTION_SPEED));
   const intensity = Math.max(0.15, Math.min(0.65, options.intensity ?? 0.3));
-  const motion = options.motion ?? "zoom";
+  const motion = normalizeCinematicCameraMotion(options.motion);
   const direction = options.direction ?? "right";
   const alternating = options.sceneIndex % 2 === 1;
   const dir = alternating ? 1 - progress : progress;
@@ -380,7 +388,7 @@ export function drawCinematicSlide(
   let offsetY = 0;
   let rotation = 0;
   let extraZoom = 1;
-  if (motion === "tracking" || motion === "parallax") {
+  if (motion === "tracking") {
     offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
   }
   if (motion === "slide-zoom") {
@@ -398,7 +406,7 @@ export function drawCinematicSlide(
     offsetX = (eased - 0.5) * travelX;
     offsetY = (eased - 0.5) * travelY;
   }
-  if (motion === "parallax") offsetY += pulse * travelY * 0.42;
+
   if (motion === "tracking") extraZoom += pulse * intensity * 0.035;
 
   ctx.save();
