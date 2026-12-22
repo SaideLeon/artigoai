@@ -2966,9 +2966,15 @@ export default function HybridVideoWorkspace({
     setError("");
     let mixedExportUrl = "";
     let exportTargetAudio = audioElement;
+    let exportVideoStream: MediaStream | null = null;
+    let exportAudioStream: MediaStream | null = null;
+    let exportRecorder: MediaRecorder | null = null;
     try {
       audioElement.pause();
       bgmRef.current?.pause();
+      setPlaying(false);
+      playingRef.current = false;
+      if (animationRef.current) cancelAnimationFrame(animationRef.current);
       audioElement.currentTime = 0;
       renderFrame(0);
 
@@ -3012,8 +3018,10 @@ export default function HybridVideoWorkspace({
       const manualVideoTrack = manualVideoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const useManualFrameCapture = typeof manualVideoTrack?.requestFrame === "function";
       const videoStream = useManualFrameCapture ? manualVideoStream : canvas.captureStream(30);
+      exportVideoStream = videoStream;
       const videoTrack = videoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const audioStream = exportTargetAudio.captureStream!();
+      exportAudioStream = audioStream;
       const stream = new MediaStream([
         ...videoStream.getVideoTracks(),
         ...audioStream.getAudioTracks(),
@@ -3036,6 +3044,7 @@ export default function HybridVideoWorkspace({
       const videoBitsPerSecond =
         exportQuality === "480p" ? 2_200_000 : exportQuality === "720p" ? 4_200_000 : 7_000_000;
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond });
+      exportRecorder = recorder;
       const chunks: BlobPart[] = [];
       const finished = new Promise<void>((resolve, reject) => {
         recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -3071,6 +3080,8 @@ export default function HybridVideoWorkspace({
       await finished;
       videoStream.getTracks().forEach(track => track.stop());
       audioStream.getTracks().forEach(track => track.stop());
+      exportVideoStream = null;
+      exportAudioStream = null;
       const type = mime.includes("mp4") ? "video/mp4" : "video/webm";
       const blob = new Blob(chunks, { type });
       const url = URL.createObjectURL(blob);
@@ -3083,6 +3094,11 @@ export default function HybridVideoWorkspace({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível exportar o vídeo.");
     } finally {
+      if (exportRecorder && exportRecorder.state !== "inactive") {
+        try { exportRecorder.stop(); } catch { /* gravação já finalizada */ }
+      }
+      exportVideoStream?.getTracks().forEach(track => track.stop());
+      exportAudioStream?.getTracks().forEach(track => track.stop());
       setPlaying(false);
       setExporting(false);
       audioElement.pause();
