@@ -1,7 +1,7 @@
 export type CinematicImageComposition = "cinema" | "moldura" | "papel";
 export type CinematicSlideTransition = "none" | "feixe" | "dourado" | "empurrar" | "circulo";
 
-type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom";
+type CameraMotion = "zoom" | "tilt" | "diagonal" | "light-sweep" | "slide-zoom";
 
 export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
 export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
@@ -10,6 +10,7 @@ export type CinematicCameraMotion = CameraMotion;
 /** Migra valores persistidos em projetos antigos para movimentos suportados. */
 export function normalizeCinematicCameraMotion(motion?: string | null): CinematicCameraMotion {
   if (motion === "parallax" || motion === "pan" || motion === "rack-focus") return "slide-zoom";
+  if (motion === "tracking" || motion === "qTracking") return "zoom";
   return (CINEMATIC_MOTIONS as readonly string[]).includes(motion || "")
     ? (motion as CinematicCameraMotion)
     : "zoom";
@@ -85,7 +86,7 @@ export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMA
 
 const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
 const CINEMATIC_MOTIONS: readonly CinematicCameraMotion[] = [
-  "zoom", "tracking", "diagonal", "tilt", "light-sweep", "slide-zoom",
+  "zoom", "diagonal", "tilt", "light-sweep", "slide-zoom",
 ];
 const CINEMATIC_DIRECTIONS: readonly CinematicCameraDirection[] = [
   "right", "left", "diagonal", "up", "down", "right",
@@ -388,9 +389,6 @@ export function drawCinematicSlide(
   let offsetY = 0;
   let rotation = 0;
   let extraZoom = 1;
-  if (motion === "tracking") {
-    offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
-  }
   if (motion === "slide-zoom") {
     // A imagem entra pela direita, estabiliza no centro e só então avança em zoom.
     const arrival = easeInOut(clamp01(progress / 0.42));
@@ -407,7 +405,6 @@ export function drawCinematicSlide(
     offsetY = (eased - 0.5) * travelY;
   }
 
-  if (motion === "tracking") extraZoom += pulse * intensity * 0.035;
 
   ctx.save();
   ctx.imageSmoothingEnabled = true;
