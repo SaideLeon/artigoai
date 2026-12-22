@@ -440,7 +440,8 @@ export function drawCinematicSlide(
     const frameMotion = useHtmlMode
       ? progress
       : smootherStep(clamp01(options.frameProgress ?? progress));
-    const frameScale = 0.9 + 0.08 * speed * frameMotion;
+    // No novo movimento, a moldura fica estável: quem se desloca e avança é a pintura.
+    const frameScale = motion === "slide-zoom" ? 0.94 : 0.9 + 0.08 * speed * frameMotion;
     const frameWidth = 900 * scaleX * frameScale;
     const frameHeight = 500 * scaleY * frameScale;
     const left = (width - frameWidth) / 2;
@@ -452,10 +453,28 @@ export function drawCinematicSlide(
     ctx.fillStyle = "#eee";
     ctx.fillRect(left - 8 * scaleX, top - 8 * scaleY, frameWidth + 16 * scaleX, frameHeight + 16 * scaleY);
     ctx.shadowColor = "transparent";
-    const innerImageZoom = useHtmlMode
-      ? (1.02 + 0.1 * speed * dir) * extraZoom
-      : (1.02 + 0.14 * smootherStep(clamp01(options.imageZoomProgress ?? progress))) * extraZoom;
-    cover(ctx, image, imageWidth, imageHeight, left + (motion === "slide-zoom" ? offsetX * 0.38 : 0), top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
+    if (motion === "slide-zoom") {
+      // Entrada rápida pela direita (32% iniciais), seguida de avanço contínuo
+      // da própria imagem. A moldura não cresce nem compete com o movimento.
+      const arrival = 1 - Math.pow(1 - clamp01(progress / 0.32), 3);
+      const pushIn = 1 - Math.pow(1 - clamp01(progress), 2);
+      const imageZoom = 1.03 + 0.52 * pushIn;
+      const imageOffsetX = frameWidth * 0.46 * (1 - arrival) - frameWidth * 0.045 * pushIn;
+      const imageOffsetY = -frameHeight * 0.018 * pushIn;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, frameWidth, frameHeight);
+      ctx.clip();
+      ctx.translate(left + frameWidth / 2 + imageOffsetX, top + frameHeight / 2 + imageOffsetY);
+      ctx.scale(imageZoom, imageZoom);
+      cover(ctx, image, imageWidth, imageHeight, -frameWidth / 2, -frameHeight / 2, frameWidth, frameHeight, 1, 0.5, 0.48);
+      ctx.restore();
+    } else {
+      const innerImageZoom = useHtmlMode
+        ? (1.02 + 0.1 * speed * dir) * extraZoom
+        : (1.02 + 0.14 * smootherStep(clamp01(options.imageZoomProgress ?? progress))) * extraZoom;
+      cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
+    }
     ctx.restore();
     if (options.title || options.subtitle) {
       drawSlideTitles(ctx, width, height, options.title || "", options.subtitle || "", slideTime, 70 * scaleX, 80 * scaleY, false);
