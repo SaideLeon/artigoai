@@ -105,7 +105,6 @@ function formatCopyableSceneImagePrompt(
 function getCameraMotionLabel(motion?: Scene["cameraMotion"] | "auto"): string {
   switch (motion) {
     case "tilt": return "Tilt";
-    case "tracking": return "Tracking";
     case "diagonal": return "Diagonal";
     case "light-sweep": return "Passagem de luz";
     case "slide-zoom": return "Entrada lateral + zoom";
@@ -181,7 +180,7 @@ type Scene = {
   slideTransitionOverride?: CinematicSlideTransition | "auto";
   slideTitle?: string;
   slideSubtitle?: string;
-  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom";
+  cameraMotion?: "zoom" | "tilt" | "diagonal" | "light-sweep" | "slide-zoom";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
   environmentEffect?: "none" | "rain" | "snow" | "smoke";
@@ -3715,7 +3714,6 @@ export default function HybridVideoWorkspace({
                                         <option value="auto">Automático (diretor)</option>
                                         <option value="zoom">Zoom cinematográfico</option>
                                         <option value="tilt">Tilt vertical</option>
-                                        <option value="tracking">Tracking dinâmico</option>
                                         <option value="diagonal">Movimento diagonal</option>
                                         <option value="light-sweep">Passagem de luz</option>
                                         <option value="slide-zoom">Entrada da direita + zoom</option>
