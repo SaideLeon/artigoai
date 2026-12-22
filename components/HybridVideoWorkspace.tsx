@@ -185,7 +185,7 @@ type Scene = {
   cameraIntensity?: number;
   environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom" | "auto";
+  cameraMotionOverride?: "zoom" | "tilt" | "diagonal" | "light-sweep" | "slide-zoom" | "auto";
   cameraIntensityOverride?: number;
   environmentEffectOverride?: "none" | "rain" | "snow" | "smoke" | "auto";
   environmentIntensityOverride?: number;
