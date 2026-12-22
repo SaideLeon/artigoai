@@ -18,6 +18,7 @@ import {
   getGlobalCinemaFadeAlpha,
   getHtmlSlideProgress,
   getHtmlTransitionForSceneIndex,
+  normalizeCinematicCameraMotion,
   type CinematicImageComposition,
   type CinematicSlideTransition,
 } from "@/lib/hybrid/cinematic-slides";
@@ -106,7 +107,6 @@ function getCameraMotionLabel(motion?: Scene["cameraMotion"] | "auto"): string {
     case "tilt": return "Tilt";
     case "tracking": return "Tracking";
     case "diagonal": return "Diagonal";
-    case "parallax": return "Parallax";
     case "light-sweep": return "Passagem de luz";
     case "slide-zoom": return "Entrada lateral + zoom";
     case "zoom": return "Zoom";
@@ -181,12 +181,12 @@ type Scene = {
   slideTransitionOverride?: CinematicSlideTransition | "auto";
   slideTitle?: string;
   slideSubtitle?: string;
-  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom";
+  cameraMotion?: "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom";
   cameraDirection?: "left" | "right" | "up" | "down" | "diagonal";
   cameraIntensity?: number;
   environmentEffect?: "none" | "rain" | "snow" | "smoke";
   environmentIntensity?: number;
-  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom" | "auto";
+  cameraMotionOverride?: "zoom" | "tilt" | "tracking" | "diagonal" | "light-sweep" | "slide-zoom" | "auto";
   cameraIntensityOverride?: number;
   environmentEffectOverride?: "none" | "rain" | "snow" | "smoke" | "auto";
   environmentIntensityOverride?: number;
@@ -1113,7 +1113,7 @@ export default function HybridVideoWorkspace({
     const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
       ? scene.cameraMotionOverride
       : undefined;
-    const motion = manualMotion || scene.cameraMotion || "zoom";
+    const motion = normalizeCinematicCameraMotion(manualMotion || scene.cameraMotion);
     const direction = scene.cameraDirection || cycleStyle.direction;
     const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
     const motionSpeed = scene.cameraIntensityOverride !== undefined
@@ -3718,7 +3718,6 @@ export default function HybridVideoWorkspace({
                                         <option value="tilt">Tilt vertical</option>
                                         <option value="tracking">Tracking dinâmico</option>
                                         <option value="diagonal">Movimento diagonal</option>
-                                        <option value="parallax">Parallax de profundidade</option>
                                         <option value="light-sweep">Passagem de luz</option>
                                         <option value="slide-zoom">Entrada da direita + zoom</option>
                                       </select>
