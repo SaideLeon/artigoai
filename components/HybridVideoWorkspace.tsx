@@ -1113,8 +1113,8 @@ export default function HybridVideoWorkspace({
     const manualMotion = scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
       ? scene.cameraMotionOverride
       : undefined;
-    const motion = manualMotion || "zoom";
-    const direction = cycleStyle.direction;
+    const motion = manualMotion || scene.cameraMotion || "zoom";
+    const direction = scene.cameraDirection || cycleStyle.direction;
     const intensity = clamp(scene.cameraIntensityOverride ?? scene.cameraIntensity ?? 0.3, 0.15, 0.65);
     const motionSpeed = scene.cameraIntensityOverride !== undefined
       ? 1 + ((scene.cameraIntensityOverride - 0.15) / 0.5) * 3
@@ -3017,6 +3017,7 @@ export default function HybridVideoWorkspace({
       const manualVideoStream = canvas.captureStream(0);
       const manualVideoTrack = manualVideoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
       const useManualFrameCapture = typeof manualVideoTrack?.requestFrame === "function";
+      if (!useManualFrameCapture) manualVideoStream.getTracks().forEach(track => track.stop());
       const videoStream = useManualFrameCapture ? manualVideoStream : canvas.captureStream(30);
       exportVideoStream = videoStream;
       const videoTrack = videoStream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
