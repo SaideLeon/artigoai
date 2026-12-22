@@ -1,7 +1,7 @@
 export type CinematicImageComposition = "cinema" | "moldura" | "papel";
 export type CinematicSlideTransition = "none" | "feixe" | "dourado" | "empurrar" | "circulo";
 
-type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep";
+type CameraMotion = "zoom" | "tilt" | "tracking" | "diagonal" | "parallax" | "light-sweep" | "slide-zoom";
 
 export type CinematicSlideStyleOverride = CinematicImageComposition | "auto";
 export type CinematicTransitionOverride = CinematicSlideTransition | "auto";
@@ -77,7 +77,7 @@ export function getCinematicSlideTiming(localTime: number, slideSeconds = CINEMA
 
 const CINEMATIC_COMPOSITIONS: readonly CinematicImageComposition[] = ["cinema", "moldura", "papel"];
 const CINEMATIC_MOTIONS: readonly CinematicCameraMotion[] = [
-  "zoom", "tracking", "diagonal", "tilt", "parallax", "light-sweep",
+  "zoom", "tracking", "diagonal", "tilt", "parallax", "light-sweep", "slide-zoom",
 ];
 const CINEMATIC_DIRECTIONS: readonly CinematicCameraDirection[] = [
   "right", "left", "diagonal", "up", "down", "right",
@@ -383,6 +383,13 @@ export function drawCinematicSlide(
   if (motion === "tracking" || motion === "parallax") {
     offsetX = (eased - 0.5) * travelX * (direction === "left" ? -1 : 1);
   }
+  if (motion === "slide-zoom") {
+    // A imagem entra pela direita, estabiliza no centro e só então avança em zoom.
+    const arrival = easeInOut(clamp01(progress / 0.42));
+    const approach = easeInOut(clamp01((progress - 0.42) / 0.58));
+    offsetX = width * 0.52 * (1 - arrival);
+    extraZoom = 1 + 0.24 * approach;
+  }
   if (motion === "tilt") {
     offsetY = (eased - 0.5) * travelY * (direction === "up" ? -1 : 1);
     rotation = pulse * intensity * 0.018;
@@ -403,7 +410,7 @@ export function drawCinematicSlide(
       ? progress
       : getAsymmetricCinemaZoomProgress(options.slideTime ?? progress * 8);
     const cinemaDir = alternating ? 1 - cinemaProgress : cinemaProgress;
-    const focusX = alternating ? 0.9 - 0.8 * cinemaProgress : 0.1 + 0.8 * cinemaProgress;
+    const focusX = motion === "slide-zoom" ? 0.5 : alternating ? 0.9 - 0.8 * cinemaProgress : 0.1 + 0.8 * cinemaProgress;
     const imageZoom = useHtmlMode
       ? (1.02 + 0.14 * speed * cinemaDir) * extraZoom
       : (1.02 + 0.035 * speed * cinemaProgress) * extraZoom;
@@ -448,7 +455,7 @@ export function drawCinematicSlide(
     const innerImageZoom = useHtmlMode
       ? (1.02 + 0.1 * speed * dir) * extraZoom
       : (1.02 + 0.14 * smootherStep(clamp01(options.imageZoomProgress ?? progress))) * extraZoom;
-    cover(ctx, image, imageWidth, imageHeight, left, top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
+    cover(ctx, image, imageWidth, imageHeight, left + (motion === "slide-zoom" ? offsetX * 0.38 : 0), top, frameWidth, frameHeight, innerImageZoom, 0.5, 0.5);
     ctx.restore();
     if (options.title || options.subtitle) {
       drawSlideTitles(ctx, width, height, options.title || "", options.subtitle || "", slideTime, 70 * scaleX, 80 * scaleY, false);
@@ -461,7 +468,7 @@ export function drawCinematicSlide(
     const paperHeight = 540 * scaleY * paperScale;
     const angle = (alternating ? 1 : -1) * (0.05 - 0.012 * speed * progress);
     ctx.save();
-    ctx.translate(width / 2 + offsetX * 0.25, height / 2 - 10 * scaleY + offsetY * 0.25);
+    ctx.translate(width / 2 + (motion === "slide-zoom" ? offsetX * 0.25 : offsetX * 0.25), height / 2 - 10 * scaleY + offsetY * 0.25);
     ctx.rotate(angle + rotation * 0.25);
     ctx.shadowColor = "rgba(0,0,0,.28)";
     ctx.shadowBlur = 30 * scale;
