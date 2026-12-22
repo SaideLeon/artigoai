@@ -3501,12 +3501,11 @@ export default function HybridVideoWorkspace({
                       const isUploading = uploadingImageSceneId === scene.id;
                       const isCopied = copiedImagePromptSceneId === scene.id;
                       const isGenerating = scene.imageStatus === "generating";
-                      const rawMotion =
+                      const rawMotion = normalizeCinematicCameraMotion(
                         scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto"
                           ? scene.cameraMotionOverride
-                          : (scene.cameraMotion as string) === "pan" || (scene.cameraMotion as string) === "rack-focus"
-                          ? "zoom"
-                          : scene.cameraMotion || "zoom";
+                          : scene.cameraMotion
+                      );
                       const rawEffect =
                         scene.environmentEffectOverride && scene.environmentEffectOverride !== "auto"
                           ? scene.environmentEffectOverride
@@ -3701,7 +3700,7 @@ export default function HybridVideoWorkspace({
                                     <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
                                       Efeito de câmara
                                       <select
-                                        value={scene.cameraMotionOverride || "auto"}
+                                        value={scene.cameraMotionOverride && scene.cameraMotionOverride !== "auto" ? normalizeCinematicCameraMotion(scene.cameraMotionOverride) : "auto"}
                                         onChange={(event) =>
                                           updateSceneById(scene.id, {
                                             cameraMotionOverride: event.target.value as Scene["cameraMotionOverride"],
